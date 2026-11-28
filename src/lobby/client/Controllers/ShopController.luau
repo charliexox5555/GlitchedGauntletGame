@@ -2621,6 +2621,12 @@ function ShopController.init()
 				local first = bundle.items[1]
 				drawCardEmblem(emblem, first and first.line)
 				title.Text = bundle.name
+				-- wraps in the column left of the art (the Starter's contents ran across its picture)
+				sub.AutomaticSize = Enum.AutomaticSize.Y
+				sub.Size = UDim2.fromOffset(if isStarter then 180 else 320, 20)
+				sub.TextWrapped = true
+				sub.TextXAlignment = Enum.TextXAlignment.Left
+				sub.TextYAlignment = Enum.TextYAlignment.Top
 				sub.Text = bundle.sub or ""
 				back.Image = bundle.banner or ""
 				hero.Image = if isStarter
