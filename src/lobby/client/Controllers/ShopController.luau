@@ -1524,6 +1524,9 @@ type Confirm = {
 	price: number,
 	currency: "coins" | "robux" | "free",
 	go: () -> (),
+	-- set when it can't be bought yet (a daily skin for a gun the player hasn't unlocked): the
+	-- popup says why and the button goes to the Locker instead
+	locked: string?,
 }
 local confirmOpen: Confirm? = nil
 local goToPack: (short: number) -> () -- set in init (needs the tabs)
@@ -1531,15 +1534,43 @@ local goToPack: (short: number) -> () -- set in init (needs the tabs)
 local function openConfirm(c: Confirm)
 	confirmOpen = c;
 	(child(confirmPanel, "Title") :: TextLabel).Text = c.title
-	-- the name sizes to its text: a long one (the Starter Bundle's contents) shrinks to stay inside the
-	-- 820 px panel (about 38 characters fit at the template's 44 px)
+	-- the name wraps inside the 820 px panel (owner 2026-11-28: text goes to the next line, never off
+	-- its box): a fixed 720 px box between the art and the button (two lines at 40 px), at the biggest
+	-- size whose lines fit (Rubik Heavy caps run about 0.55 of the size per character)
 	local itemName = child(confirmPanel, "ItemName") :: TextLabel
+	local room = if c.locked then 48 else 84
+	local size = 44
+	while size > 24 and math.ceil(#c.name * size * 0.55 / 720) * size > room do
+		size -= 4
+	end
+	itemName.AutomaticSize = Enum.AutomaticSize.None
+	itemName.Size =
+		UDim2.fromOffset(720, math.max(48, math.ceil(#c.name * size * 0.55 / 720) * size))
+	itemName.TextWrapped = true
+	itemName.TextSize = size
 	itemName.Text = c.name
-	itemName.TextSize = math.clamp(math.floor(44 * 38 / math.max(#c.name, 1)), 24, 44)
+	local note = confirmPanel:FindFirstChild("LockNote") :: TextLabel?
+	if c.locked and not note then
+		local made = itemName:Clone()
+		made.Name = "LockNote"
+		made.Position = UDim2.new(0.5, 0, 0, 388)
+		made.Size = UDim2.fromOffset(720, 36)
+		made.TextSize = 24
+		made.TextColor3 = Color3.fromRGB(190, 190, 196)
+		made.Parent = confirmPanel
+		note = made
+	end
+	if note then
+		note.Visible = c.locked ~= nil
+		note.Text = c.locked or ""
+	end
 	local art = child(confirmPanel, "Art") :: ImageLabel
 	art.Image = c.art or ""
 	local buy = child(confirmPanel, "Buy")
-	if c.currency == "free" then
+	if c.locked then
+		setPlate(buy, "LOCKER")
+		priceIcon(buy, "none")
+	elseif c.currency == "free" then
 		setPlate(buy, "FREE")
 		priceIcon(buy, "none")
 	else
@@ -1552,6 +1583,12 @@ end
 local function confirmBuy(button: GuiObject)
 	local c = confirmOpen
 	if not c then
+		return
+	end
+	if c.locked then
+		confirmOpen = nil
+		showPanel(nil)
+		Router.open("Locker")
 		return
 	end
 	if c.currency == "coins" and PlayerData.coins(player) < c.price then
@@ -1922,7 +1959,6 @@ local function drawDaily()
 	local DailyCard = require(script.Parent.Parent.Util.DailyCard) -- here: the top level is at 200 locals
 	local daily = PlayerData.daily(player)
 	local owned = PlayerData.skins(player)
-	local guns = PlayerData.guns(player)
 	local free = freeSlot(daily, owned)
 	for i = 1, DailyShop.SIZE do
 		local holder = items:FindFirstChild("Item" .. i)
@@ -1952,14 +1988,6 @@ local function drawDaily()
 			plateAmount(card, "OWNED")
 			priceIcon(card, "none")
 			state = "owned"
-		elseif not DailyRoll.usable(pick, guns) then
-			local cfg = Weapons.get(pick.gun)
-			plateAmount(
-				card,
-				"UNLOCK " .. string.upper(if cfg then cfg.displayName else pick.gun) .. " FIRST"
-			)
-			priceIcon(card, "none")
-			state = "locked"
 		elseif i == free then
 			plateAmount(card, "FREE")
 			priceIcon(card, "none")
@@ -2003,17 +2031,24 @@ local function buyDaily(slot: number, button: GuiObject)
 		LobbyHud.toast("You already own that skin", "info")
 		return
 	end
-	if not DailyRoll.usable(pick, PlayerData.guns(player)) then
-		local cfg = Weapons.get(pick.gun)
-		LobbyHud.toast(
-			`You don't own the {if cfg then cfg.displayName else pick.gun}: unlock it in the Locker first`,
-			"info"
-		)
-		return
-	end
 	local coinPrice, robux = DailyRoll.price(pick)
 	local name = SkinCases.name(pick.gun, pick.line)
 	local art = SkinArt.portrait(pick.gun, pick.line)
+	-- a skin for a gun the player hasn't unlocked looks like any other card (owner 2026-11-28); the
+	-- popup says why it can't be bought (the server refuses it too: Services/ShopService)
+	if not DailyRoll.usable(pick, PlayerData.guns(player)) then
+		local cfg = Weapons.get(pick.gun)
+		openConfirm({
+			title = "GUN LOCKED",
+			name = name,
+			art = art,
+			price = coinPrice or robux or 0,
+			currency = if coinPrice then "coins" else "robux",
+			go = function() end,
+			locked = `Unlock the {if cfg then cfg.displayName else pick.gun} in the Locker to buy this skin`,
+		})
+		return
+	end
 	if slot == freeSlot(daily, PlayerData.skins(player)) then
 		openConfirm({
 			title = "FREE SKIN",

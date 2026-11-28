@@ -178,6 +178,24 @@ function ShopRewardFx.play(panel: Frame, reward: Reveal, formatCoins: (number) -
 	picture.Visible = false
 	name.Visible = false
 	name.Text = if reward.coins then string.format(reward.name, formatCoins(0)) else reward.name
+	do
+		-- the name wraps inside the 820 px panel (owner 2026-11-28: never off its box): a fixed 720 px box
+		-- between the art and the button (two lines at 40 px), at the biggest size whose lines fit the
+		-- final text (Rubik Heavy caps run about 0.55 of the size per character)
+		local final = if reward.coins
+			then string.format(reward.name, formatCoins(reward.coins))
+			else reward.name
+		local size = 44
+		while size > 24 and math.ceil(#final * size * 0.55 / 720) * size > 84 do
+			size -= 4
+		end
+		name.AutomaticSize = Enum.AutomaticSize.None
+		-- one line keeps the template's 48 px row; two take the room down to the button
+		name.Size =
+			UDim2.fromOffset(720, math.max(48, math.ceil(#final * size * 0.55 / 720) * size))
+		name.TextWrapped = true
+		name.TextSize = size
+	end
 	if scale then
 		scale.Scale = 1
 	end
