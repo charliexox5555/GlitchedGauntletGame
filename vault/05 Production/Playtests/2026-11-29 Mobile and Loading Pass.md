@@ -9,12 +9,12 @@ Studio only: scripted matches, the phone layout switch, lag and slow-avatar swit
 1. `MatchService.onArena` / `inView` accepted **last round's body**. With the own body not built, every spawn waited `ownWait` 4 s while the survivor's old body passed the checks, so the round went live and the body was swapped about 0.3 s into the fight.
 2. The client's `WeaponController` cleared the loadout when the old body was removed. The server sends the new loadout the moment it makes the body, so it arrived **before** that and was wiped. Nothing asked again until the next select.
 
-| Same run (Snowpeak4 2v2, 0.7 s lag, own body never ready, fast lock-in, surviving) | Rounds with no gun at GO + 1.2 s |
+| Same run, like for like (Snowpeak4 2v2, 0.7 s lag, own body never ready, fast lock-in, surviving every round) | Rounds with no gun at GO + 1.2 s |
 |---|---|
-| Old code | **4 of 4** (rounds 2-5) |
-| New code | **0 of 7** |
+| Old code | **4 of 5** (every round after the first) |
+| New code | **0 of 5** |
 
-More new-code runs, gun in hand at every GO: 5 of 5 (Arena, own body 40 s late), 7 of 7 (0.35 s lag, own body 25 s late, winning and losing, fast and slow picks), 4 of 4 (a new player's first match, 0.5 s lag, own body 45 s late). Back in the lobby each time.
+More new-code runs, gun in hand at every GO: 5 of 5 (Arena, own body 40 s late), 6 of 6 (Snowpeak4, 0.7 s lag, own body 60 s late, winning and losing), 7 of 7 (0.35 s lag, own body 25 s late, winning and losing, fast and slow picks), 4 of 4 (a new player's first match, 0.5 s lag, own body 45 s late). Back in the lobby each time.
 
 **Fixes**
 - `MatchService`: `roundBody`, the body made for this round, is the only one that counts. The own body is waited for once a match (`ARENA_SPAWN.ownWait` 4 → 2.5 s), then the plain one is used until it's there. With no body built at all, the living one carries on, healed and moved.
