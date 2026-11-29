@@ -31,6 +31,7 @@ local GunSounds = require(Shared.Config.GunSounds)
 local Fighters = require(Shared.Util.Fighters)
 local FireRate = require(Shared.Util.FireRate)
 local MatchState = require(Shared.MatchState)
+local MovementSim = require(Shared.Simulation.Movement)
 local Net = require(Shared.Net)
 local PlayZone = require(Shared.PlayZone)
 local SettingsApply = require(Shared.SettingsApply)
@@ -1300,6 +1301,9 @@ function WeaponController.readyToFire(): boolean
 end
 
 function WeaponController.autoTrigger(on: boolean)
+	if on then
+		MovementSim.noteOwnShot()
+	end
 	if on and not autoHeld then
 		autoHeld = true
 		if not triggerHeld then
@@ -1314,6 +1318,7 @@ function WeaponController.autoTrigger(on: boolean)
 end
 
 function WeaponController.autoTap()
+	MovementSim.noteOwnShot()
 	if not triggerHeld and not pressQueued then
 		onFirePressed()
 		onFireReleased()
@@ -1369,14 +1374,11 @@ local function update(dt: number)
 		DashMod.stepGate(dashGate, body, now, time())
 	end
 
-	-- Aim down sights.
-	local aimingWanted = s ~= nil
+	-- Aim down sights. `aimOpen`: the gun can come up at all; the movement only slows for an aim that can.
+	local aimOpen = s ~= nil
 		and alive
 		and s.config.fireMode ~= "Melee"
 		and not s.config.noAds
-		and (InputController.isDown("Aim") or devAim)
-		and not MovementController.isSprinting()
-		and not PickerController.isOpen()
 		and not gunBlocked()
 		and not dashBlocked()
 		-- Reloading drops the sights and keeps them down (owner, 2026-11-08);
@@ -1385,6 +1387,11 @@ local function update(dt: number)
 		and not reloading
 		and not (s.config.fireMode == "Bolt" and now < s.lastFire + s.config.fireInterval)
 		and not (s.config.scope ~= nil and s.config.magSize > 0 and s.ammo <= 0)
+	MovementSim.setOwnAimOpen(aimOpen)
+	local aimingWanted = aimOpen
+		and (InputController.isDown("Aim") or devAim)
+		and not MovementController.isSprinting()
+		and not PickerController.isOpen()
 	-- Into and out of the sights: a cloth flick (a scope's lens on scoped guns).
 	if s and aimingWanted ~= aiming then
 		playGun(s.config, if aimingWanted then "aimIn" else "aimOut")

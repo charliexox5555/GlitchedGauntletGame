@@ -33,6 +33,13 @@ SettingsApply.TOUCH_LOOK = {
 	fine = 0.55,
 	slow = 35,
 	fast = 220,
+	-- The swipe's speed is read over about this long (seconds): one frame's reading jumped with uneven touch
+	-- deliveries, and the gain with it (35-220 degrees a second is 0.6-3.7 px a frame).
+	smooth = 0.045,
+	rest = 0.12, -- seconds with no turn before a swipe's speed starts over
+	-- WHILE SCOPED on touch, x this: 45% under the zoom's own 0.45 turned a scope 0.2 degrees a pixel at best, over
+	-- half a phone's width for a quarter turn (2026-11-29).
+	scope = 1.5,
 }
 -- Viewmodel FOV: studs the gun moves along the line of sight per 100 % away
 -- from 100 % (80 % = 0.35 studs back, smaller; 120 % = 0.35 closer).

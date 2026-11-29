@@ -62,6 +62,12 @@ local ownState: string? = nil
 local ownCharacter: Model? = nil
 -- How far the local player's touch stick is pushed (0-1; 1 off touch).
 local ownPush = 1
+-- The local player's gun could come up to aim right now (WeaponController). With it down (a bolt cycling, a reload, a
+-- gun with no sights) a held or toggled Aim neither slows you nor stops the run: a phone's AIM toggle kept the
+-- Deadeye at 5.4 studs/s for every bolt and reload (owner 2026-11-29: "moving around in the operator feels bad").
+local ownAimOpen = true
+-- time() of the local player's last shot that didn't come from the Fire action (auto shoot).
+local ownFiredAt = -math.huge
 -- Lobby hub glide (Movement.LOBBY_ACCEL / LOBBY_DECEL), the local player only.
 -- It runs every rendered frame (lobbyGlideStep, right after Roblox's controls
 -- set the move direction): a 60 Hz step alone let the Humanoid snap to the raw
@@ -129,8 +135,13 @@ local function stepCharacter(player: Player, character: Model)
 	local fireIn = actionDown(context, "Fire")
 
 	local owned = not RunService:IsServer() and not Authority.server()
+	local mine = owned and ownCharacter == character
+	if mine then
+		aimIn = aimIn and ownAimOpen
+		fireIn = fireIn or now - ownFiredAt < STEP * 2
+	end
 	local state = (StateValues.get(character, "MoveState") :: string?) or "Idle"
-	if owned and ownCharacter == character and ownState then
+	if mine and ownState then
 		state = ownState
 	end
 	local slideStart = (StateValues.get(character, "SlideStart") :: number?) or 0
@@ -179,7 +190,10 @@ local function stepCharacter(player: Player, character: Model)
 	end
 	local moving = moveDir.Magnitude > 0.1
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-	local forward = moving and look.Magnitude > 0.01 and moveDir.Unit:Dot(look.Unit) > 0.15
+	local forward = moving
+		and look.Magnitude > 0.01
+		and moveDir.Unit:Dot(look.Unit)
+			> (if runSince then Movement.RUN_FORWARD_KEEP else Movement.RUN_FORWARD)
 	local flatSpeed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 	-- The Sprint key's one job (Movement.RUN_DELAY): held while you move, it
 	-- overrides crouch, so you stand up and run. Crouch presses are still
@@ -189,7 +203,7 @@ local function stepCharacter(player: Player, character: Model)
 
 	-- Firing cancels sprint instantly (Gunplay.md §1).
 	if fireIn then
-		sprintBlock = now + 0.25
+		sprintBlock = now + Movement.FIRE_RUN_BLOCK
 	end
 
 	local sliding = state == "Slide"
@@ -216,16 +230,13 @@ local function stepCharacter(player: Player, character: Model)
 	-- Running: no sprint key (Movement.RUN_DELAY). Moving forward for a moment
 	-- breaks into the run; a slide keeps the stretch going.
 	-- A touch stick pushed only a little walks (Movement.TOUCH_RUN_PUSH).
-	local push = if glideOn
-		then ownLobbyPush
-		elseif owned and ownCharacter == character then ownPush
-		else 1
+	local push = if glideOn then ownLobbyPush elseif mine then ownPush else 1
 	local mayRun = forward
 		and not aimIn
 		and not crouchIn
 		and now >= sprintBlock
 		and autoRun
-		and push >= Movement.TOUCH_RUN_PUSH
+		and push >= (if runSince then Movement.TOUCH_RUN_KEEP else Movement.TOUCH_RUN_PUSH)
 	if mayRun then
 		runSince = runSince or now
 		if sprintIn then
@@ -328,7 +339,7 @@ local function stepCharacter(player: Player, character: Model)
 			or (state == "Air" and slideJump <= 0)
 		)
 	then
-		speed *= push
+		speed *= math.min(push / Movement.TOUCH_RUN_PUSH, 1)
 	end
 
 	local moveMult = (StateValues.get(player, "MoveMult") :: number?) or 1
@@ -481,6 +492,16 @@ end
 -- for every other input).
 function MovementSim.setOwnPush(push: number)
 	ownPush = if push == push then math.clamp(push, 0, 1) else 1
+end
+
+-- The local player's gun could come up to aim now (WeaponController, every frame).
+function MovementSim.setOwnAimOpen(open: boolean)
+	ownAimOpen = open
+end
+
+-- Auto shoot pulled the local player's trigger: the run stops like for a press (WeaponController).
+function MovementSim.noteOwnShot()
+	ownFiredAt = time()
 end
 
 -- The lobby glide, once per rendered frame after Roblox's controls (and

@@ -86,10 +86,12 @@ local lock: ImageLabel? = nil
 
 local stickInput: InputObject? = nil -- the touch (or Studio mouse) driving the stick
 local origin = Vector2.zero
-local moveVector = Vector2.zero
+local moveVector = Vector2.zero -- the move sent this frame, eased toward...
+local stickTarget = Vector2.zero -- ...where the thumb is (0-1 push, camera-relative)
 local pushed = false -- the stick is past the lock distance, straight ahead
 local wasMoving = false
 local lockSince: number? = nil
+local standSince: number? = nil -- a latched crouch with the stick pushed full ahead since
 local jumpHeld = false
 local aimOn, sprintOn, crouchOn = false, false, false
 local aimMode: "toggle" | "alt" | "none" = "toggle"
@@ -211,8 +213,7 @@ end
 
 local function releaseStick()
 	stickInput = nil
-	moveVector = Vector2.zero
-	MovementSim.setOwnPush(1) -- keys and pads move at full speed
+	stickTarget = Vector2.zero -- `step` eases the move down to it
 	pushed = false
 	lockSince = nil
 	local at = restPoint()
@@ -243,17 +244,14 @@ local function dragStick(at: Vector2)
 	-- the first step out of the dead zone starts from zero, not with a jump).
 	local mag = dist / radius
 	if mag <= STICK.deadZone then
-		moveVector = Vector2.zero
+		stickTarget = Vector2.zero
 	else
 		local u = math.clamp((mag - STICK.deadZone) / (STICK.fullSpeedAt - STICK.deadZone), 0, 1)
-		moveVector = dir * (u ^ STICK.speedCurve)
+		stickTarget = dir * (u ^ STICK.speedCurve)
 	end
-	-- The Humanoid only takes a direction (MoveDirection is unit length):
-	-- the speed comes from the push, in the movement simulation.
-	MovementSim.setOwnPush(moveVector.Magnitude)
 	-- Sprint lock (timed in step, so a thumb held still past the ring locks too).
 	pushed = not autoSprint and dist > radius * STICK.lockPush and dir.Y <= STICK.lockAhead
-	if not pushed and sprintOn and moveVector.Y > STICK.unlockBack then
+	if not pushed and sprintOn and stickTarget.Y > STICK.unlockBack then
 		setSprint(false)
 	end
 end
@@ -264,8 +262,21 @@ local function alive(): boolean
 	return humanoid ~= nil and Health.isAlive(humanoid)
 end
 
+-- The move eases to where the thumb is (STICK.ease). The Humanoid only takes a direction (MoveDirection is unit
+-- length): the speed comes from the push, in the movement simulation.
+local function easeStick(dt: number)
+	local rate = if stickTarget.Magnitude > 0 then STICK.ease else STICK.easeStop
+	moveVector = moveVector:Lerp(stickTarget, 1 - math.exp(-rate * dt))
+	if (moveVector - stickTarget).Magnitude < 0.02 then
+		moveVector = stickTarget
+	end
+	local resting = moveVector == Vector2.zero
+	-- nothing on the stick: keys and pads move at full speed
+	MovementSim.setOwnPush(if resting and not stickInput then 1 else moveVector.Magnitude)
+end
+
 local wasAlive = true
-local function step()
+local function step(dt: number)
 	local nowAlive = alive()
 	if nowAlive ~= wasAlive then
 		wasAlive = nowAlive
@@ -281,6 +292,18 @@ local function step()
 		if n.BackgroundColor3 ~= tint then
 			n.BackgroundColor3 = tint
 		end
+	end
+	easeStick(dt)
+	-- A latched crouch under AUTO SPRINT has no Sprint button to stand up with: a full push ahead does it.
+	if crouchOn and moveVector.Y < -STICK.standPush then
+		local now = os.clock()
+		standSince = standSince or now
+		if now - standSince >= STICK.standAfter then
+			standSince = nil
+			setCrouch(false)
+		end
+	else
+		standSince = nil
 	end
 	local moving = moveVector.Magnitude > 0
 	if moving or wasMoving then
@@ -328,6 +351,9 @@ local function down(name: string)
 		setSprint(not sprintOn)
 	elseif name == "SlideButton" then
 		local state = MovementController.getState()
+		if aimOn and moveVector.Y < -0.35 then
+			setAim(false) -- sliding out of the sights, not a duck (an aimed run can't slide)
+		end
 		if state ~= "Slide" then
 			local sprintingForward = (autoSprint or sprintOn)
 				and moveVector.Y < -0.35
@@ -479,9 +505,16 @@ end
 
 -- Per-gun Aim: hidden on guns that can't aim; an alt-fire hold on guns whose
 -- right click is an alt fire (noAds + altFire, e.g. Classic); else the toggle.
+local aimedWith: string? = nil
 local function refreshAim()
 	local id = TouchHud.heldWeaponId()
 	local def = if id then Weapons.get(id) else nil
+	if id ~= aimedWith then
+		aimedWith = id
+		if aimOn then
+			setAim(false) -- an aim never carries to the next gun
+		end
+	end
 	local mode: "toggle" | "alt" | "none" = "toggle"
 	if def and def.noAds then
 		mode = if def.altFire then "alt" else "none"
@@ -620,7 +653,9 @@ local function refresh()
 		else
 			releaseAll()
 			resetToggles()
-			moveVector = Vector2.zero
+			stickInput = nil
+			stickTarget, moveVector = Vector2.zero, Vector2.zero
+			MovementSim.setOwnPush(1)
 			if player.Character then
 				player:Move(Vector3.zero, true)
 			end
@@ -756,7 +791,6 @@ function TouchController.start()
 			stickInput = input
 			origin = guiPoint(input)
 			placeStick(origin, false)
-			MovementSim.setOwnPush(0) -- from rest: speed comes from the push alone
 		end)
 	end
 	UserInputService.InputChanged:Connect(function(input: InputObject)

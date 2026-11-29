@@ -130,7 +130,13 @@ return table.freeze({
 	-- the ring is full speed in that direction, easing back slows down, and only
 	-- crossing the spot you started on turns you around.
 	STICK = table.freeze({
-		deadZone = 0.08, -- × the ring radius: no move inside this
+		deadZone = 0.1, -- × the ring radius: no move inside this
+		-- The move follows the thumb with a short ease (1/s; 0.04 s): a thumb's shake no longer snaps the direction
+		-- and the speed every frame, and a start, stop or turn eases instead of jerking (2026-11-29).
+		ease = 32,
+		easeStop = 34, -- letting go
+		standPush = 0.9, -- a latched crouch stands up with the stick pushed this far ahead...
+		standAfter = 0.4, -- ...for this long (s)
 		fullSpeedAt = 0.42, -- × the ring radius: full speed from here out (22 px on an 844x390 phone; 0.55 = 29 px made small thumbs slow)
 		speedCurve = 1, -- 1 = speed rises in a straight line from the dead zone
 		lockPush = 1.05, -- sprint lock: the thumb this far past the ring...

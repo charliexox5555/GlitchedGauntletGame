@@ -11,8 +11,12 @@ return table.freeze({
 	-- simulation on a faster screen) render at an even pace: predicted with a
 	-- velocity measured from recent positions (rate 1/s), pulled toward the
 	-- real position at FOLLOW_CORRECTION (1/s), snapped beyond FOLLOW_SNAP studs.
-	FOLLOW_VELOCITY_RATE = 12,
-	FOLLOW_CORRECTION = 8,
+	-- 12 / 8 -> 30 / 30 (2026-11-29, owner: movement on a phone feels off). It was built for Server Authority's
+	-- uneven steps, which are off since 2026-11-11; what was left was a float: a stop from a run overshot 0.69 studs
+	-- and took 0.55 s to settle, a strafe reversal 1.19 (simulated at 60 fps). Now 0.16 in 0.10 s and 0.28, with 30%
+	-- of a 15% step jitter still taken out.
+	FOLLOW_VELOCITY_RATE = 30,
+	FOLLOW_CORRECTION = 30,
 	FOLLOW_SNAP = 4,
 
 	-- Lobby hub third-person camera (lobby Controllers/LobbyCameraFollow,

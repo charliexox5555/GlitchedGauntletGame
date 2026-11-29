@@ -272,12 +272,23 @@ end
 
 -- A thumb swipe's own scale (Config TOUCH_LOOK): finer when it is slow (FINE AIM), and by the zoom's view. `turn` =
 -- this frame's turn (radians), `zoom` = the aimed view's share of the hip view (1 = not aiming).
+local swipeSpeed = 0 -- degrees a second, smoothed
+local swipeAt = -math.huge
 function SettingsApply.touchScale(turn: number, dt: number, zoom: number): number
 	local L = Config.TOUCH_LOOK
 	local scale = math.max(zoom, L.zoomMin)
 	if on("touchFineAim") and dt > 0 then
+		local now = os.clock()
 		local speed = math.deg(turn) / dt
-		local t = math.clamp((speed - L.slow) / (L.fast - L.slow), 0, 1)
+		if now - swipeAt > L.rest then
+			swipeSpeed = speed
+		else
+			swipeSpeed += (speed - swipeSpeed) * (1 - math.exp(-dt / L.smooth))
+		end
+		if turn > Config.TURN_EPSILON then
+			swipeAt = now
+		end
+		local t = math.clamp((swipeSpeed - L.slow) / (L.fast - L.slow), 0, 1)
 		scale *= L.fine + (1 - L.fine) * t * t * (3 - 2 * t)
 	end
 	return scale
@@ -306,6 +317,9 @@ function SettingsApply.scaleTurn(
 	if touch then
 		local t =
 			SettingsApply.touchScale(math.sqrt(dy * dy + dp * dp), dt :: number, zoom :: number)
+		if mode == "scope" then
+			t *= Config.TOUCH_LOOK.scope
+		end
 		sx *= t
 		sy *= t
 	end

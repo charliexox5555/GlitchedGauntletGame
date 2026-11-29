@@ -18,11 +18,20 @@ return table.freeze({
 	RUN_RAMP = 0.12,
 	CROUCH_SPEED = 9,
 	-- Touch stick push (2026-11-25, owner's phone report): Humanoid.MoveDirection
-	-- is always unit length, so the simulation scales walk, run and crouch
-	-- speed by how far the stick is pushed (0-1, Simulation/Movement
-	-- setOwnPush). The auto run needs at least this push (RIVALS runs from
-	-- 0.9); it builds from the walk, so starting it is smooth.
-	TOUCH_RUN_PUSH = 0.6,
+	-- is always unit length, so the simulation scales the speed by how far the
+	-- stick is pushed (0-1, Simulation/Movement setOwnPush): a walk that rises to
+	-- full at TOUCH_RUN_PUSH, where the auto run starts (it builds from the walk,
+	-- so starting it is smooth). Once running, a thumb that wobbles back a little
+	-- keeps running down to TOUCH_RUN_KEEP (2026-11-29: at one hard line, 13 and
+	-- 9.6 studs/s swapped back and forth under a shaky thumb).
+	TOUCH_RUN_PUSH = 0.55,
+	TOUCH_RUN_KEEP = 0.4,
+	-- How far forward you must be going to run (1 = dead ahead, 0 = straight
+	-- sideways), and to keep running: a strafe near the line doesn't flicker
+	-- between 16 and 22.
+	RUN_FORWARD = 0.15,
+	RUN_FORWARD_KEEP = -0.02,
+	FIRE_RUN_BLOCK = 0.25, -- seconds a shot keeps you from running
 
 	-- Slide (2026-11-10, owner: "a tap on C does the full slide, jump cancels
 	-- it"): one press while sprinting commits the whole slide; holding C is no

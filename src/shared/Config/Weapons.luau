@@ -783,9 +783,11 @@ local weapons: { [string]: WeaponConfig } = {
 		},
 		scope = { zoom = 2.5 },
 		adsFov = 50, -- unused (the scope sets the zoom)
-		adsTime = 0.38,
-		moveMultiplier = 0.85,
-		adsMoveMultiplier = 0.4,
+		adsTime = 0.32, -- 0.38 2026-11-29
+		-- 2026-11-29 (owner: "moving around in the operator feels bad"): 0.85 / 0.4 before. Run 18.7 -> 20.2,
+		-- scoped walk 5.4 -> 7.4.
+		moveMultiplier = 0.92,
+		adsMoveMultiplier = 0.5,
 		penetration = "Heavy",
 		viewmodelOffset = SCOPED_VM,
 		tracerColor = TRACER,
