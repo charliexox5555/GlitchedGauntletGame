@@ -15,6 +15,8 @@ Creator Hub → your experience → **Analytics → Funnels** (the funnel analyt
 
 Custom events (Analytics → Custom events) to read next to it: `MatchLeft` (the round, the phase and the score when someone quit mid-match; `first:Mobile` = a first match on a phone), `MapLeftEarly`, `Save ready seconds`, `GunUnlocked`.
 
+First full readout: [Funnel Readout 2026-11-29](../05%20Production/Funnel%20Readout%202026-11-29.md).
+
 **Read it right:**
 - **Set the date range to start after the update goes live.** Steps are new, and a range that spans the change shows a warning.
 - **The cohort:** brand-new saves only, with fewer than 3 matches when the save loads. Funnels are cohorted by the day a player entered step 1.
