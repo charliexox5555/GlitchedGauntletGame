@@ -95,6 +95,37 @@ local OPEN_TIME = 0.32
 local CLOSE_TIME = 0.22
 local STAGGER = 0.04
 
+-- The gun swap strip (the guns you own for this round's slot): above the cards, in the old gun row's band. On a
+-- phone it is a rail down the left of the cards instead (thumb-sized, nothing over or under the cards), and the cards
+-- fill the height (owner 2026-11-29: "the gun selector on mobile hovers over the selector of powers").
+-- Design px of the 1920x1080 canvas, measured from its centre, so they hold on every screen.
+local SWAP = table.freeze({
+	top = -424, -- the strip's title
+	titleH = 22,
+	chip = Vector2.new(220, 84),
+	gap = 10,
+	railW = 264,
+	railChip = 92,
+	railGap = 32, -- rail to the first column
+})
+local PHONE = table.freeze({
+	colY = 0, -- the columns' centre
+	lockGap = 18, -- cards to LOCK IN
+	hintGap = 8, -- LOCK IN to the hint under it (only when it doesn't fit beside it)
+	hintH = 40,
+	pad = 12, -- a picked card lifts this far
+	besideCols = 3, -- with this many columns the hint fits beside LOCK IN
+})
+-- Text sizes [desktop, phone] (design px): a phone draws the canvas at under half size.
+local TEXT = table.freeze({
+	role = { 12, 22 },
+	note = { 17, 27 },
+	charges = { 12, 20 },
+	pathTitle = { 28, 38 },
+	pathTag = { 11, 19 },
+	pathStat = { 14, 23 },
+})
+
 -- One pickable thing on screen: its hit area, the centred card and its state.
 type Pickable = {
 	button: TextButton,
@@ -125,10 +156,13 @@ type Column = {
 
 type SwapChip = {
 	button: TextButton,
-	stroke: UIStroke,
+	bar: Frame, -- gold when it's the one in hand
 	nameLabel: TextLabel,
 	id: string,
 }
+
+-- What is on the canvas, in design px from its centre (the phone fit).
+type Bounds = { left: number, top: number, right: number, bottom: number }
 
 type State = {
 	gui: ScreenGui,
@@ -140,7 +174,9 @@ type State = {
 	swapBar: Frame,
 	swapTitle: TextLabel,
 	swapScroll: ScrollingFrame,
+	swapList: UIListLayout,
 	swapChips: { SwapChip },
+	bounds: Bounds,
 	columns: { Column },
 	lockButton: TextButton,
 	lockHome: UDim2,
@@ -151,6 +187,8 @@ type State = {
 	lockPicks: TextLabel,
 	lockKey: Frame,
 	hint: TextLabel,
+	enemyRow: Frame,
+	enemyHome: UDim2,
 	enemyLabel: TextLabel,
 	enemy: { Frame },
 	handlers: Handlers?,
@@ -263,11 +301,24 @@ local function fitCanvas(s: State)
 		return
 	end
 	s.fit:SetAttribute("CustomFit", true)
-	-- Bounds of the visible cards, lock control and hint on the authored 1920×1080 canvas.
-	s.fit.Scale = math.min((right - left) / 1300, (bottom - top) / 860)
+	-- As big as what is on the screen this draft allows (s.bounds), in the middle of the safe area.
+	local b = s.bounds
+	local scale = math.min((right - left) / (b.right - b.left), (bottom - top) / (b.bottom - b.top))
+	s.fit.Scale = scale
 	s.canvas.AnchorPoint = Vector2.new(0.5, 0.5)
 	s.canvas.Size = UDim2.fromScale(1, 1)
-	s.canvas.Position = UDim2.fromOffset((left + right) / 2, (top + bottom) / 2 - 16 * s.fit.Scale)
+	s.canvas.Position = UDim2.fromOffset(
+		(left + right) / 2 - (b.left + b.right) / 2 * scale,
+		(top + bottom) / 2 - (b.top + b.bottom) / 2 * scale
+	)
+end
+
+local function isPhone(): boolean
+	return UiLayout.family() == "Phone"
+end
+
+local function textSize(pair: { number }): number
+	return pair[if isPhone() then 2 else 1]
 end
 
 local function fitLabel(
@@ -345,8 +396,6 @@ local function bind(gui: ScreenGui)
 	local swapBar = Instance.new("Frame")
 	swapBar.Name = "OwnedGunBar"
 	swapBar.AnchorPoint = Vector2.new(0.5, 0)
-	swapBar.Position = UDim2.new(0.5, 0, 0, 148)
-	swapBar.Size = UDim2.fromOffset(1256, 84)
 	swapBar.BackgroundTransparency = 1
 	swapBar.Visible = false
 	swapBar.ZIndex = 6
@@ -354,39 +403,31 @@ local function bind(gui: ScreenGui)
 
 	local swapTitle = Instance.new("TextLabel")
 	swapTitle.Name = "Title"
-	swapTitle.Size = UDim2.fromOffset(1256, 18)
+	swapTitle.Size = UDim2.new(1, 0, 0, SWAP.titleH)
 	swapTitle.BackgroundTransparency = 1
 	swapTitle.FontFace = Font.new("rbxassetid://12187365977", Enum.FontWeight.Bold)
-	swapTitle.TextSize = 13
-	swapTitle.TextColor3 = Color3.fromHex("97979A")
+	swapTitle.TextColor3 = Color3.fromHex("B4B4B8")
 	swapTitle.TextXAlignment = Enum.TextXAlignment.Left
-	swapTitle.Text = "SWAP PRIMARY"
+	swapTitle.Text = ""
 	swapTitle.Parent = swapBar
 
 	local swapScroll = Instance.new("ScrollingFrame")
 	swapScroll.Name = "List"
-	swapScroll.Position = UDim2.fromOffset(0, 22)
-	swapScroll.Size = UDim2.fromOffset(1256, 60)
+	swapScroll.Position = UDim2.fromOffset(0, SWAP.titleH + 4)
+	swapScroll.Size = UDim2.new(1, 0, 1, -(SWAP.titleH + 4))
 	swapScroll.BackgroundTransparency = 1
 	swapScroll.BorderSizePixel = 0
-	swapScroll.ScrollingDirection = Enum.ScrollingDirection.X
-	swapScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
 	swapScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	swapScroll.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
 	swapScroll.ScrollBarThickness = 0
+	swapScroll.ScrollBarImageTransparency = 1
 	swapScroll.ClipsDescendants = true
 	swapScroll.Parent = swapBar
 
 	local swapList = Instance.new("UIListLayout")
-	swapList.FillDirection = Enum.FillDirection.Horizontal
-	swapList.Padding = UDim.new(0, 10)
-	swapList.VerticalAlignment = Enum.VerticalAlignment.Center
+	swapList.Padding = UDim.new(0, SWAP.gap)
 	swapList.SortOrder = Enum.SortOrder.LayoutOrder
 	swapList.Parent = swapScroll
-
-	local swapPad = Instance.new("UIPadding")
-	swapPad.PaddingLeft = UDim.new(0, 2)
-	swapPad.PaddingRight = UDim.new(0, 2)
-	swapPad.Parent = swapScroll
 
 	local lockButton = child(canvas, "LockIn") :: TextButton
 	local lockFace = child(lockButton, "Face") :: Frame
@@ -401,7 +442,9 @@ local function bind(gui: ScreenGui)
 		swapBar = swapBar,
 		swapTitle = swapTitle,
 		swapScroll = swapScroll,
+		swapList = swapList,
 		swapChips = {},
+		bounds = { left = -650, top = -430, right = 650, bottom = 430 },
 		columns = columns,
 		lockButton = lockButton,
 		lockHome = lockButton.Position,
@@ -412,6 +455,8 @@ local function bind(gui: ScreenGui)
 		lockPicks = child(lockFace, "Picks") :: TextLabel,
 		lockKey = child(lockFace, "Key") :: Frame,
 		hint = child(canvas, "Hint") :: TextLabel,
+		enemyRow = enemyRow,
+		enemyHome = enemyRow.Position,
 		enemyLabel = child(enemyRow, "Label") :: TextLabel,
 		enemy = { child(enemyRow, "E1"), child(enemyRow, "E2"), child(enemyRow, "E3") },
 		handlers = nil,
@@ -440,8 +485,6 @@ local function bind(gui: ScreenGui)
 		fitCanvas(s)
 	end)
 	s.hint.AnchorPoint = Vector2.new(0.5, 0.5)
-	s.hint.Position = UDim2.new(0.5, 0, 0.5, 405)
-	s.hint.Size = UDim2.fromOffset(1180, 38)
 	s.hint.AutomaticSize = Enum.AutomaticSize.None
 	s.hint.TextTruncate = Enum.TextTruncate.None
 	s.hint.TextWrapped = true
@@ -449,10 +492,9 @@ local function bind(gui: ScreenGui)
 	s.hint.TextXAlignment = Enum.TextXAlignment.Center
 	local hintBounds = s.hint:FindFirstChildOfClass("UITextSizeConstraint")
 		or Instance.new("UITextSizeConstraint")
+	hintBounds.Name = "HintBounds"
 	hintBounds.MinTextSize = 1
-	hintBounds.MaxTextSize = 20
 	hintBounds.Parent = s.hint
-	fitLabel(s.lockPicks, 104, 44, 232, 24, 16, false)
 	s.lockPicks.TextXAlignment = Enum.TextXAlignment.Center
 	gui.Enabled = false
 	state = s
@@ -525,13 +567,35 @@ local function fillNew(p: Pickable, n: NewView)
 	local role = child(c, "Role") :: TextLabel
 	role.Text = if n.trial then "WILD TRIAL  ·  " .. string.upper(n.role) else string.upper(n.role)
 	role.TextColor3 = if n.trial then GOLD else (p.roleColor or WHITE)
+	role.TextSize = textSize(TEXT.role)
+	-- A phone's card gives its words more of the height (the art still fills the top).
+	local up = if isPhone() then 44 else 0
+	band.Position = UDim2.new(0.5, 0, 0, 286 - up)
+	local panel = child(c, "Panel") :: Frame
+	panel.Position = UDim2.fromOffset(0, 384 - up)
+	panel.Size = UDim2.fromOffset(COL_W, 120 + up)
+	title.Position = UDim2.fromOffset(24, 306 - up - (if up > 0 then 6 else 0))
+	role.Position = UDim2.fromOffset(26, 350 - up - (if up > 0 then 4 else 0))
 	local note = child(c, "Note") :: TextLabel
 	note.Text = n.note
 	note.TextXAlignment = Enum.TextXAlignment.Left
 	note.TextYAlignment = Enum.TextYAlignment.Top
-	fitLabel(note, 24, 398, COL_W - 48, 58, 17, true)
+	fitLabel(
+		note,
+		24,
+		398 - up - (if up > 0 then 4 else 0),
+		COL_W - 48,
+		58 + up * 0.9,
+		textSize(TEXT.note),
+		true
+	)
 	local charges = child(c, "Charges") :: TextLabel
 	charges.Text = n.charges
+	charges.TextSize = textSize(TEXT.charges)
+	charges.Position = UDim2.fromOffset(24, if up > 0 then 466 else 468)
+	local newTag = child(c, "Tag") :: TextLabel
+	newTag.TextSize = textSize(TEXT.charges)
+	newTag.Visible = up == 0 -- the charges line needs the width on a phone
 end
 
 local function constrain(label: TextLabel, minSize: number, maxSize: number, wrap: boolean)
@@ -565,24 +629,27 @@ local function fillPath(p: Pickable, v: PathView, y: number, h: number, count: n
 	band.Size = UDim2.fromOffset(COL_W * 2, 260)
 	band.Rotation = -4
 	band.BackgroundColor3 = if v.glitch then MAGENTA else v.color
+	local panelH = if isPhone() then 56 else 40
 	local panel = child(c, "Panel") :: Frame
 	panel.AnchorPoint = Vector2.new(0, 1)
 	panel.Position = UDim2.fromScale(0, 1)
-	panel.Size = UDim2.new(1, 0, 0, 40)
+	panel.Size = UDim2.new(1, 0, 0, panelH)
 	panel.BackgroundTransparency = 0
+	local titleH = if isPhone() then 44 else 34
+	local titleY = -(panelH + titleH + 10)
 	local titlePos = {
-		Title = UDim2.new(0, 24, 1, -84),
-		GlitchA = UDim2.new(0, 21, 1, -85),
-		GlitchB = UDim2.new(0, 27, 1, -83),
+		Title = UDim2.new(0, 24, 1, titleY),
+		GlitchA = UDim2.new(0, 21, 1, titleY - 1),
+		GlitchB = UDim2.new(0, 27, 1, titleY + 1),
 	}
 	for _, name in { "Title", "GlitchA", "GlitchB" } do
 		local t = child(c, name) :: TextLabel
 		t.Text = string.upper(v.name)
 		t.AnchorPoint = Vector2.zero
 		t.Position = titlePos[name]
-		t.Size = UDim2.fromOffset(198, 34)
+		t.Size = UDim2.fromOffset(if isPhone() then 222 else 198, titleH)
 		t.TextXAlignment = Enum.TextXAlignment.Left
-		constrain(t, 1, 28, false)
+		constrain(t, 1, textSize(TEXT.pathTitle), false)
 		if name ~= "Title" then
 			t.Visible = v.glitch
 		end
@@ -590,19 +657,19 @@ local function fillPath(p: Pickable, v: PathView, y: number, h: number, count: n
 	local tag = child(c, "Tag") :: TextLabel
 	tag.Text = v.tag
 	tag.AnchorPoint = Vector2.new(1, 0)
-	tag.Position = UDim2.new(1, -18, 1, -74)
-	tag.Size = UDim2.fromOffset(160, 18)
+	tag.Position = UDim2.new(1, -18, 1, titleY + titleH / 2 - 8)
+	tag.Size = UDim2.fromOffset(if isPhone() then 138 else 160, if isPhone() then 26 else 18)
 	tag.TextXAlignment = Enum.TextXAlignment.Right
-	constrain(tag, 1, 11, false)
+	constrain(tag, 1, textSize(TEXT.pathTag), false)
 	local stat = child(c, "Stat") :: TextLabel
 	stat.Text = v.stat
 	stat.TextColor3 = if v.glitch then PINK else v.color
 	stat.AnchorPoint = Vector2.zero
-	stat.Position = UDim2.new(0, 18, 1, -35)
-	stat.Size = UDim2.fromOffset(COL_W - 36, 30)
+	stat.Position = UDim2.new(0, 18, 1, -(panelH - 5))
+	stat.Size = UDim2.fromOffset(COL_W - 36, panelH - 10)
 	stat.TextXAlignment = Enum.TextXAlignment.Left
 	stat.TextYAlignment = Enum.TextYAlignment.Center
-	constrain(stat, 1, 14, true)
+	constrain(stat, 1, textSize(TEXT.pathStat), true)
 	stat.Visible = v.stat ~= ""
 end
 
@@ -697,43 +764,61 @@ local function buildSwapBar(s: State, list: { GunView }?, slotLabel: string?): b
 		return false
 	end
 	s.swapBar.Visible = true
-	s.swapTitle.Text = if slotLabel == "Secondary" then "SWAP SECONDARY" else "SWAP PRIMARY"
+	s.swapTitle.Text = if slotLabel == "Secondary" then "YOUR SIDEARM" else "YOUR GUN"
+	local rail = isPhone()
+	s.swapTitle.TextSize = if rail then 22 else 15
+	s.swapList.FillDirection = if rail
+		then Enum.FillDirection.Vertical
+		else Enum.FillDirection.Horizontal
+	s.swapList.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	s.swapScroll.ScrollingDirection = if rail
+		then Enum.ScrollingDirection.Y
+		else Enum.ScrollingDirection.X
+	s.swapScroll.AutomaticCanvasSize = if rail then Enum.AutomaticSize.Y else Enum.AutomaticSize.X
+	s.swapScroll.CanvasPosition = Vector2.zero
 	for i, g in list do
+		local w = if rail then SWAP.railW else SWAP.chip.X
+		local h = if rail then SWAP.railChip else SWAP.chip.Y
 		local btn = Instance.new("TextButton")
 		btn.Name = "Swap_" .. g.id
 		btn.LayoutOrder = i
-		btn.Size = UDim2.fromOffset(172, 52)
+		btn.Size = UDim2.fromOffset(w, h)
 		btn.BackgroundColor3 = NAVY
 		btn.BorderSizePixel = 0
 		btn.Text = ""
 		btn.AutoButtonColor = false
+		btn.ClipsDescendants = true
 		btn.Parent = s.swapScroll
 
-		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 2
-		stroke.Color = Color3.fromHex("4A4A4F")
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Parent = btn
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = btn
+
+		local bar = Instance.new("Frame")
+		bar.Name = "Picked"
+		bar.Size = UDim2.new(0, 6, 1, 0)
+		bar.BackgroundColor3 = GOLD
+		bar.BorderSizePixel = 0
+		bar.Visible = false
+		bar.Parent = btn
 
 		local img = Instance.new("ImageLabel")
-		img.Position = UDim2.fromOffset(8, 6)
-		img.Size = UDim2.fromOffset(62, 40)
+		img.AnchorPoint = Vector2.new(0, 0.5)
+		img.Position = UDim2.new(0, 16, 0.5, 0)
+		img.Size = UDim2.fromOffset(96, h - 24)
 		img.BackgroundTransparency = 1
 		img.Image = g.image
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Parent = btn
 
 		local nameLabel = Instance.new("TextLabel")
-		nameLabel.Position = UDim2.fromOffset(76, 0)
-		nameLabel.Size = UDim2.fromOffset(90, 52)
+		nameLabel.FontFace = Font.new("rbxassetid://12187365977", Enum.FontWeight.Heavy)
 		nameLabel.BackgroundTransparency = 1
 		nameLabel.Text = string.upper(g.name)
-		nameLabel.FontFace = Font.new("rbxassetid://12187365977", Enum.FontWeight.Heavy)
-		nameLabel.TextSize = 14
 		nameLabel.TextColor3 = WHITE
 		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 		nameLabel.Parent = btn
+		fitLabel(nameLabel, 122, 0, w - 132, h, if rail then 27 else 19, false)
 
 		btn.Activated:Connect(function()
 			local st = state
@@ -743,7 +828,7 @@ local function buildSwapBar(s: State, list: { GunView }?, slotLabel: string?): b
 		end)
 		table.insert(s.swapChips, {
 			button = btn,
-			stroke = stroke,
+			bar = bar,
 			nameLabel = nameLabel,
 			id = g.id,
 		})
@@ -751,13 +836,88 @@ local function buildSwapBar(s: State, list: { GunView }?, slotLabel: string?): b
 	return true
 end
 
+local function placeHint(s: State, at: UDim2, size: Vector2, cap: number)
+	s.hint.Position = at
+	s.hint.Size = UDim2.fromOffset(size.X, size.Y)
+	local bounds = s.hint:FindFirstChildOfClass("UITextSizeConstraint")
+	if bounds then
+		bounds.MaxTextSize = cap
+	end
+end
+
+-- Phones: the cards in the middle, as tall as the screen allows; the guns in a rail on their left; LOCK IN under
+-- them with the hint beside it (under it with fewer columns). Then the canvas is fitted to exactly that.
+local function layoutPhone(s: State, inUse: { Column }, rail: boolean)
+	local n = math.max(#inUse, 1)
+	local step = s.columns[2].home.X.Offset - s.columns[1].home.X.Offset
+	local half = ((n - 1) * step + COL_W) / 2
+	local top, foot = PHONE.colY - CARD_H / 2, PHONE.colY + CARD_H / 2
+	for i, col in inUse do
+		col.frame.Position = UDim2.new(0.5, (i - (n + 1) / 2) * step, 0.5, PHONE.colY)
+	end
+	local lockSize = s.lockButton.Size
+	local lockY = foot + PHONE.lockGap + lockSize.Y.Offset / 2
+	s.lockButton.Position = UDim2.new(0.5, 0, 0.5, lockY)
+	local bounds: Bounds = {
+		left = -half,
+		top = top - PHONE.pad,
+		right = half,
+		bottom = lockY + lockSize.Y.Offset / 2,
+	}
+	local lockHalf = lockSize.X.Offset / 2
+	if n >= PHONE.besideCols then
+		local w = half - lockHalf - 24
+		placeHint(
+			s,
+			UDim2.new(0.5, -half + w / 2, 0.5, lockY),
+			Vector2.new(w, lockSize.Y.Offset),
+			25
+		)
+		s.hint.TextXAlignment = Enum.TextXAlignment.Left
+		s.enemyRow.Position = UDim2.new(0.5, half, 0.5, lockY)
+		s.enemyRow.Visible = true
+	else
+		bounds.left = math.min(bounds.left, -lockHalf)
+		bounds.right = math.max(bounds.right, lockHalf)
+		if s.hint:GetAttribute("PhoneVisible") ~= false then
+			local y = bounds.bottom + PHONE.hintGap + PHONE.hintH / 2
+			placeHint(
+				s,
+				UDim2.new(0.5, 0, 0.5, y),
+				Vector2.new(bounds.right - bounds.left, PHONE.hintH),
+				25
+			)
+			s.hint.TextXAlignment = Enum.TextXAlignment.Center
+			bounds.bottom = y + PHONE.hintH / 2
+		end
+		s.enemyRow.Visible = false -- no room beside LOCK IN; a new player's match has nothing in it yet
+	end
+	if rail then
+		bounds.left = math.min(bounds.left, -half) - SWAP.railGap - SWAP.railW
+		s.swapBar.AnchorPoint = Vector2.new(0, 0)
+		s.swapBar.Position = UDim2.new(0.5, -half - SWAP.railGap - SWAP.railW, 0.5, top)
+		s.swapBar.Size = UDim2.fromOffset(SWAP.railW, CARD_H + PHONE.lockGap + lockSize.Y.Offset)
+	end
+	s.bounds = bounds
+	fitCanvas(s)
+end
+
 function DraftScreen.show(view: View, handlers: Handlers)
 	local s = state
 	if not s then
 		return
 	end
-	fitCanvas(s)
 	s.handlers = handlers
+	local wide = isPhone() -- no ENTER key beside it there
+	fitLabel(
+		s.lockPicks,
+		if wide then 40 else 104,
+		44,
+		if wide then 360 else 232,
+		24,
+		if wide then 24 else 16,
+		false
+	)
 	local hasSwapBar = buildSwapBar(s, view.ownedGuns, view.gunSlot)
 	s.gunShown = math.min(#view.guns, #s.guns)
 	for i, p in s.guns do
@@ -783,6 +943,18 @@ function DraftScreen.show(view: View, handlers: Handlers)
 			table.insert(inUse, col)
 		end
 	end
+	if isPhone() then
+		layoutPhone(s, inUse, hasSwapBar)
+		fillEnemy(s, view.enemy)
+		return
+	end
+	placeHint(s, UDim2.new(0.5, 0, 0.5, 405), Vector2.new(1180, 38), 20)
+	s.hint.TextXAlignment = Enum.TextXAlignment.Center
+	s.enemyRow.Visible = true
+	s.swapBar.AnchorPoint = Vector2.new(0.5, 0)
+	s.swapBar.Position = UDim2.new(0.5, 0, 0.5, SWAP.top)
+	s.swapBar.Size = UDim2.fromOffset(COL_W * 3 + 56, SWAP.titleH + 4 + SWAP.chip.Y)
+	s.enemyRow.Position = s.enemyHome
 	local lift = if #view.guns > 0 or hasSwapBar then 0 else FOCUS_LIFT
 	if not view.focus and #view.guns == 0 then
 		for _, col in s.columns do
@@ -805,7 +977,10 @@ function DraftScreen.show(view: View, handlers: Handlers)
 		end
 		s.lockButton.Position = s.lockHome
 	end
+	s.enemyRow.Position = s.enemyHome
+		- UDim2.fromOffset(0, s.lockHome.Y.Offset - s.lockButton.Position.Y.Offset)
 	fillEnemy(s, view.enemy)
+	fitCanvas(s)
 end
 
 -- Marks the picked gun and card, and sets LOCK IN (ready / locked / waiting).
@@ -823,7 +998,7 @@ function DraftScreen.refresh(
 	for _, chip in s.swapChips do
 		local picked = chip.id == gun
 		chip.button.BackgroundColor3 = if picked then NAVY_HI else NAVY
-		chip.stroke.Color = if picked then GOLD else Color3.fromHex("4A4A4F")
+		chip.bar.Visible = picked
 		chip.nameLabel.TextColor3 = if picked then GOLD else WHITE
 	end
 	for i = 1, s.gunShown do

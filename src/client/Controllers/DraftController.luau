@@ -219,6 +219,12 @@ local function cardName(key: string): string
 	return if pathName then def.name .. " · " .. pathName else def.name
 end
 
+local function gunsHint(): string
+	return if Device.isPhone()
+		then "Tap a card to lock in. Guns are on the left."
+		else "Tap a card to lock in. Guns are above."
+end
+
 local function hintText(): (string, Color3)
 	local o = offer
 	if not o then
@@ -256,7 +262,7 @@ local function hintText(): (string, Color3)
 			return "GLITCH ROUND! Tap a card or press Enter to LOCK IN.", Color3.fromHex("FF8BE0")
 		end
 		return if touch
-			then "Tap any card to lock in (swap gun above first if you want)."
+			then (if o.ownedGuns and #o.ownedGuns >= 2 then gunsHint() else "Tap a card to lock in.")
 			else "Click a card to lock in (or Q / E / T + Enter).",
 			C.textSecondary
 	end
@@ -295,9 +301,7 @@ local function hintText(): (string, Color3)
 	end
 	if not nothingToPick(o) then
 		return if touch
-			then (if o.ownedGuns and #o.ownedGuns >= 2
-				then "Tap a card to lock in (or swap your gun above first)."
-				else "Tap a card to lock in.")
+			then (if o.ownedGuns and #o.ownedGuns >= 2 then gunsHint() else "Tap a card to lock in.")
 			elseif
 				o.ownedGuns and #o.ownedGuns >= 2
 			then "Click a card to lock in, or Q / E / T (swap gun above first)."
