@@ -52,6 +52,9 @@ export type Nav = {
 	steerFrom: Vector3,
 	steerDir: Vector3,
 	steerJump: boolean,
+	blockedSince: number?, -- os.clock() every step toward the goal became blocked
+	escapeDir: Vector3?, -- the wide step it is taking out of a corner (Nav.avoid)...
+	escapeUntil: number, -- ...until then
 }
 
 export type Bot = {

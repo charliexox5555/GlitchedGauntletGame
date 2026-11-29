@@ -497,6 +497,12 @@ return table.freeze({
 	-- look-ahead rising at most (half length x slope + step) studs (a sheer ledge fails), and the body box,
 	-- raised by (rise - clearance) studs to ride the steps (its bottom 1.7 studs over the feet), must clear it.
 	STAIRS = table.freeze({ minRise = 0.4, slope = 0.75, step = 0.3, clearance = 1.3 }),
+	-- Every step toward the goal blocked (a corner of an obstacle): a wide step out, then a new route (Nav.avoid).
+	ESCAPE = table.freeze({
+		after = 0.3, -- seconds blocked before it
+		hold = 0.55, -- seconds it keeps that step
+		reach = 4, -- studs of room it looks for (half of that if there is none)
+	}),
 	SLIDE_CLEARANCE = 10,
 	REPATH_EVERY = 0.8, -- seconds between path computes at most
 	REPATH_MOVE = 3, -- studs the goal must move to force a recompute (at least)...

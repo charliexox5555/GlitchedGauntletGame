@@ -18,7 +18,11 @@ local Nav = {}
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 local BODY = Vector3.new(3.4, 2.6, 3.4)
+-- A cast never reports a part its box already overlaps, so a bot against a wall (closer than half of BODY) saw
+-- straight through it and walked on the spot (2026-11-28). This one is too thin to start inside anything.
+local CORE = Vector3.new(0.6, 2.6, 0.6)
 local SQRT_HALF = math.sqrt(0.5)
+local rng = Random.new()
 
 local AGENT = BotsConfig.AGENT
 local path = PathfindingService:CreatePath({
@@ -69,6 +73,9 @@ function Nav.new(): Nav
 		steerFrom = Vector3.zero,
 		steerDir = Vector3.zero,
 		steerJump = false,
+		blockedSince = nil,
+		escapeDir = nil,
+		escapeUntil = 0,
 	}
 end
 
@@ -86,6 +93,7 @@ function Nav.clear(nav: Nav)
 	nav.bestDist = math.huge
 	nav.progressIndex = 0
 	nav.stuck = 0
+	nav.blockedSince = nil
 	nav.shortcutAt = 0
 	nav.steerAt = 0
 end
@@ -129,12 +137,9 @@ function Nav.canMove(bot: Bot, dir: Vector3, distance: number, jump: boolean?): 
 		return false
 	end
 	local params = bot.nav.params
-	local blocked = workspace:Blockcast(
-		CFrame.new(pos + UP * lift),
-		BODY,
-		heading * distance,
-		params
-	) ~= nil
+	local from = CFrame.new(pos + UP * lift)
+	local blocked = workspace:Blockcast(from, BODY, heading * distance, params) ~= nil
+		or workspace:Blockcast(from, CORE, heading * distance, params) ~= nil
 	if
 		not blocked
 		and distance <= BotsConfig.STEER_LOOKAHEAD
@@ -180,6 +185,7 @@ function Nav.canMove(bot: Bot, dir: Vector3, distance: number, jump: boolean?): 
 	local raise = math.max(top - stairs.clearance, 0)
 	local facing = CFrame.lookAlong(pos + UP * raise, heading)
 	return workspace:Blockcast(facing, BODY, heading * distance, params) == nil
+		and workspace:Blockcast(facing, CORE, heading * distance, params) == nil
 end
 
 function Nav.zoneAllows(bot: Bot, endPos: Vector3, lead: number?): boolean
@@ -385,6 +391,26 @@ function Nav.steer(bot: Bot, now: number): (Vector3, boolean)
 	return if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zero, jump
 end
 
+-- A wide step out of a corner: straight on and 45 degrees either side are all blocked (a route grazing an obstacle's
+-- corner does this, and a new route from the same spot grazes it again; Arena's plinth held a bot for 20 s,
+-- 2026-11-28). Sideways (either side first), else back and round; a hop straight on is tried before this.
+local function escapeStep(heading: Vector3, allowed: (step: Vector3, distance: number) -> boolean)
+	local side = Vector3.new(-heading.Z, 0, heading.X)
+	if rng:NextNumber() < 0.5 then
+		side = -side
+	end
+	for _, distance in { BotsConfig.ESCAPE.reach, BotsConfig.ESCAPE.reach * 0.5 } do
+		for _, step in
+			{ side, -side, (side - heading) * SQRT_HALF, (-side - heading) * SQRT_HALF, -heading }
+		do
+			if allowed(step, distance) then
+				return step
+			end
+		end
+	end
+	return nil
+end
+
 -- Every bot samples its next step at most at the configured steer cadence.
 -- Keep the chosen side briefly to avoid ping-pong at an angled wall.
 function Nav.avoid(bot: Bot, dir: Vector3, jump: boolean, now: number): (Vector3, boolean)
@@ -418,12 +444,28 @@ function Nav.avoid(bot: Bot, dir: Vector3, jump: boolean, now: number): (Vector3
 	-- A valid route can briefly lead farther out to get around a wall if a
 	-- bot is already outside. Inside, the boundary always wins.
 	local zone = bot.zone
+	-- Getting out of a corner: the step it chose, for long enough to clear it.
+	local escape = nav.escapeDir
+	if escape then
+		if
+			now < nav.escapeUntil
+			and Nav.zoneAllows(bot, root.Position + escape * 1.5)
+			and Nav.canMove(bot, escape, 1.5)
+		then
+			nav.steerDir = escape
+			nav.blockedSince = nil
+			return nav.steerDir * math.min(dir.Magnitude, 1), false
+		end
+		nav.escapeDir = nil
+		nav.computedAt, nav.computedFor = -math.huge, nil -- a fresh route from here
+	end
 	local needsDetour = bot.goal == "Rotate"
 		and zone ~= nil
 		and nav.waypoints[nav.index] ~= nil
 		and Zone.outside(zone, root.Position, workspace:GetServerTimeNow()) > 0
 	if legal(heading, jump) or (needsDetour and Nav.canMove(bot, heading, ahead, jump)) then
 		nav.steerDir, nav.steerJump = heading, jump
+		nav.blockedSince = nil
 	else
 		local side = Vector3.new(-heading.Z, 0, heading.X)
 		if side:Dot(old) < 0 then
@@ -436,6 +478,25 @@ function Nav.avoid(bot: Bot, dir: Vector3, jump: boolean, now: number): (Vector3
 			if legal(step, false) then
 				nav.steerDir = step
 				break
+			end
+		end
+		if nav.steerDir ~= Vector3.zero then
+			nav.blockedSince = nil
+		elseif nav.goal then
+			nav.blockedSince = nav.blockedSince or now
+			if now - (nav.blockedSince :: number) >= BotsConfig.ESCAPE.after then
+				if legal(heading, true) then
+					nav.steerDir, nav.steerJump = heading, true
+				else
+					local step = escapeStep(heading, function(s: Vector3, distance: number): boolean
+						return Nav.zoneAllows(bot, root.Position + s * distance)
+							and Nav.canMove(bot, s, distance)
+					end)
+					if step then
+						nav.escapeDir, nav.escapeUntil = step, now + BotsConfig.ESCAPE.hold
+						nav.steerDir = step
+					end
+				end
 			end
 		end
 	end

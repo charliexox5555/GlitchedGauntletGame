@@ -77,5 +77,15 @@ Checked and fine: stick base stays under the thumb, 0.36 of the ring → 0.28 to
 - Smaller / bigger buttons for small hands: the layout editor covers it, but a young player won't find it. A "compact" preset would.
 - A **kid-size first look**: a first-match prompt "PULL THE STICK / SWIPE TO AIM" (First Ten Minutes territory).
 
-## Seen, not mine to fix
-- The stuck watchdog tripped 4 times on Arena (a Gentle bot, idle player, all at 25,803,-1) and 2 times on BigArena (-19,803,-11) in Roam with `out=0.00` (the steering refuses every direction), repeating for 6-20 s before it moved. The 2026-11-27 runs on those maps had 0 trips (I did not check my own old-build run); the uncommitted Brain/Perception smoke changes of another session were in this build. Worth a look.
+## Stalled bots, fixed
+Two causes, both in `Bots/Nav`, older than this pass:
+- **Seeing through a touching wall.** Roblox's Blockcast never reports a part its box already overlaps. A bot closer to a wall than half its 3.4-stud box saw "clear" straight into it and walked on the spot (`out=1.00`, standing still). `Nav.canMove` now adds a 0.6-stud cast that can't start inside anything.
+- **A corner with no way on.** Straight ahead and 45 degrees either side blocked = it stood still (`out=0.00`), and a new route from the same spot hit the same corner. After 0.3 s (`Config/Bots.ESCAPE`) it now hops on if that clears the obstacle, else steps sideways or back for 0.55 s, then takes a new route.
+
+| Test (Studio) | Before | After |
+|---|---|---|
+| Arena: bots put at the spots they stalled on | 220 tries, mean 0.55 s to leave, 6 over 2 s, worst 4.5 s, 1 watchdog trip | 259 tries, mean 0.40 s, **0 over 2 s**, worst 1.7 s, 0 trips |
+| BigArena 3v3, about 6 minutes | 780 bot-seconds, 5 stalls over 1.5 s | 695 bot-seconds, **0 stalls** |
+| Rooftops4 2v2 (stairs), about 4 minutes | not run | 349 bot-seconds, **0 stalls**, bots used every level (y 797 to 819) |
+
+0 watchdog trips in the after runs. Cost: 0.22 ms a frame for 5 bots (0.10 before, budget 1). The other maps were not rerun.
