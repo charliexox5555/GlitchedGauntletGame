@@ -15,7 +15,6 @@ BotDraft.USABLE = table.freeze({
 	Dash = true,
 	Updraft = true,
 	Molly = true,
-	Frost = true,
 	Firewall = true,
 	Recon = true,
 	HealOrb = true,
@@ -24,7 +23,6 @@ BotDraft.USABLE = table.freeze({
 	Flash = true,
 	Roller = true,
 	Smoke = true,
-	ElectricShock = true,
 })
 
 -- How much a bot of this aggression likes each gun class.

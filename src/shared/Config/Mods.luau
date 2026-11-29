@@ -79,17 +79,20 @@ local defs: { [string]: ModDef } = {
 				charges = 2,
 			},
 			G2 = {
-				note = "Desync: leave a running decoy for 1.5 s; gun stays down 0.2 s longer",
-				card = "DECOY 1.5 S · SLOWER SHOT (0.3 S)",
+				note = "Desync: 2 charges, 20-stud dash, leaves a running decoy for 2.2 s",
+				card = "2 CHARGES · 20 STUDS · DECOY 2.2 S",
 				behaviour = "Desync",
-				decoyTime = 1.5, -- seconds the decoy runs before it glitches out
+				decoyTime = 2.2, -- seconds the decoy runs before it glitches out
 				decoyMinSpeed = 16, -- its run speed: yours before the dash, kept in this range
 				decoyMaxSpeed = 22,
-				fireDelay = 0.3,
+				distance = 20,
+				charges = 2,
+				fireDelay = 0.12,
 			},
 			G3 = {
-				note = "Desync: decoy fires fake shots at enemies while you vanish for its 1.5 s run",
-				card = "DECOY SHOOTS · YOU VANISH 1.5 S",
+				note = "Desync: decoy fires fake shots while you vanish for 2.5 s",
+				card = "DECOY SHOOTS · VANISH 2.5 S",
+				decoyTime = 2.5,
 				decoyFires = true,
 				decoyShotRange = 150, -- it shoots at the nearest enemy this close, in sight
 				decoyShotDelay = 0.2, -- seconds after the dash before the first fake shot
@@ -118,12 +121,12 @@ local defs: { [string]: ModDef } = {
 		hint = {},
 		levels = {
 			L1 = {
-				note = "Launch straight up ~14 studs (works mid-air)",
+				note = "Launch straight up ~16 studs (works mid-air)",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
-				peak = 14, -- studs above where you used it (speed from Workspace.Gravity)
+				peak = 16, -- studs above where you used it (speed from Workspace.Gravity)
 				maxCarry = 24, -- most running speed carried into the air (a slide-jump's)
-				gunDown = 0.35, -- seconds the gun is down after the launch (the cost, not height-scaled)
+				gunDown = 0.22, -- seconds the gun is down after the launch (the cost, not height-scaled)
 			},
 			A2 = { note = "High Rise: launch 50% higher (21 studs)", peak = 21 },
 			A3 = { note = "High Rise: launch twice as high (28 studs)", peak = 28 },
@@ -131,20 +134,22 @@ local defs: { [string]: ModDef } = {
 			B3 = { note = "Second Wind: 3 Updraft charges every round", charges = 3 },
 			G2 = {
 				-- Owner 2026-11-15: a second press of the Updraft key, not Crouch.
-				note = "Crash Down: press Updraft again mid-air to slam for 30 damage in 8 studs",
-				card = "PRESS AGAIN: SLAM · 30 DMG (8 STUDS)",
+				note = "Crash Down: press again mid-air to slam for 55 damage + Hinder in 11 studs",
+				card = "SLAM 55 DMG + HINDER · 11 STUDS",
 				behaviour = "Slam",
-				slamDamage = 30, -- enemies in sight of the landing (no self or team damage)
-				slamRadius = 8, -- studs from your root where you land (10 is the trial value)
+				slamDamage = 55, -- enemies in sight of the landing (no self or team damage)
+				slamRadius = 11, -- studs from your root where you land
+				slamHinder = 0.8,
 				slamSpeed = 90, -- studs/s down
 				slamCarry = 16, -- most horizontal studs/s the dive keeps (walk speed: a nudge, not a glide)
 				slamArm = 0.15, -- seconds after the launch before a slam starts (a press waits)
 			},
 			G3 = {
-				note = "Crash Down: 45 slam damage, Hinders hit enemies 1 s, and 2 charges",
-				card = "SLAM 45 DMG + HINDER 1 S · 2 CHARGES",
-				slamDamage = 45,
-				slamHinder = 1, -- seconds of Hinder on everyone it hits
+				note = "Crash Down: 75 slam damage, 1.5 s Hinder in 13 studs, and 2 charges",
+				card = "SLAM 75 DMG + 1.5 S HINDER · 2 CHARGES",
+				slamDamage = 75,
+				slamRadius = 13,
+				slamHinder = 1.5, -- seconds of Hinder on everyone it hits
 				charges = 2,
 			},
 		},
@@ -164,7 +169,7 @@ local defs: { [string]: ModDef } = {
 		quickCast = "Primary",
 		levels = {
 			L1 = {
-				note = "Incendiary: a 9-stud fire patch for 4 s, 45 damage/s",
+				note = "Incendiary: a 9-stud fire patch for 4 s, 52 damage/s",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
 				throwSpeed = 88, -- LMB, overhand: ~82 studs at most on flat ground (was 72: ~54)
@@ -181,7 +186,7 @@ local defs: { [string]: ModDef } = {
 				radius = 9, -- fire patch (studs)
 				height = 5, -- studs above the floor the fire reaches
 				duration = 4,
-				dps = 45, -- to enemies; FRIENDLY_FIRE of it to you and your team
+				dps = 52, -- to enemies; FRIENDLY_FIRE of it to you and your team
 				tick = 0.25,
 			},
 			-- Recharge / Bigger Fire are numbers only (Mods/Charges, Util/MollyFx
@@ -199,11 +204,11 @@ local defs: { [string]: ModDef } = {
 			-- to rest it splits into `forks` bomblets (server RNG) that scatter,
 			-- hop off the floor and burst into small fires (same dps / duration).
 			G2 = {
-				note = "Fork Fire: splits into 3 bouncing 5-stud firebombs; full fire damage to you too",
-				card = "3 BOUNCING FIREBOMBS · BURNS YOU TOO",
+				note = "Fork Fire: splits into 4 bouncing 6.5-stud firebombs",
+				card = "4 BOUNCING FIREBOMBS · 6.5 STUDS",
 				behaviour = "Fork",
-				forks = 3,
-				forkRadius = 5,
+				forks = 4,
+				forkRadius = 6.5,
 				forkSpeed = 30, -- studs/s the bomblets scatter at
 				forkSpeedJitter = 0.25, -- each one's speed is ± this share of forkSpeed
 				forkLift = 0.8, -- up component of the scatter (before scaling), ± forkLiftJitter
@@ -212,14 +217,16 @@ local defs: { [string]: ModDef } = {
 				forkBounces = 2, -- wall bounces
 				forkSize = 0.25, -- bomblet radius
 				forkFlight = 2.5, -- seconds simulated; still flying then = no fire
-				selfFire = 1, -- share of the damage to you and your team
+				selfFire = 0.5, -- share of the damage to you and your team
 			},
 			-- `hops`: the canister skips off the floor this many times before it
 			-- splits (the "bounces once more"); `bounces` 5 is one more wall bounce.
 			G3 = {
-				note = "Fork Fire: splits into 5 firebombs and hops once off the floor (+1 wall bounce) first",
-				card = "FIREBOMBS 3 → 5 · +1 BOUNCE",
-				forks = 5,
+				note = "Fork Fire: 2 charges, splits into 6 firebombs and hops once first",
+				card = "6 FIREBOMBS · 2 CHARGES · +1 BOUNCE",
+				forks = 6,
+				forkRadius = 7,
+				charges = 2,
 				bounces = 5,
 				hops = 1,
 			},
@@ -264,13 +271,19 @@ local defs: { [string]: ModDef } = {
 			B3 = { note = "Long Wall: 2 long walls per round", charges = 2 },
 			-- Ice instead of fire (Services/ModWalls, Util/FrostWallFx).
 			G2 = {
-				note = "Frost Wall: 60-stud ice wall; no burn damage, Hinders touching enemies 1.5 s",
-				card = "ICE WALL (NO DMG) · HINDER 1.5 S · 60 STUDS",
+				note = "Frost Wall: 60-stud ice wall for 8 s; Hinders touching enemies 2.5 s",
+				card = "60-STUD ICE WALL (8 S) · HINDER 2.5 S",
 				behaviour = "Frost",
-				hinder = 1.5, -- seconds of Hinder (Config/StatusEffects), refreshed while they touch it
+				hinder = 2.5, -- seconds of Hinder (Config/StatusEffects), refreshed while they touch it
+				duration = 8,
 				maxLength = 60,
 			},
-			G3 = { note = "Frost Wall: 2 Frost Walls per round", charges = 2 },
+			G3 = {
+				note = "Frost Wall: 2 Frost Walls per round, 3.5 s Hinder",
+				card = "2 FROST WALLS · HINDER 3.5 S",
+				charges = 2,
+				hinder = 3.5,
+			},
 		},
 	},
 	Frost = {
@@ -288,7 +301,7 @@ local defs: { [string]: ModDef } = {
 		quickCast = "Primary",
 		levels = {
 			L1 = {
-				note = "Frost burst: everyone within 10 studs is Hindered for 3 s",
+				note = "Frost burst: everyone within 11 studs is Hindered for 3.5 s",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
 				throwSpeed = 108, -- LMB, javelin: flatter and faster than the Molly, ~115 studs at most (was 92: ~74)
@@ -302,20 +315,27 @@ local defs: { [string]: ModDef } = {
 				size = 0.3,
 				dropTime = 1.3, -- seconds in the air before it drops straight down (was 0.9)
 				maxFlight = 4, -- still flying then: no burst
-				radius = 10,
-				hinder = 3, -- seconds of Hinder (Config/StatusEffects)
+				radius = 11,
+				hinder = 3.5, -- seconds of Hinder (Config/StatusEffects)
 			},
 			A2 = { note = "Stockpile: 2 Frost canisters per round", charges = 2 },
 			A3 = { note = "Stockpile: 3 Frost canisters per round", charges = 3 },
 			B2 = { note = "Big Burst: 14-stud burst radius (double the area)", radius = 14 },
 			B3 = { note = "Big Burst: 17-stud burst radius (triple the area)", radius = 17 },
 			G2 = {
-				note = "Freeze Frame: freezes everyone hit solid 1.5 s (no move/shoot/Mods). Hits you too",
-				card = "FREEZES SOLID 1.5 S · HITS YOU TOO",
+				note = "Freeze Frame: freezes everyone in 12 studs solid for 1.8 s",
+				card = "FREEZE SOLID 1.8 S · 12 STUDS",
 				behaviour = "Freeze", -- Frozen (Config/StatusEffects) instead of Hinder
-				freeze = 1.5, -- seconds frozen
+				radius = 12,
+				freeze = 1.8, -- seconds frozen
 			},
-			G3 = { note = "Freeze Frame: frozen solid for 2.5 s", freeze = 2.5 },
+			G3 = {
+				note = "Freeze Frame: 2 charges, freezes 14 studs solid for 2.6 s",
+				card = "FREEZE 2.6 S · 14 STUDS · 2 CHARGES",
+				radius = 14,
+				freeze = 2.6,
+				charges = 2,
+			},
 		},
 	},
 	Recon = {
@@ -332,11 +352,11 @@ local defs: { [string]: ModDef } = {
 		hint = { primary = "Hold: charge", alt = "Bounces" },
 		levels = {
 			L1 = {
-				note = "Recon dart: sticks, pulses twice, reveals enemies it sees (40 studs)",
-				cooldown = 30, -- 1 charge, back 30 s after use
+				note = "Recon dart: sticks, pulses twice, reveals enemies (40 studs, 20 s cd)",
+				cooldown = 20, -- 1 charge, back 20 s after use
 				charges = 1,
-				chargeTime = 1, -- seconds of LMB to full power
-				minSpeed = 45, -- a tap
+				chargeTime = 0.65, -- seconds of LMB to full power
+				minSpeed = 75, -- a tap
 				maxSpeed = 130, -- full charge
 				lift = 0.04, -- added to the aim's up component (a slight arc)
 				gravity = 45,
@@ -349,14 +369,14 @@ local defs: { [string]: ModDef } = {
 				pulseGap = 1.5,
 				pulses = 2,
 				radius = 40, -- reveal range (enemies the dart can see)
-				reveal = 2, -- seconds the outline lasts
+				reveal = 2.5, -- seconds the outline lasts
 				hp = 1, -- any bullet destroys it
 			},
 			-- Upgrades (Upgrade Paths.md → 6. Recon; built in Mods/Recon and
 			-- client Util/UpgradeFx/Recon). The dart lives pulseDelay +
 			-- pulseGap * (pulses - 1) + 0.6 s, so More Pulses keeps it up longer.
-			A2 = { note = "Recharge: dart recharges in 20 s (was 30 s)", cooldown = 20 },
-			A3 = { note = "Recharge: dart recharges in just 12 s", cooldown = 12 },
+			A2 = { note = "Recharge: dart recharges in 14 s (was 20 s)", cooldown = 14 },
+			A3 = { note = "Recharge: dart recharges in just 8 s", cooldown = 8 },
 			B2 = {
 				note = "More Pulses: pulses 3 times (1.5 s apart) and stays active longer",
 				pulses = 3,
@@ -368,19 +388,21 @@ local defs: { [string]: ModDef } = {
 			-- Spike: one pulse `pulseDelay` after sticking, every enemy within
 			-- `radius`, no line-of-sight check (it can still be shot down first).
 			G2 = {
-				note = "Ping Spike: one big pulse reveals all enemies in 60 studs through walls for 4 s",
-				card = "1 PULSE (60 STUDS) THROUGH WALLS · REVEAL 4 S",
+				note = "Ping Spike: reveals all enemies in 80 studs through walls for 5 s (+15% dmg)",
+				card = "80-STUD WALLHACK (5 S) · +15% DMG",
 				behaviour = "Spike",
-				radius = 60,
-				reveal = 4,
+				radius = 80,
+				reveal = 5,
 				pulses = 1,
+				bonusDamage = 0.15,
 			},
 			-- The caster's damage (guns and Mods) to enemies it revealed, while
 			-- the reveal lasts.
 			G3 = {
-				note = "Ping Spike: deal +20% gun and Mod damage to enemies it revealed",
-				card = "+20% DMG TO REVEALED ENEMIES",
-				bonusDamage = 0.2,
+				note = "Ping Spike: +30% damage to revealed enemies, 15 s recharge",
+				card = "+30% DMG TO REVEALED · 15 S CD",
+				bonusDamage = 0.30,
+				cooldown = 15,
 			},
 		},
 	},
@@ -399,11 +421,11 @@ local defs: { [string]: ModDef } = {
 		quickCast = "Alt",
 		levels = {
 			L1 = {
-				note = "Heal orb: an ally 60 HP over 3 s, or yourself 30",
+				note = "Heal orb: an ally 60 HP over 3 s, or yourself 45 HP",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
 				heal = 60, -- to an ally
-				selfHeal = 30, -- to yourself (half)
+				selfHeal = 45, -- to yourself
 				duration = 3, -- seconds the heal runs (it keeps going under fire)
 				range = 30,
 				aimAngle = 18, -- degrees from the crosshair an ally may be
@@ -427,15 +449,16 @@ local defs: { [string]: ModDef } = {
 			G2 = {
 				-- No heal: a hex bubble on the target that takes whole enemy hits
 				-- (Mods/HealOrb). Lasts until used up, death or the next round.
-				note = "Barrier: no heal; hex bubble (usable at full HP) blocks the next enemy hit",
-				card = "BLOCKS 1 ENEMY HIT · NO HEAL",
+				note = "Barrier: hex bubble (usable at full HP) blocks the next 2 enemy hits",
+				card = "HEX BARRIER · BLOCKS 2 HITS",
 				behaviour = "Barrier",
-				barrierHits = 1,
+				barrierHits = 2,
 			},
 			G3 = {
-				note = "Barrier: hex bubble blocks the next 2 enemy hits",
-				card = "BLOCKS 1 → 2 HITS",
-				barrierHits = 2,
+				note = "Barrier: blocks 3 enemy hits, 2 charges per round",
+				card = "BLOCKS 3 HITS · 2 CHARGES",
+				barrierHits = 3,
+				charges = 2,
 			},
 		},
 	},
@@ -457,12 +480,12 @@ local defs: { [string]: ModDef } = {
 				note = "Toss a stim beacon: +15% fire & move speed, faster swap/reload",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
-				radius = 10, -- studs (the zone, around the beacon)
+				radius = 12, -- studs (the zone, around the beacon)
 				height = 8, -- studs up from the floor that still count
 				duration = 8, -- seconds the zone lasts
 				linger = 4, -- seconds you stay Stimmed after leaving it
 				tossDistance = 8, -- studs ahead it lands (short of a wall); 5 until 2026-11-16
-				tossRelease = 0.3, -- seconds from the press to leaving the hand (StimToss)
+				tossRelease = 0.2, -- seconds from the press to leaving the hand (StimToss)
 				tossTime = 0.4, -- seconds in the air
 				deployTime = 0.25, -- seconds from landing to the zone switching on
 				tick = 0.1, -- seconds between zone checks
@@ -488,15 +511,17 @@ local defs: { [string]: ModDef } = {
 				duration = 16,
 			},
 			G2 = {
-				note = "Heal Zone: no stim; you and allies inside heal 60 HP over 8 s (7.5 HP/s)",
-				card = "HEALS TEAM 60 HP / 8 S · NO STIM",
+				note = "Heal Zone: heals you and allies 96 HP over 8 s (12 HP/s) in 13 studs",
+				card = "HEALS TEAM 96 HP / 8 S · 13 STUDS",
 				behaviour = "Heal", -- Mods/Stim: heals friendlies inside instead of a stim
-				healPerSecond = 7.5, -- via ctx.restore each tick (a Heal Orb's heal keeps running)
+				healPerSecond = 12, -- via ctx.restore each tick (a Heal Orb's heal keeps running)
+				radius = 13,
 			},
 			G3 = {
-				note = "Heal Zone: 2 Heal Zones per round",
-				card = "2 HEAL ZONES PER ROUND",
+				note = "Heal Zone: 2 Heal Zones per round at 16 HP/s",
+				card = "2 HEAL ZONES · 16 HP/S",
 				charges = 2,
+				healPerSecond = 16,
 			},
 		},
 	},
@@ -514,14 +539,14 @@ local defs: { [string]: ModDef } = {
 		hint = { primary = "Plant" },
 		levels = {
 			L1 = {
-				note = "Plant an anchor; teleport back to it from 40 studs (20 s cooldown)",
-				cooldown = 20, -- seconds between teleports; the anchor stays (planting is free)
+				note = "Plant an anchor; teleport back from 50 studs (14 s cooldown)",
+				cooldown = 14, -- seconds between teleports; the anchor stays (planting is free)
 				charges = 1,
 				placeRange = 10, -- studs from the head to where it's planted
 				size = 1.2, -- the anchor's box across (studs)
 				height = 1.6, -- and up
-				range = 40, -- studs from the anchor you can teleport from
-				windup = 0.6, -- seconds from the press to arriving (no shooting)
+				range = 50, -- studs from the anchor you can teleport from
+				windup = 0.45, -- seconds from the press to arriving (no shooting)
 				pickupRange = 6, -- studs from the anchor you can pick it up
 				pickupHold = 0.5, -- seconds the key is held to pick it up
 				roomWidth = 2.5, -- studs: the space a spot needs for you to arrive
@@ -530,8 +555,8 @@ local defs: { [string]: ModDef } = {
 				life = 600, -- seconds (all round, until rounds exist)
 			},
 			-- Card text (`note`) stays under ~70 characters (the draft cards).
-			A2 = { note = "Recharge: teleport recharges in 10 s (was 20 s)", cooldown = 10 },
-			A3 = { note = "Recharge: teleport recharges in just 5 s", cooldown = 5 },
+			A2 = { note = "Recharge: teleport recharges in 8 s (was 14 s)", cooldown = 8 },
+			A3 = { note = "Recharge: teleport recharges in just 4 s", cooldown = 4 },
 			B2 = { note = "Long Range: teleport back from up to 60 studs away", range = 60 },
 			B3 = { note = "Long Range: teleport back from up to 80 studs away", range = 80 },
 			-- Crash Recovery: a passive on top of the normal Recall (Services/
@@ -539,16 +564,18 @@ local defs: { [string]: ModDef } = {
 			-- `range` of your standing anchor pulls you onto it instead, at
 			-- `rescueHealth`; the anchor breaks (no charge lost, plant again).
 			G2 = {
-				note = "Crash Recovery: once a round, lethal damage near your anchor pulls you to it at 1 HP",
-				card = "CHEAT DEATH ONCE · RETURN AT 1 HP",
+				note = "Crash Recovery: lethal damage within 60 studs rescues you at 30 HP",
+				card = "CHEAT DEATH · RETURN AT 30 HP (60 STUDS)",
 				behaviour = "Crash",
-				rescueHealth = 1,
+				rescueHealth = 30,
+				range = 60,
 				rescueGrace = 0.25, -- seconds nothing lands after a rescue (the trip; shots already fired)
 			},
 			G3 = {
-				note = "Crash Recovery: rescue pulls you back with 40 HP instead of 1 HP",
-				card = "COMEBACK HP  1 → 40",
-				rescueHealth = 40,
+				note = "Crash Recovery: rescue pulls you back with 70 HP and 8 s recharge",
+				card = "COMEBACK HP 70 · 8 S RECHARGE",
+				rescueHealth = 70,
+				cooldown = 8,
 			},
 		},
 	},
@@ -618,17 +645,18 @@ local defs: { [string]: ModDef } = {
 			-- Toxic Cloud (glitched; Mods/Smoke → Toxic): a glitched green-magenta smoke. Enemies inside are Hindered
 			-- and burned every `tick`; G3 also shows them to your team while they're inside (you see in, they can't).
 			G2 = {
-				note = "Toxic Cloud: enemies inside are Hindered and take 10 damage/s",
-				card = "HINDERS + 10 DAMAGE/S INSIDE",
+				note = "Toxic Cloud: enemies inside are Hindered and take 18 damage/s",
+				card = "HINDER + 18 DMG/S INSIDE",
 				behaviour = "Toxic",
-				hinder = 1, -- s, refreshed every tick they stay in
-				dps = 10,
+				hinder = 1.5, -- s, refreshed every tick they stay in
+				dps = 18,
 				reveal = false,
 			},
 			G3 = {
-				note = "Toxic Cloud: 18 damage/s, and your team sees enemies inside the cloud",
-				card = "18 DAMAGE/S · YOUR TEAM SEES THEM",
-				dps = 18,
+				note = "Toxic Cloud: 2 charges, 28 damage/s, and your team sees enemies inside",
+				card = "2 CHARGES · 28 DMG/S · WALLHACK INSIDE",
+				dps = 28,
+				charges = 2,
 				reveal = true,
 			},
 		},
@@ -700,21 +728,21 @@ local defs: { [string]: ModDef } = {
 			-- Storm Call (glitched): a glitched violet storm cell stays over the smite and strikes `bolts` more times
 			-- over `storm` s, each at a random spot within `stormRadius`, `boltDamage` to enemies within `boltRadius`.
 			G2 = {
-				note = "Storm Call: a glitched storm strikes 3 more times around the target over 3 s (35 each)",
-				card = "+3 STORM BOLTS · 35 EACH",
+				note = "Storm Call: glitched storm strikes 4 more times over 3 s (42 each)",
+				card = "+4 STORM BOLTS · 42 EACH",
 				behaviour = "Storm",
-				bolts = 3,
+				bolts = 4,
 				storm = 3,
 				stormRadius = 8,
 				boltRadius = 4,
-				boltDamage = 35,
+				boltDamage = 42,
 			},
 			G3 = {
-				note = "Storm Call: 5 storm bolts over 4 s, 45 each",
-				card = "BOLTS 3 → 5 · 45 EACH",
-				bolts = 5,
+				note = "Storm Call: 6 storm bolts over 4 s, 55 damage each",
+				card = "BOLTS 4 → 6 · 55 EACH",
+				bolts = 6,
 				storm = 4,
-				boltDamage = 45,
+				boltDamage = 55,
 			},
 		},
 	},
@@ -732,11 +760,11 @@ local defs: { [string]: ModDef } = {
 		hint = { primary = "Hold: charge", alt = "Bounces" },
 		levels = {
 			L1 = {
-				note = "Shock dart: bouncing bolt explodes on hit, 50 → 25 over 8 studs",
+				note = "Shock dart: bouncing bolt explodes on hit, 65 → 35 over 9.5 studs",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
-				chargeTime = 1, -- Recon's flight from here to maxFlight
-				minSpeed = 45,
+				chargeTime = 0.65, -- Recon's flight from here to maxFlight
+				minSpeed = 75,
 				maxSpeed = 130,
 				lift = 0.04,
 				gravity = 45,
@@ -745,9 +773,9 @@ local defs: { [string]: ModDef } = {
 				friction = 0.9,
 				maxBounces = 2,
 				maxFlight = 3,
-				radius = 8, -- 5 until 2026-11-17 (owner: "the damage radius should increase")
-				damage = 50, -- at the centre
-				edgeDamage = 25, -- at `radius`
+				radius = 9.5,
+				damage = 65, -- at the centre
+				edgeDamage = 35, -- at `radius`
 			},
 			A2 = { note = "Recharge: dart comes back 15 s after firing", cooldown = 15 },
 			A3 = { note = "Recharge: dart comes back in just 6 s", cooldown = 6 },
@@ -768,17 +796,19 @@ local defs: { [string]: ModDef } = {
 			-- No damage: Hinder (Config/StatusEffects) on everyone in the radius
 			-- the impact can see, but you.
 			G2 = {
-				note = "Static: no damage; Hinders everyone in 8 studs (except you) 2 s, recharges in 15 s",
-				card = "HINDER 2 S (NO DMG) · RECHARGE 15 S",
+				note = "Static: Hinders everyone in 11 studs for 2.8 s, recharges in 12 s",
+				card = "HINDER 2.8 S (11 STUDS) · 12 S CD",
 				behaviour = "Static",
-				hinder = 2,
-				cooldown = 15,
+				hinder = 2.8,
+				radius = 11,
+				cooldown = 12,
 			},
 			G3 = {
-				note = "Static: longer 3 s Hinder over a wider 11-stud blast radius",
-				card = "HINDER 2 → 3 S · RADIUS 8 → 11 STUDS",
-				hinder = 3,
-				radius = 11,
+				note = "Static: 2 charges, 3.8 s Hinder over 14 studs",
+				card = "2 CHARGES · HINDER 3.8 S · 14 STUDS",
+				hinder = 3.8,
+				radius = 14,
+				charges = 2,
 			},
 		},
 	},
@@ -845,16 +875,17 @@ local defs: { [string]: ModDef } = {
 			-- No blind: every enemy who would have been blinded is revealed
 			-- (Recon's outline for your team, DETECTED for them).
 			G2 = {
-				note = "Exposure: no blind; enemies who see the pop are revealed 3 s, recharges in 15 s",
-				card = "REVEAL 3 S (NO BLIND) · RECHARGE 15 S",
+				note = "Exposure: enemies who see the pop are revealed 4.5 s, 10 s recharge",
+				card = "REVEAL 4.5 S · 10 S RECHARGE",
 				behaviour = "Exposure",
-				reveal = 3,
-				cooldown = 15,
+				reveal = 4.5,
+				cooldown = 10,
 			},
 			G3 = {
-				note = "Exposure: reveals enemies for 5 s and reaches through 1 wall",
-				card = "REVEAL 3 → 5 S · THROUGH 1 WALL",
-				reveal = 5,
+				note = "Exposure: 2 charges, reveals for 6 s through 1 wall",
+				card = "2 CHARGES · REVEAL 6 S · THROUGH WALL",
+				reveal = 6,
+				charges = 2,
 				walls = 1,
 			},
 		},
@@ -882,24 +913,24 @@ local defs: { [string]: ModDef } = {
 		quickCast = "Primary",
 		levels = {
 			L1 = {
-				note = "Roller: rolling bot seeks enemies ahead & explodes, 60 → 30",
+				note = "Roller: fast rolling bot seeks enemies & explodes, 75 → 40",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
 				placeRange = 9, -- studs ahead it can be set down
 				width = 1.7, -- its box (studs)
 				height = 1.2,
 				length = 2,
-				speed = 14, -- studs/s
-				lockSpeed = 22, -- once locked on
+				speed = 17, -- studs/s
+				lockSpeed = 26, -- once locked on
 				life = 5, -- seconds rolling
 				lockRange = 25,
 				lockAngle = 60, -- the cone ahead (full angle)
 				trigger = 4, -- studs from the target: the warning starts
 				chase = 2.5, -- seconds locked before it warns anyway
 				warn = 0.4, -- the chirp before it explodes
-				radius = 6,
-				damage = 60,
-				edgeDamage = 30,
+				radius = 8,
+				damage = 75,
+				edgeDamage = 40,
 				hp = 25,
 				maxActive = 1,
 				stepUp = 1.6, -- highest step it climbs
@@ -933,17 +964,21 @@ local defs: { [string]: ModDef } = {
 			-- Remote: press the key again while it rolls to blow it up there
 			-- (no charge spent: ModTrigger). It still seeks on its own.
 			G2 = {
-				note = "Remote: press the key again while rolling to detonate early (still auto-locks)",
-				card = "PRESS AGAIN: DETONATE EARLY",
+				note = "Remote: press again to detonate early; 10-stud blast (85 → 45)",
+				card = "REMOTE DETONATE · 85 DMG (10 STUDS)",
 				behaviour = "Remote",
+				radius = 10,
+				damage = 85,
+				edgeDamage = 45,
 			},
 			G3 = {
-				note = "Remote: recharges in 7 s, rolls & chases 25% faster, and patrols for 7 s",
-				card = "RECHARGE 7 S · +25% SPEED · 7 S",
+				note = "Remote: 2 charges, 7 s recharge, faster 8 s patrol",
+				card = "2 CHARGES · 7 S CD · FAST 8 S ROLL",
+				charges = 2,
 				cooldown = 7,
-				speed = 17.5,
-				lockSpeed = 27.5,
-				life = 7,
+				speed = 21,
+				lockSpeed = 32,
+				life = 8,
 			},
 		},
 	},
@@ -1014,20 +1049,18 @@ return table.freeze({
 	} :: { [string]: boolean },
 
 	-- Held Mods (Mods.md → Rules for held Mods).
-	EQUIP_TIME = 0.25, -- raise before a held Mod can be used
-	USE_TIME = 0.35, -- throw / heal animation before the gun comes back
+	EQUIP_TIME = 0.18, -- snappy raise before a held Mod can be used
+	USE_TIME = 0.25, -- throw / heal animation before the gun comes back
 	-- A held throw is sent this long after the click, when the first-person
 	-- hand lets the item go (owner, 2026-11-21: "release ~0.2 s after click";
 	-- RIVALS spawns at its throw clip's release, 0.25 s). Keep each one equal
 	-- to its Config/Viewmodel ITEM_ACTIONS move's length × hideAt. USE_TIME
 	-- then runs from the send, on both sides.
 	THROW_RELEASE = table.freeze({
-		Throw = 0.25, -- 0.6 × 0.42
-		Lob = 0.25, -- 0.46 × 0.54
-		Javelin = 0.2, -- 0.4 × 0.5
-		-- A set-down (Recall, Roller) at the bottom of the push, 0.32 × 0.42: the
-		-- placed one stood in the world while the held one was still coming down.
-		Place = 0.13,
+		Throw = 0.16,
+		Lob = 0.16,
+		Javelin = 0.14,
+		Place = 0.10,
 	}) :: { [string]: number },
 	-- The view at a throw's release (first person): a small roll toward the
 	-- throwing arm and an FOV punch, so the let-go has weight (blind review,

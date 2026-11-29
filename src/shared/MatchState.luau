@@ -58,6 +58,10 @@ export type DraftOffer = {
 	-- maxed columns); `hidden` shows no pick screen at all (the round starts with the kit already on).
 	focus: boolean?,
 	hidden: boolean?,
+	glitchReason: string?, -- "underdog" | "glitchRound" | "roll"
+	ownedGuns: { string }?, -- owned guns for this round's weapon slot (shown as swap bar when >= 2)
+	gunSlot: string?, -- "Primary" | "Secondary"
+	trialAbilities: { string }?, -- unowned power ids offered as match-only Wild Trials
 }
 
 export type RoundCallout = { tag: string, detail: string?, actor: string?, team: number }

@@ -116,6 +116,7 @@ function ProgressionService.report(
 		local gunGains: { GunLevels.Gain } = {}
 		local levelPaid = LevelRewards.empty()
 		local gunPaid: { [string]: LevelRewards.Paid } = {}
+		local packGift = false
 		local ok, why = false, nil :: string?
 		for attempt = 0, #RETRY_AFTER do
 			if attempt > 0 then
@@ -131,6 +132,7 @@ function ProgressionService.report(
 				gunGains = {}
 				levelPaid = LevelRewards.empty()
 				gunPaid = {}
+				packGift = false
 				if gunMatch then
 					gunGains =
 						GunLevels.applyMatch(data.gunxp, gunMatch, result.won, not result.counts)
@@ -139,6 +141,22 @@ function ProgressionService.report(
 				local matchesBefore = data.prog.matches
 				local levelGain = Progress.apply(data.prog, result, now)
 				gain = levelGain
+				if
+					not result.left
+					and matchesBefore == Onboarding.PACK_GIFT.afterMatches - 1
+					and data.onb.caseGift ~= true
+				then
+					data.onb.caseGift = true
+					local itemId = Onboarding.PACK_GIFT.item
+					local def = Inventory.ITEMS[itemId]
+					if def then
+						local held = data.items[itemId] or 0
+						if held < def.maxStack then
+							data.items[itemId] = held + 1
+							packGift = true
+						end
+					end
+				end
 				if stats and TaskPath.open(matchesBefore) then
 					local pay = TaskPath.applyMatch(data.tasks, stats, data.prog.level)
 					TaskService.pay(data, pay)
@@ -246,6 +264,7 @@ function ProgressionService.report(
 				-- level-up rewards paid in this write (on top of `coins`): { coins, tickets, items, levels }
 				levelReward = if #levelPaid.levels > 0 then levelPaid else nil,
 				gunRewards = gunPaid, -- [gun id] = the same shape, per gun that crossed a milestone
+				packGift = if packGift then true else nil,
 			})
 			TaskService.notify(player, taskPay)
 		end

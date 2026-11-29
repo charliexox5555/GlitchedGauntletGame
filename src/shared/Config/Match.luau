@@ -102,11 +102,11 @@ return table.freeze({
 	-- Each vote is a ticket and one is drawn (no votes = any map). Skipped when
 	-- only one map fits, or in Studio with ForceMap.
 	VOTE = table.freeze({
-		seconds = 10, -- the vote
+		seconds = 7, -- the vote
 		allInSeconds = 1.5, -- once every player has voted, the clock cuts to this
-		botDelay = { 1.2, 4.8 },
-		withBotsMinSeconds = 4.5,
-		chosenSeconds = 2, -- the picked map is shown, then the map loads
+		botDelay = { 1.0, 3.2 },
+		withBotsMinSeconds = 3.0,
+		chosenSeconds = 1.5, -- the picked map is shown, then the map loads
 		random = "Random", -- the Random card's option name
 	}),
 
@@ -168,12 +168,12 @@ return table.freeze({
 	-- 3-2-1 once everyone has locked in.
 	-- Shorter gaps (owner 2026-11-26, MatchLeft: 71% of mid-match quits were between rounds, 39% on the pick
 	-- screen): 22 → 16, 12 → 9, Beginner 9 → 8.
-	FIRST_SELECT_TIME = 16,
-	SELECT_TIME = 9,
+	FIRST_SELECT_TIME = 11,
+	SELECT_TIME = 8,
 	-- Per mode, the select after round 1 (owner 2026-11-25: the gaps between rounds lost new players). Still skips
 	-- to the 3-2-1 once everyone has locked in.
-	SELECT_TIME_BY_MODE = table.freeze({ beginner = 8 }) :: { [string]: number },
-	COUNTDOWN_TIME = 3,
+	SELECT_TIME_BY_MODE = table.freeze({ beginner = 7 }) :: { [string]: number },
+	COUNTDOWN_TIME = 2,
 	-- Spawn hold (vault/01 Design/Spawn Hold.md, 2026-11-16): through the select
 	-- and the 3-2-1 everyone stands at their spawn marker, can look but not
 	-- move or jump (Simulation/Movement), and other fighters show as ghosts
@@ -183,7 +183,7 @@ return table.freeze({
 		refresh = 0.25, -- seconds between passes that catch late spawns
 	}),
 	ROUND_TIME = 50, -- then sudden death
-	ROUND_END_TIME = 2.5, -- 4 → 2.5 (2026-11-26, shorter gaps)
+	ROUND_END_TIME = 2.0, -- 4 → 2.5 → 2.0 (shorter gaps)
 	ROUND_END_TIME_BY_MODE = table.freeze({ beginner = 2 }) :: { [string]: number },
 	-- After the match's last kill (owner 2026-11-25: no final-kill replay): the loser's fall plays out and the
 	-- winner can move about for this long, then straight into the win cutscene (MatchEnd).
@@ -262,8 +262,14 @@ return table.freeze({
 	-- column offers that ability's next level (empty slots offer a new ability).
 	-- At level 1 that is path A and path B. Each eligible seat can also roll
 	-- one glitch card, with a higher chance after each eligible miss.
-	-- A new player's first Glitched card is scripted (Config/Onboarding SCRIPT, match 1 round 4).
-	GLITCH = { chance = 0.15, step = 0.05, cap = 0.40 },
+	-- A new player's first Glitched card is scripted (Config/Onboarding SCRIPT, match 1 round 3).
+	GLITCH = {
+		chance = 0.30,
+		step = 0.15,
+		cap = 0.85,
+		guaranteedRound = 3, -- non-scripted matches guarantee a Glitched offer on Round 3 for eligible L1 powers
+		underdogGuaranteed = true, -- team that lost the previous round gets a guaranteed Glitched card if eligible
+	},
 
 	-- Studio: with nobody on the other team, a bot plays it (Config/Bots).
 

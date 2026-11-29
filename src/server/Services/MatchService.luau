@@ -1084,7 +1084,7 @@ local function loadMap(id: string): boolean
 end
 
 -- Opens round `round`'s select (offers, bot picks, Phase "Draft") and returns its picking time.
-local function openDraft(round: number): number
+local function openDraft(round: number, losingTeam: number?): number
 	local total = if round == 1
 		then Config.FIRST_SELECT_TIME
 		else Config.SELECT_TIME_BY_MODE[matchMode()] or Config.SELECT_TIME
@@ -1097,7 +1097,7 @@ local function openDraft(round: number): number
 	end
 	local keys = seatKeys()
 	local now = workspace:GetServerTimeNow()
-	DraftService.open(keys, round, now + picking, enemyKit)
+	DraftService.open(keys, round, now + picking, enemyKit, losingTeam)
 	-- Bots pick from the same offers (Bots/BotDraft).
 	for _, key in keys do
 		if BotService.isBot(key) then
@@ -1684,6 +1684,7 @@ local function runMatch(): boolean
 	table.clear(lastDown)
 
 	local scores = { 0, 0 }
+	local lastRoundWinner = 0
 	local round = 0
 	local emptyRounds = 0
 	local forfeitBy: number? = nil
@@ -1725,7 +1726,8 @@ local function runMatch(): boolean
 				MapService.setBarriers(true)
 			end
 		end
-		local picking = openDraft(round)
+		local losingTeam = if lastRoundWinner == 1 then 2 elseif lastRoundWinner == 2 then 1 else nil
+		local picking = openDraft(round, losingTeam)
 		spawnEveryone()
 		if not draftReported then
 			draftReported = true
@@ -1900,6 +1902,7 @@ local function runMatch(): boolean
 				warn("[MatchService] task round stats failed:", err) -- the task Path only: the round goes on
 			end
 		end
+		lastRoundWinner = winner
 		scored = true
 		lastRoundSide = winner
 		MatchState.set("Score1", scores[1])

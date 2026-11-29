@@ -12,6 +12,8 @@ local RangeDummies = {}
 
 -- Every body part, head included: one matte blue (SmoothPlastic, no glow).
 RangeDummies.COLOR = Color3.fromRGB(52, 118, 226)
+-- Range bots spawn with full match-feel combat durability (100 base HP + 50 shield equivalent).
+RangeDummies.MAX_HEALTH = 150
 
 -- The clips the server plays on every bot: the game's own third-person set, so a dummy moves like a player in the
 -- lobby (Config/Animations: the Core idle under the unarmed upper body; the strafers' side runs).

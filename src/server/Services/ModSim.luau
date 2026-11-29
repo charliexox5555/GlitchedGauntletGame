@@ -134,7 +134,8 @@ local function onReport(
 	player: Player,
 	slotArg: unknown,
 	kindArg: unknown,
-	dataArg: unknown
+	dataArg: unknown,
+	onUsed: ((Player, string) -> ())?
 )
 	if not limiter:allow(player, "ModSim") then
 		return
@@ -218,6 +219,9 @@ local function onReport(
 		warn("[ModSim] report failed:", mirror)
 		return
 	end
+	if kind == "Cast" and onUsed then
+		onUsed(player, id)
+	end
 	if typeof(mirror) ~= "table" then
 		return
 	end
@@ -231,7 +235,11 @@ end
 
 -- Called once by ModService.start with its Mod hooks' api and its limiter
 -- (Config/Mods RATE.ModSim).
-function ModSim.bind(api: ModTypes.ServerApi, limiter: RateLimit.Limiter)
+function ModSim.bind(
+	api: ModTypes.ServerApi,
+	limiter: RateLimit.Limiter,
+	onUsed: ((Player, string) -> ())?
+)
 	if Authority.server() then
 		return
 	end
@@ -246,7 +254,7 @@ function ModSim.bind(api: ModTypes.ServerApi, limiter: RateLimit.Limiter)
 			then
 				return
 			end
-			onReport(api, limiter, player, slotArg, kindArg, dataArg)
+			onReport(api, limiter, player, slotArg, kindArg, dataArg, onUsed)
 		end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		shadows[player] = nil

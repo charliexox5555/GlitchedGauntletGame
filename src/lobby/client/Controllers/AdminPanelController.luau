@@ -1523,6 +1523,78 @@ function AdminPanelController.start()
 		end,
 	})
 
+	local passCard = makeSectionCard(utilPage, "BATTLE PASS · PREMIUM ACCESS", C.gold, 1)
+	label({
+		parent = passCard,
+		text = "Grant or revoke Premium Battle Pass for target, or type a Username / UserId (works offline).",
+		size = 11,
+		color = C.sub,
+		pos = UDim2.fromOffset(0, 22),
+	})
+	local accountBox = Instance.new("TextBox")
+	accountBox.Position = UDim2.fromOffset(0, 56)
+	accountBox.Size = UDim2.new(1, 0, 0, 32)
+	accountBox.BackgroundColor3 = C.input
+	accountBox.Text = ""
+	accountBox.PlaceholderText = "Optional: Username or UserId (blank = selected target)"
+	accountBox.PlaceholderColor3 = C.dim
+	accountBox.TextColor3 = C.text
+	accountBox.FontFace = FONT_BOLD
+	accountBox.TextSize = 12
+	accountBox.ClearTextOnFocus = false
+	accountBox.TextXAlignment = Enum.TextXAlignment.Left
+	corner(accountBox, 4)
+	stroke(accountBox, C.stroke, 1, 0.1)
+	pad(accountBox, 0, 8, 0, 8)
+	accountBox.Parent = passCard
+	local passRow = Instance.new("Frame")
+	passRow.Position = UDim2.fromOffset(0, 96)
+	passRow.Size = UDim2.new(1, 0, 0, 36)
+	passRow.BackgroundTransparency = 1
+	passRow.Parent = passCard
+	local passLayout = Instance.new("UIListLayout")
+	passLayout.FillDirection = Enum.FillDirection.Horizontal
+	passLayout.Padding = UDim.new(0, 8)
+	passLayout.Parent = passRow
+	button({
+		parent = passRow,
+		text = "GRANT PREMIUM",
+		bg = C.gold,
+		fg = C.darkText,
+		size = UDim2.new(1 / 3, -6, 1, 0),
+		textSize = 11,
+		font = FONT_HEAVY,
+		onClick = function()
+			send("setSeasonPremium", { flag = true, account = accountBox.Text })
+		end,
+	})
+	button({
+		parent = passRow,
+		text = "REVOKE PREMIUM",
+		bg = C.surface,
+		fg = C.sub,
+		border = C.strokeBright,
+		size = UDim2.new(1 / 3, -6, 1, 0),
+		textSize = 11,
+		font = FONT_HEAVY,
+		onClick = function()
+			send("setSeasonPremium", { flag = false, account = accountBox.Text })
+		end,
+	})
+	button({
+		parent = passRow,
+		text = "+5 PASS TIERS",
+		bg = C.surface,
+		fg = C.mint,
+		border = C.strokeBright,
+		size = UDim2.new(1 / 3, -6, 1, 0),
+		textSize = 11,
+		font = FONT_HEAVY,
+		onClick = function()
+			send("addSeasonTiers", { amount = 5, account = accountBox.Text })
+		end,
+	})
+
 	local flagsCard = makeSectionCard(utilPage, "LOGIN & BUNDLE FLAGS", C.gold, 2)
 	label({
 		parent = flagsCard,

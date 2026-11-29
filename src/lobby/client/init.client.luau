@@ -15,6 +15,7 @@ if ServerRole.isMatch() then
 	require(controllers.SettingsController).init()
 	task.spawn(require(controllers.MatchSettingsButton).start)
 	task.spawn(require(controllers.AdminPanelController).start)
+	task.spawn(require(controllers.RewardToastController).start)
 	return
 end
 

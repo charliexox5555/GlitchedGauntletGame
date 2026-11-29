@@ -452,6 +452,7 @@ prepare = function(bot: Model, respawned: boolean?)
 	end
 	CollectionService:AddTag(bot, RangeBots.DUMMY_TAG)
 	services.Character.prepare(bot)
+	services.Health.prepare(humanoid, RangeDummies.MAX_HEALTH)
 	if respawned then
 		bot:SetAttribute("Respawned", workspace:GetServerTimeNow())
 	end

@@ -49,9 +49,10 @@ end
 -- Coins: min(coinsBase + coinsPerLevel x level, coinsMax). On top, one extra (the first that fits): every
 -- bigBoxEvery levels the bigBox, else every boxEvery levels the box, else every ticketEvery levels one Ticket.
 local LEVEL_REWARDS = table.freeze({
-	coinsBase = 20,
-	coinsPerLevel = 5, -- level 2: 30, level 10: 70, level 20: 120
-	coinsMax = 150, -- from level 26
+	coinsBase = 40,
+	coinsPerLevel = 10, -- level 2: 60, level 10: 140, level 16+: 200
+	coinsMax = 200,
+	firstTicketLevel = 2, -- welcome Ticket at level 2 so new players experience a 3D Case Opening early
 	ticketEvery = 5, -- 5, 15, 25 ... (the tens give a box instead)
 	boxEvery = 10,
 	box = "CaseStrikeBox",

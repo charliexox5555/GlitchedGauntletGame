@@ -75,12 +75,12 @@ return table.freeze({
 	MODE_BY_TILE = BY_TILE, -- Play menu tile name → mode
 
 	-- Seconds the oldest player in a mode waits before the match starts with
-	-- bots in the empty slots. Studio uses the short value so the flow is testable.
-	botFillAfter = 30,
+	-- bots in the empty slots. Short wait (6 s) keeps players from quitting in dead queues while CCU grows.
+	botFillAfter = 6,
 	botFillAfterStudio = 5,
 
 	-- The "match found" beat before the teleport (no cancel once found).
-	matchFoundDelay = 2.0,
+	matchFoundDelay = 1.2,
 	-- Still "found" this long after the beat (reserve retries hung, an error) →
 	-- back to the lobby with a message.
 	foundTimeout = 20,

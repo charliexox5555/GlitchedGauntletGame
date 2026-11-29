@@ -27,11 +27,13 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config.Match)
 local Dev = require(ReplicatedStorage.Shared.Config.Dev)
 local GunLoadout = require(ReplicatedStorage.Shared.GunLoadout)
+local LoadoutConfig = require(ReplicatedStorage.Shared.Config.Loadout)
 local MatchState = require(script.Parent.Parent.MatchState)
 local ModLoadout = require(ReplicatedStorage.Shared.ModLoadout)
 local ModsConfig = require(ReplicatedStorage.Shared.Config.Mods)
 local Mods = require(ReplicatedStorage.Shared.Mods)
 local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
+local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local Net = Context.net
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
@@ -39,7 +41,7 @@ local Validate = require(ReplicatedStorage.Shared.Util.Validate)
 
 local DraftService = {}
 
-local ACTIONS = { Ability = true, Lock = true, Sync = true }
+local ACTIONS = { Gun = true, Ability = true, Lock = true, Sync = true }
 
 -- What one side of the draft holds for the whole match (players and the test
 -- opponent alike; `key` is a Player or the opponent's marker table).
@@ -53,11 +55,19 @@ export type Seat = {
 	botGuns: GunLoadout.Loadout?, -- a bot's pair for the whole match (players read their save)
 	-- This draft:
 	guns: { string }, -- always empty since the gun loadout (kept for the offer's shape and old clients)
+	ownedGuns: { string },
+	gunSlot: string?,
+	gun: string?,
+	pickedPrimary: string?,
+	pickedSecondary: string?,
 	abilities: { string },
 	upgrades: { MatchState.UpgradeCard },
+	trialAbilities: { string },
+	trialIds: { [string]: boolean },
 	lastNewMods: { string }, -- the new powers this seat was offered last draft (not dealt again while others can be)
-	ability: string?, -- a new ability's id, or an upgrade card's key
+	ability: string?, -- already selected ability id or upgrade key
 	glitchBonus: number, -- the glitch chance's rise since the last glitch card
+	glitchReason: string?, -- "underdog" | "glitchRound" | "roll"
 	locked: boolean,
 	dealtRound: number, -- the round this seat was last dealt cards for (0: never)
 	offer: MatchState.DraftOffer?,
@@ -86,11 +96,16 @@ function DraftService.onPicked(fn: (key: any, powerId: string, level: string) ->
 	table.insert(pickListeners, fn)
 end
 
--- The powers a seat may be dealt: a player's deck, or (a bot: `human` false) every built power.
+local BOT_BLOCKED_MODS: { [string]: boolean } = { Frost = true, ElectricShock = true }
+
+-- The powers a seat may be dealt: a player's deck, or (a bot: `human` false) every built power except blocked ones.
 local function deckOf(loadout: ModLoadout.Loadout?, human: boolean): { string }
 	local deck: { string } = {}
 	for _, id in ModsConfig.ORDER do
-		if Mods.isBuilt(id) and (not human or ModLoadout.eligible(id, loadout)) then
+		if
+			Mods.isBuilt(id)
+			and (if human then ModLoadout.eligible(id, loadout) else not BOT_BLOCKED_MODS[id])
+		then
 			table.insert(deck, id)
 		end
 	end
@@ -160,8 +175,12 @@ local function card(id: string, slot: number, level: string): MatchState.Upgrade
 end
 
 -- The upgrade cards for a seat's filled slots: the next level of each ability,
--- and at level 1 its two paths plus, by chance, the glitch.
-local function rollUpgrades(s: Seat): { MatchState.UpgradeCard }
+-- and at level 1 its two paths plus, by chance (or guaranteed on Glitch/underdog rounds), the glitch.
+local function rollUpgrades(
+	s: Seat,
+	isUnderdog: boolean,
+	isGlitchRound: boolean
+): { MatchState.UpgradeCard }
 	local cards: { MatchState.UpgradeCard } = {}
 	local glitch = Config.GLITCH
 	local eligible: { number } = {}
@@ -184,16 +203,25 @@ local function rollUpgrades(s: Seat): { MatchState.UpgradeCard }
 		end
 	end
 	local chance = math.min(glitch.chance + s.glitchBonus, glitch.cap)
+	local guaranteed = isUnderdog or isGlitchRound
 	if force then
 		s.glitchBonus = 0
+		s.glitchReason = nil
 	elseif #eligible > 0 then
-		if rng:NextNumber() < chance then
+		if guaranteed or rng:NextNumber() < chance then
 			local slot = eligible[rng:NextInteger(1, #eligible)]
 			table.insert(cards, card(s.kit[slot], slot, "G2"))
 			s.glitchBonus = 0
+			s.glitchReason = if isUnderdog
+				then "underdog"
+				elseif isGlitchRound then "glitchRound"
+				else "roll"
 		else
 			s.glitchBonus += glitch.step
+			s.glitchReason = nil
 		end
+	else
+		s.glitchReason = nil
 	end
 	return cards
 end
@@ -237,11 +265,19 @@ function DraftService.seat(key: any): Seat
 			levels = emptyKit(),
 			shield = 0,
 			guns = {},
+			ownedGuns = {},
+			gunSlot = nil,
+			gun = nil,
+			pickedPrimary = nil,
+			pickedSecondary = nil,
 			abilities = {},
 			upgrades = {},
+			trialAbilities = {},
+			trialIds = {},
 			lastNewMods = {},
 			locked = false,
 			glitchBonus = 0,
+			glitchReason = nil,
 			dealtRound = 0,
 			focus = false,
 			hidden = false,
@@ -259,6 +295,7 @@ end
 local dealt = {
 	round = 0,
 	endsAt = 0,
+	losingTeam = nil :: number?,
 	enemyKitOf = function(_key: any): { string }
 		return {}
 	end,
@@ -271,12 +308,24 @@ end
 local function pruneKit(s: Seat, loadout: ModLoadout.Loadout?): boolean
 	local changed = false
 	for slot, id in s.kit do
-		if id ~= "" and not ModLoadout.eligible(id, loadout) then
+		if id ~= "" and not s.trialIds[id] and not ModLoadout.eligible(id, loadout) then
 			s.kit[slot], s.levels[slot] = "", ""
 			changed = true
 		end
 	end
 	return changed
+end
+
+-- Owned guns for `slot` in Locker order.
+local function ownedForSlot(loadout: GunLoadout.Loadout, slot: GunLoadout.Slot): { string }
+	local order = if slot == "Primary" then LoadoutConfig.PRIMARIES else LoadoutConfig.SECONDARIES
+	local owned: { string } = {}
+	for _, id in order do
+		if loadout.owned[id] then
+			table.insert(owned, id)
+		end
+	end
+	return owned
 end
 
 -- Sends a player their seat's cards (and what's already selected for them).
@@ -287,7 +336,11 @@ local function sendOffer(player: Player, s: Seat)
 		phase = DraftService.phaseFor(dealt.round).name,
 		endsAt = dealt.endsAt,
 		guns = s.guns,
+		ownedGuns = s.ownedGuns,
+		gunSlot = s.gunSlot,
+		gun = s.gun,
 		abilities = s.abilities,
+		trialAbilities = if #s.trialAbilities > 0 then s.trialAbilities else nil,
 		upgrades = s.upgrades,
 		kit = s.kit,
 		levels = s.levels,
@@ -295,6 +348,7 @@ local function sendOffer(player: Player, s: Seat)
 		ability = s.ability,
 		focus = s.focus or nil,
 		hidden = s.hidden or nil,
+		glitchReason = s.glitchReason,
 	}
 	s.offer = offer
 	Net.event("DraftOffer"):FireClient(player, offer)
@@ -352,6 +406,7 @@ local function dealScripted(s: Seat, step: OnbConfig.Round, deck: { string }): b
 		local c = card(s.kit[best], best, "G2")
 		s.upgrades = { c }
 		s.ability = c.key
+		s.glitchReason = "glitchRound"
 		return true
 	elseif typeof(offer) == "table" then
 		for _, id in offer do
@@ -383,10 +438,34 @@ local function deal(key: any)
 		pruneKit(s, loadout)
 	end
 	s.guns = {}
+	s.ownedGuns = {}
+	s.gunSlot = nil
+	s.gun = nil
 	s.abilities = {}
+	s.trialAbilities = {}
 	s.upgrades = {}
 	s.locked = false
 	s.focus, s.hidden = false, false
+	s.glitchReason = nil
+	if human then
+		local gunLoadout = PlayerData.guns(key)
+		local slotName: GunLoadout.Slot = if dealt.round <= LoadoutConfig.SECONDARY_ROUNDS
+			then "Secondary"
+			else "Primary"
+		local owned = ownedForSlot(gunLoadout, slotName)
+		s.gunSlot = slotName
+		s.ownedGuns = if #owned >= 2 then owned else {}
+		local picked = if slotName == "Secondary" then s.pickedSecondary else s.pickedPrimary
+		if
+			picked
+			and GunLoadout.canEquip(gunLoadout, picked)
+			and GunLoadout.slotOf(picked) == slotName
+		then
+			s.gun = picked
+		else
+			s.gun = if slotName == "Secondary" then gunLoadout.secondary else gunLoadout.primary
+		end
+	end
 	-- Onboarding: a new player's first matches follow Config/Onboarding SCRIPT (focused pick screen; scripted
 	-- rounds deal only what they name). Guns are their own loadout, as in any match.
 	local plan = if human then DraftService.script() else nil
@@ -399,20 +478,65 @@ local function deal(key: any)
 			return
 		end
 		s.abilities, s.upgrades, s.ability, s.locked, s.hidden = {}, {}, nil, false, false
+		s.trialAbilities = {}
+		s.glitchReason = nil
 	end
 	-- One new power from the deck per empty slot (all of them land on the first empty slot when picked).
 	-- Prefer cards that have been offered to fewer seats and skip the seat's last offer.
+	-- When 2+ slots are empty and the player hasn't taken a Trial this match, offer one locked power as a Wild Trial.
+	local emptySlots = 0
+	local heldTrials = 0
 	for slot = 1, ModsConfig.SLOTS do
-		if s.kit[slot] ~= "" then
-			continue
+		if s.kit[slot] == "" then
+			emptySlots += 1
+		elseif s.trialIds[s.kit[slot]] then
+			heldTrials += 1
 		end
-		local id = rollNewMod(s, deck)
+	end
+	local lockedPool: { string } = {}
+	if human then
+		for _, id in ModsConfig.ORDER do
+			if
+				Mods.isBuilt(id)
+				and not table.find(deck, id)
+				and not table.find(s.kit, id)
+				and not s.trialIds[id]
+			then
+				table.insert(lockedPool, id)
+			end
+		end
+	end
+	local wantTrial = human and heldTrials == 0 and #lockedPool > 0 and emptySlots >= 2
+	for emptyIndex = 1, emptySlots do
+		local id: string? = nil
+		if wantTrial and emptyIndex == emptySlots then
+			id = rollNewMod(s, lockedPool)
+			if id then
+				table.insert(s.trialAbilities, id)
+			else
+				id = rollNewMod(s, deck)
+			end
+		else
+			id = rollNewMod(s, deck)
+			if not id and human and #lockedPool > 0 then
+				id = rollNewMod(s, lockedPool)
+				if id then
+					table.insert(s.trialAbilities, id)
+				end
+			end
+		end
 		if id then
 			table.insert(s.abilities, id)
 		end
 	end
 	s.lastNewMods = table.clone(s.abilities)
-	s.upgrades = rollUpgrades(s)
+	local glitch = Config.GLITCH
+	local team = if human then Teams.of(key) else nil
+	local isUnderdog = glitch.underdogGuaranteed == true
+		and dealt.losingTeam ~= nil
+		and team == dealt.losingTeam
+	local isGlitchRound = glitch.guaranteedRound ~= nil and dealt.round == glitch.guaranteedRound
+	s.upgrades = rollUpgrades(s, isUnderdog, isGlitchRound)
 	s.ability = s.abilities[1] or (s.upgrades[1] and s.upgrades[1].key)
 	s.dealtRound = dealt.round
 	if human then
@@ -425,10 +549,12 @@ function DraftService.open(
 	keys: { any },
 	round: number,
 	endsAt: number,
-	enemyKitOf: (key: any) -> { string }
+	enemyKitOf: (key: any) -> { string },
+	losingTeam: number?
 )
 	table.clear(abilityOfferCounts)
-	dealt.round, dealt.endsAt, dealt.enemyKitOf = round, endsAt, enemyKitOf
+	dealt.round, dealt.endsAt, dealt.enemyKitOf, dealt.losingTeam =
+		round, endsAt, enemyKitOf, losingTeam
 	local order = table.clone(keys)
 	for i = #order, 2, -1 do
 		local j = rng:NextInteger(1, i)
@@ -470,7 +596,12 @@ function DraftService.transfer(from: any, to: any)
 		local needsDeal = pruneKit(s, loadout)
 		if open then
 			for _, id in s.abilities do
-				needsDeal = needsDeal or not ModLoadout.eligible(id, loadout)
+				needsDeal = needsDeal
+					or (
+						not s.trialIds[id]
+						and not table.find(s.trialAbilities, id)
+						and not ModLoadout.eligible(id, loadout)
+					)
 			end
 			if needsDeal then
 				deal(to)
@@ -502,7 +633,20 @@ function DraftService.close(keys: { any })
 		-- the saved loadout, read now so a Locker change made before the match is in
 		local guns: GunLoadout.Loadout
 		if isPlayer(key) then
-			guns = PlayerData.guns(key)
+			local saved = PlayerData.guns(key)
+			guns = {
+				owned = saved.owned,
+				primary = if s.pickedPrimary
+						and GunLoadout.canEquip(saved, s.pickedPrimary)
+						and GunLoadout.slotOf(s.pickedPrimary) == "Primary"
+					then s.pickedPrimary
+					else saved.primary,
+				secondary = if s.pickedSecondary
+						and GunLoadout.canEquip(saved, s.pickedSecondary)
+						and GunLoadout.slotOf(s.pickedSecondary) == "Secondary"
+					then s.pickedSecondary
+					else saved.secondary,
+			}
 		else
 			guns = s.botGuns or GunLoadout.random(rng)
 			s.botGuns = guns
@@ -518,6 +662,9 @@ function DraftService.close(keys: { any })
 		if def and free and table.find(s.abilities, def.id) and not table.find(s.kit, def.id) then
 			s.kit[free] = def.id
 			s.levels[free] = Config.ABILITY_LEVEL
+			if table.find(s.trialAbilities, def.id) then
+				s.trialIds[def.id] = true
+			end
 			tellPick(key, def.id, Config.ABILITY_LEVEL)
 		elseif upgrade and s.kit[upgrade.slot] == upgrade.id then
 			s.levels[upgrade.slot] = upgrade.level
@@ -558,6 +705,23 @@ local function onPick(player: Player, actionArg: unknown, idArg: unknown)
 		if s.ability ~= nil or nothingToPick then
 			s.locked = true
 			StateValues.set(player, "DraftLocked", true)
+		end
+		return
+	end
+	if action == "Gun" then
+		if typeof(idArg) ~= "string" or #idArg > GunLoadout.MAX_ID_LENGTH then
+			return
+		end
+		if s.gunSlot and table.find(s.ownedGuns, idArg) then
+			local saved = PlayerData.guns(player)
+			if GunLoadout.canEquip(saved, idArg) and GunLoadout.slotOf(idArg) == s.gunSlot then
+				s.gun = idArg
+				if s.gunSlot == "Secondary" then
+					s.pickedSecondary = idArg
+				else
+					s.pickedPrimary = idArg
+				end
+			end
 		end
 		return
 	end

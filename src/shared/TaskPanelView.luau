@@ -16,6 +16,13 @@ local TaskPanelView = {}
 
 local GOLD = Color3.fromHex("FFC83D")
 local ALLY = Color3.fromHex("3FE0F2")
+local INK = Color3.fromHex("1A1A1D")
+local RUBIK = "rbxassetid://12187365977"
+local RANGE_KINDS: { [string]: boolean } = {
+	rangeVisit = true,
+	rangeTargets = true,
+	rangeBots = true,
+}
 
 export type View = {
 	panel: Frame,
@@ -24,6 +31,8 @@ export type View = {
 	template: Frame,
 	bonus: TextLabel?,
 	rows: { Frame },
+	rangeWrap: Frame?,
+	rangeBtn: TextButton?,
 }
 
 local function label(parent: Instance, name: string): TextLabel?
@@ -127,13 +136,61 @@ local function fillRow(row: Frame, task: Tasks.Task, have: number, coins: number
 	end
 end
 
+local function hasPendingRangeTask(s: TaskPath.State, part: Tasks.Part, level: number): boolean
+	for _, task in part.tasks do
+		if RANGE_KINDS[task.kind] and TaskPath.progress(s, task, level) < task.target then
+			return true
+		end
+	end
+	return false
+end
+
+-- Adds a sharp-edged GO TO RANGE button at the bottom of the lobby task panel (shown when a Range task is active).
+function TaskPanelView.attachRangeButton(v: View, onClick: () -> ())
+	if v.rangeWrap then
+		return
+	end
+	local wrap = Instance.new("Frame")
+	wrap.Name = "RangeAction"
+	wrap.LayoutOrder = 110
+	wrap.Size = UDim2.fromOffset(400, 40)
+	wrap.BackgroundTransparency = 1
+	wrap.Visible = false
+	wrap.Parent = v.panel
+
+	local btn = Instance.new("TextButton")
+	btn.Name = "GoToRange"
+	btn.Position = UDim2.fromOffset(14, 6)
+	btn.Size = UDim2.fromOffset(372, 30)
+	btn.BackgroundColor3 = GOLD
+	btn.BorderSizePixel = 0
+	btn.Text = "GO TO RANGE"
+	btn.FontFace = Font.new(RUBIK, Enum.FontWeight.Heavy)
+	btn.TextSize = 14
+	btn.TextColor3 = INK
+	btn.AutoButtonColor = true
+	btn.Parent = wrap
+
+	btn.Activated:Connect(onClick)
+	v.rangeWrap = wrap
+	v.rangeBtn = btn
+end
+
 -- Fills the panel and shows it when `show` and there is a part to show. Returns whether it is shown.
-function TaskPanelView.render(v: View, player: Player, show: boolean): boolean
+function TaskPanelView.render(
+	v: View,
+	player: Player,
+	show: boolean,
+	showRangeAction: boolean?
+): boolean
 	local s = TaskPanelView.state(player)
 	local set, part = TaskPath.current(s)
 	local visible = show and TaskPanelView.hasPart(player) and set ~= nil and part ~= nil
 	v.panel.Visible = visible
 	if not visible or not set or not part then
+		if v.rangeWrap then
+			v.rangeWrap.Visible = false
+		end
 		return false
 	end
 	local level = num(player, "Level", 1)
@@ -162,6 +219,9 @@ function TaskPanelView.render(v: View, player: Player, show: boolean): boolean
 		end
 		bonus.Text = text
 		bonus.Visible = true
+	end
+	if v.rangeWrap then
+		v.rangeWrap.Visible = (showRangeAction == true) and hasPendingRangeTask(s, part, level)
 	end
 	return true
 end

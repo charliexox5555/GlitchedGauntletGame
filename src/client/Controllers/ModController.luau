@@ -87,7 +87,7 @@ local smartSlot = 0 -- mobile Smart casting: slot whose button is currently held
 local smartAt = 0
 local smartCancelled = false
 local SMART_CHARGE_AT = 0.18 -- s: holding a bow Mod button past this starts charging
-local SMART_TAP_CHARGE = 0.30 -- matches server min-hold slack for a quick dart tap
+local SMART_TAP_CHARGE = 0.45 -- matches server min-hold slack for a quick dart tap
 -- Steering (HeldSteer): how the wall was started, whether LMB was let go,
 -- and when the look was last sent.
 local steerMode: ModTypes.UseMode = "Primary"
@@ -778,14 +778,15 @@ local function sendUse(
 	mode: ModTypes.UseMode,
 	target: Model?,
 	charge: number?,
-	bounces: number?
+	bounces: number?,
+	lookOverride: Vector3?
 )
 	local cam = Workspace.CurrentCamera
 	if not cam then
 		return
 	end
-	Net.event("ModUse")
-		:FireServer(slot, mode, cam.CFrame.Position, cam.CFrame.LookVector, target, charge, bounces)
+	local dir = lookOverride or cam.CFrame.LookVector
+	Net.event("ModUse"):FireServer(slot, mode, cam.CFrame.Position, dir, target, charge, bounces)
 end
 
 -- The Firewall's sounds: fire, or ice for the Frost Wall (behaviour "Frost").
@@ -900,12 +901,16 @@ local function use(mode: ModTypes.UseMode)
 		-- charge is spent unless the item really leaves.
 		local token, slot = itemToken, current
 		throwPending = true
+		local committedCam = Workspace.CurrentCamera
+		local committedLook = if (smartSlot ~= 0 or InputMode.touch()) and committedCam
+			then committedCam.CFrame.LookVector
+			else nil
 		task.delay(releaseAt, function()
 			if token == itemToken and phase == "Using" and current == slot and throwPending then
 				throwPending = false
 				-- The gun stays down USE_TIME from the send, as on the server.
 				phaseAt = os.clock()
-				sendUse(slot, mode, target)
+				sendUse(slot, mode, target, nil, nil, committedLook)
 				if moveKind ~= "Place" then
 					local kick = Config.THROW_KICK
 					CameraController.rollKick(kick.roll, kick.rollTime)

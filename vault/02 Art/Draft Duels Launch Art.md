@@ -319,3 +319,80 @@ Built `v14` combining all `~4%+` learnings to push both **CTR** and **QPTR** via
 4. **[04_v14_gold_flash_canister_lock](../../art-source/marketing/draft-duels/thumbnail-v14-4pct-evolution/external-ai-kit/04_v14_gold_flash_canister_lock/)** — New real ability (`Flash`) thrust in `4.5%` forced perspective with a blinding solar-cyan flare off the dome + compact sidearm.
 
 [Master v14 prompts & 3-Winner analysis](../../art-source/marketing/draft-duels/thumbnail-v14-4pct-evolution/external-ai-kit/PROMPTS_V14.md) · [Kit generator script](../../art-source/marketing/draft-duels/thumbnail-v14-4pct-evolution/scripts/build_v14_evolution_kit.py)
+### v14 ShockDart laser export
+
+The 1920 × 1080 PNG is a built-in ImageGen edit of the bow reference, with the sniper reference guiding the laser angle. At 256 × 144, the upper limb reads against open sky, the cyan ring and four-point flare lead the image, and a single thin beam runs from the lower riser to the bottom-right corner. The 4.5–5.0% CTR target is pending an Ads test. [PNG export](../../art-source/marketing/draft-duels/thumbnail-v14-4pct-evolution/exports/02_v14_gold_shock_bow_laser_upgrade.png)
+
+#### Final ImageGen prompt
+
+> Precisely edit the FIRST image, our already successful v14 ShockDart thumbnail draft. Keep its current full-bleed 16:9 camera and framing, fully visible top limb with slim sky margin, gold avatar's exact pose, gunmetal faceted dark bow, white + grid arena and blue sky, large arrow, cyan ring, and four-point cyan-white arrow-tip star all in their exact positions. In particular the tip star is the absolute brightest focal element. The SECOND image is the appearance reference for the original ShockDart shape and Lobby-Gold avatar. Surgical correction only to the targeting laser in the FIRST image: keep the same seated lower-riser gunmetal emitter and the same straight ~17–18-degree downhill path, aimed all the way to the exact bottom-right corner. Make the beam core 40% thinner, saturated electric cyan (not a broad near-white stripe), with a narrow soft cyan halo that drops off rapidly. Slightly subdue the lens halo while retaining a clean, sharp lens from which the one beam clearly emanates. Match the clean graphic intention of the third reference's single laser, as electric cyan. Keep the arrow the biggest, brightest, and sharpest visual. Same warm gold highlights, dark steel, crisp daylight shadows and clean smooth Roblox 3D. Zero text, comic outlines, scribbles, smoke, sparks, additional people or additional effects. Return a near-identical edit of the first image with this one laser adjustment.
+
+#### Pass 2 polish
+
+The final ImageGen pass retained the full upper limb with about 3% sky clearance. A small trim to the left and bottom edges placed the laser core at the exact bottom-right corner in the 1920 × 1080 export. Full-size and 256 × 144 review confirmed one beam below the arrowhead flare and clean 3D shading free of arcs, sparks, smoke, ink outlines or text. [Final PNG](../../art-source/marketing/draft-duels/thumbnail-v14-4pct-evolution/exports/02_v14_gold_shock_bow_laser_final.png)
+
+##### Pass 2 ImageGen prompt
+
+> Final precision polish of input 1, the Pass 1 ShockDart thumbnail. Input 2 is the original bow appearance reference, and input 3 is only the trajectory reference for the single targeting laser. Keep the Pass 1 image as close to pixel-identical as possible: same framing, glossy faceless Lobby-Gold crouch and grip, charcoal bow facets, saturated blue sky, sunlit white + grid Arena, large arrowhead and bright electric-cyan ring and four-point pure-white/cyan optical star. The complete upper bow limb and hinge already sit with about 3% clean blue sky above them. Keep that margin and the current crisp, smooth shaded Roblox Studio 3D render. Keep a single perfectly straight, narrow electric-cyan laser anchored at the center of the compact lower-riser sight aperture. Adjust its trajectory only by the tiny amount needed for the narrow beam core to meet the exact bottom-right vertex of the full-bleed 16:9 frame. Tighten its surrounding glow slightly if needed and retain clear blue space between it and the bottom tip of the arrow's existing star flare. No overlap between laser and flare. Keep the arrow star brighter than the laser. Preserve all other shapes, positions, and lighting. The image must have zero text, logos, captions, extra effects, lightning arcs, smoke, sparks, or black comic ink outlines. Keep all edges clean with subtle antialiasing and retain elegant, smooth 3D shading. Output exact landscape 16:9.
+
+### v14 Gold Flash canister export
+
+The finished built-in ImageGen render follows the three references for the sunlit Arena, the forced-perspective optical effect, and the faceted Flash model. The second pass shortened the upper star ray to give it sky clearance. The 1920 × 1080 RGB PNG was checked at full size and at 256 × 144. At thumbnail size, the gold avatar, compact pistol, cyan band, silver pull-ring, and four-point flare read separately. The upper flare tip clears the frame. Ads performance is untested. [Final PNG](../../art-source/marketing/draft-duels/thumbnail-v14-4pct-evolution/exports/04_v14_gold_flash_canister_lock.png)
+
+#### ImageGen prompts
+
+**Generation**
+
+> Use case: ads-marketing. Generate one original, finished, exact 16:9 landscape Roblox experience thumbnail for Power Duels, ideally 1920×1080 or 2048×1152. Absolutely zero text, letters, labels, logos, UI or borders.
+>
+> Use the three attached images as visual references, in their given order. Image 1 is the rendering/material and environment reference: match its smooth 3D Roblox Studio look, faceless glossy metallic Lobby-Gold block avatar, crisp sunlit white plus-grid Arena, saturated clear blue sky and clean bottom-left foreground. Image 2 is the scale and optical effects reference: match its extreme near-camera foreshortening, single blazing four-point star and single electric-cyan geometric loop with a narrow sharp neon edge. Image 3 is the exact in-game Flash power prop design reference: retain its charcoal faceted cylinder, three stepped lower grip ridges, thick octagonal base and crown collars, long side lever, clearly visible small silver angular pull-ring at the shoulder, four projecting dark metal crown prongs around a faceted solar-yellow/white emitter dome, and one embedded luminous bright electric-cyan middle band. Keep this the same recognizable silhouette and construction.
+>
+> Composition: a low, up-close, wide-angle action shot. A single faceless, hairless, warm molten Lobby-Gold Roblox avatar, left-center, crouches aggressively and leans forward, with a bent knee and strong readable silhouette. With one blocky golden hand he visibly grips the lower third of the Flash power canister and thrusts it right and forward inches from the lens, tilted diagonally so the canister base points down-left and its emitter points up-right toward the camera. The massive close canister is the largest foreground object, spanning center-right with its base, cyan band, and dark facet geometry unobstructed; the emitter and flare can sit in the upper-right quadrant with margins intact. The free hand grips a small, stylized matte charcoal Roblox pistol tucked near his lower torso, distinct from the other hand and below the main action; the pistol is visually secondary and has no firing effects. The hero and action fill roughly 68% of the frame. Use the reference's low clean foreground, crisp block cover and subtle plus marks at the white tile corners. Keep the avatar and emitter separated and legible even at phone-thumbnail size.
+>
+> Exactly one solar-white four-point optical star with electric-cyan edge, with four sharp cardinal rays and no diagonal rays, erupts directly from the yellow-white emitter dome. Exactly one thin continuous electric-cyan polygonal energy loop encircles the flare and crown, with a razor-sharp neon core and a narrow halo. The luminous band around the barrel is inlaid hardware. Keep glow highly localized to the emitter, loop and band so the gold and dark charcoal prop retain their shape, materials and contrast. Sunlit 3D render with clear cool-blue shadow definition, warm polished gold highlights, matte dark charcoal steel, and cyan/solar-yellow accents over white arena and blue sky. No additional people, effects, sparks, black ink outlines, smoke, fog, screen wash, broad bloom or text.
+
+**Flare polish**
+
+> Use case: ads-marketing. Make a surgical finishing edit to this existing 16:9 Roblox thumbnail. Output an exact landscape 16:9 composition, full-bleed. Preserve the existing camera and framing, single faceless glossy molten-gold Roblox avatar, crouched forward pose, compact secondary pistol, massive charcoal octagonal Flash canister with grip ridges, cyan middle band, side lever, silver pull ring, dark four-prong crown and visibly faceted bright yellow dome, plus the sunlit white plus-grid Arena and saturated blue sky. Preserve the current positions and scale of those elements. Only refine the optical effect at the crown: retain the single piercing solar-white and cyan cardinal four-point optical star anchored on the front of the yellow dome, and shorten its upper tapered ray so its very tip terminates cleanly about 4 percent of the frame height below the top edge. The other three rays keep their sharp current shape. Preserve the existing size and angle of the single continuous cyan polygonal energy loop, with a narrow, crisp neon halo and no added arcs. Keep the dark-steel geometry and solar yellow emitter fully readable. Zero text, logos, smoke, fog, ink outlines, broad bloom or additional effects.
+
+---
+
+## Sixth Ads readout (57.3k imp — 4.6% champion & mono-accent law) & v15 5%+ Breakthrough kit
+
+Evaluated `57,344` total Play Ads impressions (`2026-11-28`):
+
+- **Top scaling winners:**
+  - Row 2 (**Gold `Operator` Cover-Peek + Mono-Crimson**, `03_v10`): **`4.6%` CTR across `23,755` imp (`1,083` clicks, `4.01` Ad Credit, Learning)** — undisputed #1.
+  - Row 1 & Row 5 (**Gold `ShockDart` Bow + Cyan Ring/Flare**, `02_v13`): **`3.7%` (`16,631` imp / `615` clicks, Learning)** and **`3.6%` (`11,743` imp / `421` clicks, Paused)** (`3.65%` sustained across `28,374` imp).
+- **Scaled losers & critical A/B findings:**
+  - Row 3 (FP `Moltframe Vandal` + Red Laser on Bacon): faded to **`2.8%`** (`1,540` imp / `43` clicks).
+  - Row 4 (Gold Sniper + **Cyan Barrel Ring** + No Bottom-Left Cover): dropped to **`2.7%`** (`2,327` imp / `63` clicks) — proves removing the bottom-left tactical white cover block & mixing cyan onto the mono-crimson sniper hurt CTR by **`-1.9%`** (note: **`01_v12_gold_sniper_5pct_push.png` is superseded**; do not upload without the cover block).
+  - Row 6 (FP `ShockDart` Bow + Cyan Lock on Bacon): **`2.2%`** (`1,348` imp / `30` clicks).
+
+Built `v15` locking strictly to **3rd-person Lobby-Gold**, **tactical `+`-grid cover depth (bottom-left block kept)**, and **100% mono-crimson complementary pop on bright blue sky**:
+
+1. **[01_v15_gold_sniper_ultra_polish](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/external-ai-kit/01_v15_gold_sniper_ultra_polish/)** — Pure Prompt #2 micro-polish of `4.6%` `03_v10` keeping the bottom-left cover block & mono-crimson palette intact.
+2. **[02_v15_gold_sniper_highground_peek](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/external-ai-kit/02_v15_gold_sniper_highground_peek/)** — Slightly lower angle looking up at Gold peeking a crisp `+`-grid high-ground ledge so more barrel/flare separates against bright blue sky.
+3. **[03_v15_gold_heavy_odin_crimson_lock](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/external-ai-kit/03_v15_gold_heavy_odin_crimson_lock/)** — Same `4.6%` cover-peek + mono-crimson formula with the chunky belt-fed **Stock `Odin`** heavy machine gun *(external render did not turn out cleanly)*.
+4. **[04_v15_gold_crimson_shock_bow](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/external-ai-kit/04_v15_gold_crimson_shock_bow/)** — Re-arms the `3.7%` `ShockDart` Bow with **100% mono-crimson** flare/ring/laser + bottom-left tactical cover peek.
+5. **[05_v15_gold_crimson_power_orb_lock](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/external-ai-kit/05_v15_gold_crimson_power_orb_lock/)** — **Flagship "Power Duels" power shot:** `4.6%` Lobby-Gold behind white `+`-grid cover (bottom-left block kept) thrusting his open blocky right palm toward camera-right to project a **massive blazing mono-crimson superpower sphere + two concentric tilted crimson Neon rings + 4-point flare + diagonal red laser**, while gripping the matte dark-gunmetal `Stock Vandal` in his left hand over cover.
+
+[Master v15 prompts & 57.3k breakdown](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/external-ai-kit/PROMPTS_V15.md) · [Kit generator script](../../art-source/marketing/draft-duels/thumbnail-v15-5pct-breakthrough/scripts/build_v15_breakthrough_kit.py)
+
+---
+
+## Seventh Ads readout & v16 Fresh First-Person Action & Powers reset
+
+Evaluated early Play Ads performance (`2026-11-28`, `media_1795921813565_71e86648.png`):
+
+- **Control holds strong:** **Original Gold Sniper (`03_v10`)** at **`4.5%` CTR across `28,708` imp (`1,284` clicks, `4.75` Ad Credit, Learning)**.
+- **`v15` clones trailed early:** `04_v15` Crimson `ShockDart` Bow (`2.8%` / `668` imp), `02_v15` High-Ground Gold Sniper (`2.4%` / `712` imp), and `01_v15` external Sniper rewrite (`1.4%` / `439` imp).
+
+Rather than tweaking the same crouched Lobby-Gold pose again, built `v16` as a complete creative reset into **`15°–20°` Dutch-tilted First-Person Gun + Power action** across real game maps (`Dockyard`, `Rooftops`, split-wall `Arena`, `Hex Power Dome`), using monolithic warm-tan `#CB9A6D` FPS block arms and high-contrast glowing red/orange enemy silhouettes:
+
+1. **[01_v16_fp_midair_dockyard_duel](../../art-source/marketing/draft-duels/thumbnail-v16-fp-reset/external-ai-kit/01_v16_fp_midair_dockyard_duel/)** — `20°` Dutch-tilted mid-air first-person `Stock Operator` duel over `Dockyard` shipping containers & yellow gantry crane vs blazing molten-orange airborne rival.
+2. **[02_v16_fp_dual_cast_gun_and_power](../../art-source/marketing/draft-duels/thumbnail-v16-fp-reset/external-ai-kit/02_v16_fp_dual_cast_gun_and_power/)** — `15°` Dutch-tilted first-person push on sunset `Rooftops`: right hand firing `Moltframe Vandal`, left hand casting a blazing electric-cyan superpower orb vs white-rimmed bright-red rival.
+3. **[03_v16_fp_split_corner_shootout](../../art-source/marketing/draft-duels/thumbnail-v16-fp-reset/external-ai-kit/03_v16_fp_split_corner_shootout/)** — `20°` Dutch-tilted diagonal split-wall corner shootout: suppressed `Stock Phantom` firing golden edge sparks past a white-rimmed bright-red rival rushing the sunlit left half.
+4. **[04_v16_fp_power_dome_clash](../../art-source/marketing/draft-duels/thumbnail-v16-fp-reset/external-ai-kit/04_v16_fp_power_dome_clash/)** — `15°` Dutch-tilted first-person `Stock Vandal` firing directly into a massive translucent glowing cyan hexagonal power dome trapping one bright-red rival.
+
+[Master v16 prompts & creative reset guide](../../art-source/marketing/draft-duels/thumbnail-v16-fp-reset/external-ai-kit/PROMPTS_V16.md) · [Kit generator script](../../art-source/marketing/draft-duels/thumbnail-v16-fp-reset/scripts/build_v16_fp_reset_kit.py)

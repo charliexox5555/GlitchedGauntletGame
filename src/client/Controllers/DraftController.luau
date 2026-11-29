@@ -239,7 +239,16 @@ local function hintText(): (string, Color3)
 			C.textSecondary
 	end
 	if canLock() then
-		return if touch then "Ready: tap LOCK IN." else "Ready: press Enter or LOCK IN.",
+		local oGlitch = o.glitchReason
+		if oGlitch == "underdog" then
+			return "COMEBACK GLITCH CARD! Tap a card or press Enter to LOCK IN.",
+				Color3.fromHex("FF8BE0")
+		elseif oGlitch == "glitchRound" then
+			return "GLITCH ROUND! Tap a card or press Enter to LOCK IN.", Color3.fromHex("FF8BE0")
+		end
+		return if touch
+			then "Tap any card to lock in (swap gun above first if you want)."
+			else "Click a card to lock in (or Q / E / T + Enter).",
 			C.textSecondary
 	end
 	local left = MatchState.timeLeft()
@@ -264,6 +273,11 @@ local function hintText(): (string, Color3)
 		),
 			C.gold
 	end
+	if o.glitchReason == "underdog" then
+		return "COMEBACK GLITCH CARD! Tap it to turn the match around.", Color3.fromHex("FF8BE0")
+	elseif o.glitchReason == "glitchRound" then
+		return "GLITCH ROUND! Tap your Glitched upgrade to lock in.", Color3.fromHex("FF8BE0")
+	end
 	if not selectedGun and #o.guns > 0 then
 		return if touch
 			then "Tap a gun, then one card."
@@ -271,15 +285,14 @@ local function hintText(): (string, Color3)
 			C.textSecondary
 	end
 	if not nothingToPick(o) then
-		return if touch and selectedGun
-			then string.format(
-				"Gun: %s. Now tap one card (tap another gun to change).",
-				string.upper(
-					(Weapons.get(selectedGun :: string) or {} :: any).displayName
-						or tostring(selectedGun)
-				)
-			)
-			else "Now pick one card: a new power or an upgrade (Q, E, T).",
+		return if touch
+			then (if o.ownedGuns and #o.ownedGuns >= 2
+				then "Tap a card to lock in (or swap your gun above first)."
+				else "Tap a card to lock in.")
+			elseif
+				o.ownedGuns and #o.ownedGuns >= 2
+			then "Click a card to lock in, or Q / E / T (swap gun above first)."
+			else "Click a card to lock in (or pick with Q, E, T).",
 			C.textSecondary
 	end
 	return "", C.textSecondary
@@ -484,6 +497,7 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 					art = Theme.CARD_ART[id] or "",
 					note = if string.sub(l1Note, -1) == "." then l1Note else l1Note .. ".",
 					charges = chargesText(id),
+					trial = o.trialAbilities ~= nil and table.find(o.trialAbilities, id) ~= nil,
 				}
 			end
 		else
@@ -538,7 +552,24 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 			})
 		end
 	end
-	return { guns = guns, columns = columns, enemy = enemy, focus = o.focus }
+	local ownedGuns: { DraftScreen.GunView } = {}
+	for _, id in o.ownedGuns or {} do
+		local config = Weapons.get(id)
+		table.insert(ownedGuns, {
+			id = id,
+			name = if config then config.displayName else id,
+			image = Theme.GUN[id] or "",
+			shield = 0,
+		})
+	end
+	return {
+		guns = guns,
+		columns = columns,
+		enemy = enemy,
+		focus = o.focus,
+		ownedGuns = ownedGuns,
+		gunSlot = o.gunSlot,
+	}
 end
 
 -- Fill the Studio-built screen. The card records keep the key and gamepad
@@ -566,10 +597,25 @@ local function showScreen(o: MatchState.DraftOffer)
 				c.pick()
 			end
 		end,
+		swapGun = function(id: string)
+			if locked or selectedGun == id then
+				return
+			end
+			selectedGun = id
+			Net.event("DraftPick"):FireServer("Gun", id)
+			UiSound.play("Select")
+			refreshSelection()
+		end,
 		card = function(key: string)
+			if locked then
+				return
+			end
 			for _, c in abilityCards do
 				if c.id == key then
 					c.pick()
+					if #o.guns == 0 and canLock() then
+						lock()
+					end
 					return
 				end
 			end
@@ -627,7 +673,7 @@ local function show(o: MatchState.DraftOffer)
 	table.clear(abilityCards)
 	offer = o
 	-- Something is always selected, so doing nothing is a fine choice.
-	selectedGun = o.gun or o.guns[1]
+	selectedGun = o.gun or o.guns[1] or (o.ownedGuns and o.ownedGuns[1])
 	selectedAbility = o.ability or o.abilities[1] or (o.upgrades[1] and o.upgrades[1].key)
 	locked = false
 	shownHint = ""

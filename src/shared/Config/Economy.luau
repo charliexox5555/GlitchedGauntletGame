@@ -41,7 +41,7 @@ Economy.CASE_TICKETS =
 -- The SURGE power pack (vault/01 Design/Loadout and Power Deck.md -> Launch plan, owner 2026-11-27): COINS
 -- ONLY, `coins` each (one or three at a time), no Robux product. A pack opened when every power is already
 -- owned pays `coins` back.
-Economy.POWER_PACK = table.freeze({ coins = 1500 })
+Economy.POWER_PACK = table.freeze({ coins = 900 })
 
 -- Charm blind boxes (StrikeBox / OverdriveBox): COINS ONLY (`BUY x1` or `BUY x3`).
 -- Prioritizes unowned charms until all 12 in that box are owned, then allows up to
@@ -53,18 +53,18 @@ Economy.CHARM_BOX = table.freeze({ coins = 850 })
 -- `dailyCap` coins a UTC day from matches.
 -- Economy pass 2026-11-27 (was 15 / 20 / 0.5 / 400): most of the pay is for the win, so idling through a lost
 -- bot match pays little (6 coins), and the cap is about 4 hours of bot matches or 2.5 of real ones.
-Economy.MATCH_COINS = table.freeze({ finish = 10, win = 40, botScale = 0.6, dailyCap = 600 })
+Economy.MATCH_COINS = table.freeze({ finish = 20, win = 60, botScale = 0.75, dailyCap = 1000 })
 -- On top of that (2026-11-27, Economy pass -> "Needs code" 1-3): coins per round won and per elimination, each
 -- capped, so a close loss pays; `finish` only for a player who took part (an elimination or a round won; the
 -- first `ONBOARDING` matches always pay it), so idling through bot matches earns nothing; and the day's first win
 -- pays `firstWin` once a UTC day, outside the daily cap. Rounds, kills and the first win are scaled by `botScale`
 -- like the rest.
 Economy.MATCH_BONUS = table.freeze({
-	perRound = 3,
+	perRound = 5,
 	maxRounds = 5,
-	perKill = 1,
+	perKill = 2,
 	maxKills = 10,
-	firstWin = 100,
+	firstWin = 150,
 	onboardingMatches = 2,
 })
 

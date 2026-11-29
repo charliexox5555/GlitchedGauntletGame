@@ -10,7 +10,6 @@
 --     1,900 so a new player can unlock a gun after the Range part and open a SURGE pack in about the first hour.
 --   * Every count is decided by the server from match results and range hits, never sent by the client.
 -- `text` is shown with string.format(text, target).
-local Match = require(script.Parent.Match)
 
 local POWER_COUNT = 12 -- the powers in the game (Config/Mods); "use every power" asks for this many
 
@@ -262,10 +261,10 @@ for _, set in SETS do
 end
 
 return table.freeze({
-	-- The Path opens once a player has finished this many matches (back in the lobby after match 2).
-	START_AFTER_MATCHES = Match.ONBOARDING_MATCHES,
-	-- Range counts wait this many seconds to be saved together (at once when one finishes a task).
-	RANGE_FLUSH = 8,
+	-- The Path opens once a player has finished this many matches (back in the lobby after match 3).
+	START_AFTER_MATCHES = 3,
+	-- Range counts wait this many seconds to be saved together (HUD previews update immediately on each event).
+	RANGE_FLUSH = 3,
 	MULTI_ELIM_WINDOW = 4, -- s between eliminations for a double / triple
 	POWER_COUNT = POWER_COUNT,
 	SETS = table.freeze(SETS),

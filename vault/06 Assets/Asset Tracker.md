@@ -6,6 +6,10 @@ Status of every asset from model to in-game. Update it whenever something moves 
 
 Pipeline: [Art Direction](../02%20Art/Art%20Direction.md) → *Import pipeline*.
 
+**Power Duels v14 Gold Flash thumbnail (2026-11-28).** The text-free 1920 × 1080 PNG passed full-size and 256 × 144 review. A single cyan loop and four-point flare frame the faceted Flash canister, with the pistol visible at the gold avatar’s torso. [Export and prompts](../02%20Art/Draft%20Duels%20Launch%20Art.md#v14-gold-flash-canister-export)
+
+**Draft Duels v14 ShockDart thumbnail (2026-11-28).** The final 1920 × 1080 PNG passed full-size and 256 × 144 review. The upper limb clears the frame, and one cyan beam runs from the lower-riser sight to the bottom-right corner below the arrowhead flare. [Final export and verification](../02%20Art/Draft%20Duels%20Launch%20Art.md#pass-2-polish)
+
 **Release 1 art (2026-11-28).** Four PNGs verified for handoff: transparent 1600 × 1000 Starter Bundle shop art, revised text-free 1920 × 1080 Arcade and Frostbite thumbnails, and the 512 × 512 Starter Bundle product icon. [Release 1 art handoff](../02%20Art/Release%201%20ChatGPT%20Prompts.md#finished-files)
 
 **Smoke and Electric Shock ability UI (2026-11-27).** Two 512 × 512 icons and two 1024 × 768 Gauntlet Stage cards. The group uploads are wired into the Mod and Theme configs and preloaded in Draft Duels Studio Play Solo. [Sources and image IDs](../02%20Art/UI%20Art%20Brief%20%28ChatGPT%29.md#result-2026-11-27)

@@ -16,8 +16,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Progression = require(ReplicatedStorage.Shared.Config.Progression)
+local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local GunLevels = require(ReplicatedStorage.Shared.GunLevels)
 local GunLevelsConfig = require(ReplicatedStorage.Shared.Config.GunLevels)
+local LoadoutConfig = require(ReplicatedStorage.Shared.Config.Loadout)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
@@ -33,6 +36,40 @@ local POP = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out
 
 local function num(v: any, default: number): number
 	return if typeof(v) == "number" and v == v then v else default
+end
+
+local function nextGoalText(packGift: boolean): string?
+	if packGift then
+		return "FREE SURGE PACK EARNED  ·  OPEN IN BACKPACK!"
+	end
+	if not PlayerData.ready(player) then
+		return nil
+	end
+	local coins = PlayerData.coins(player)
+	local owned = PlayerData.guns(player).owned
+	local bestId: string? = nil
+	local bestPrice = math.huge
+	for _, list in { LoadoutConfig.PRIMARIES, LoadoutConfig.SECONDARIES } do
+		for _, id in list do
+			local price = LoadoutConfig.PRICES[id]
+			if not owned[id] and price and price < bestPrice then
+				bestId = id
+				bestPrice = price
+			end
+		end
+	end
+	if bestId then
+		local w = Weapons.get(bestId)
+		local name = string.upper(if w then w.displayName else bestId)
+		if coins >= bestPrice then
+			return string.format("READY TO UNLOCK: %s IN LOCKER!", name)
+		end
+		return string.format("%d COINS TO %s  ·  PLAY AGAIN!", bestPrice - coins, name)
+	end
+	if coins >= Economy.POWER_PACK.coins then
+		return "READY TO BUY: SURGE POWER PACK IN SHOP!"
+	end
+	return nil
 end
 
 local function find(): (ScreenGui?, Frame?)
@@ -274,6 +311,7 @@ local function play(g: { [string]: any })
 	end
 	showReward(panel, PANEL_HEIGHT, nil)
 	local levelReward = rewardText(g.levelReward)
+	local packGift = g.packGift == true
 	panel.Visible = true
 	playGun(screen, panel, g, my)
 
@@ -307,10 +345,15 @@ local function play(g: { [string]: any })
 					TweenService:Create(pop, POP, { Scale = 1 }):Play()
 				end
 			end
-			showReward(panel, PANEL_HEIGHT, levelReward)
+			local combinedReward = if levelReward and packGift
+				then levelReward .. "  ·  +SURGE PACK"
+				elseif packGift then "FREE SURGE PACK EARNED  ·  OPEN IN BACKPACK!"
+				else levelReward
+			showReward(panel, PANEL_HEIGHT, combinedReward)
 			fill.Size = UDim2.fromScale(0, 1)
 		else
 			fill.Size = UDim2.fromScale(math.clamp(startShare, 0, 1), 1)
+			showReward(panel, PANEL_HEIGHT, nextGoalText(packGift))
 		end
 		TweenService
 			:Create(

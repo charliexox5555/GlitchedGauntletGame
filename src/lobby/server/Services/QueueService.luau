@@ -73,7 +73,7 @@ local writingTickets: { [Matchmaker.Entry]: boolean } = setmetatable({}, { __mod
 -- Groups the global matchmaker didn't place in time (MemoryStore down, a stuck leader): they
 -- match inside this server from then on and never write a ticket again.
 local localOnly: { [Matchmaker.Entry]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-local GLOBAL_GIVE_UP = 30 -- seconds past the bot-fill time before a ticketed group goes local
+local GLOBAL_GIVE_UP = 5 -- seconds past the bot-fill time before a ticketed group goes local
 local autoRetried: { [Player]: number } = {}
 local join: (player: Player, info: Config.ModeInfo) -> ()
 local queues: { [string]: { Matchmaker.Entry } } = {}
@@ -757,6 +757,29 @@ function QueueService.resetOnboarding(player: Player)
 	player:SetAttribute("OnbNextMatch", nil)
 	local state = states[player]
 	if state and state.status == "searching" then
+		leave(player)
+	end
+end
+
+-- Starts matchmaking from a Lobby V5 duel pad while the player is idle; returns true when searching.
+function QueueService.joinFromPad(player: Player, modeId: string): boolean
+	local info = Config.MODE_BY_ID[modeId]
+	if not info or not info.enabled then
+		return false
+	end
+	local s = states[player]
+	if not s or s.status ~= "idle" then
+		return false
+	end
+	join(player, info)
+	local after = states[player]
+	return after ~= nil and after.status == "searching" and after.mode == modeId
+end
+
+-- Stops a pad-started matchmaking search if the player is still searching that mode.
+function QueueService.leaveFromPad(player: Player, modeId: string)
+	local s = states[player]
+	if s and s.status == "searching" and s.mode == modeId then
 		leave(player)
 	end
 end

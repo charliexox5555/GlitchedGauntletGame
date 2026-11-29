@@ -37,7 +37,7 @@ function LevelRewards.player(level: number): Reward?
 		item = c.bigBox
 	elseif level % c.boxEvery == 0 then
 		item = c.box
-	elseif level % c.ticketEvery == 0 then
+	elseif level == c.firstTicketLevel or level % c.ticketEvery == 0 then
 		tickets = 1
 	end
 	return {

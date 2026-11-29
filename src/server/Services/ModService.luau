@@ -104,6 +104,15 @@ function ModService.onUsed(fn: (player: Player, powerId: string) -> ())
 	table.insert(useListeners, fn)
 end
 
+local function notifyUsed(player: Player, modId: string)
+	for _, fn in useListeners do
+		local ok, err = pcall(fn, player, modId)
+		if not ok then
+			warn("[ModService] use listener failed:", err)
+		end
+	end
+end
+
 local states: { [Player]: PlayerState } = {}
 local heals: { Heal } = {}
 local refillListeners: { (player: Player) -> () } = {}
@@ -827,12 +836,7 @@ local function use(
 		StateValues.set(player, "ModUseAt", now)
 	end
 	state.lastAppliedAt = os.clock()
-	for _, fn in useListeners do
-		local ok, err = pcall(fn, player, modId)
-		if not ok then
-			warn("[ModService] use listener failed:", err)
-		end
-	end
+	notifyUsed(player, modId)
 	apply(ctx, req)
 end
 
@@ -1195,7 +1199,7 @@ function ModService.start()
 		end
 	end
 	-- Server Authority off: the predicted Mods' reports from their owners.
-	ModSim.bind(api, limiter)
+	ModSim.bind(api, limiter, notifyUsed)
 end
 
 return ModService

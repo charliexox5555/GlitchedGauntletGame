@@ -49,6 +49,8 @@ local attempts: { [Player]: number } = {}
 local sentAt: { [Player]: number } = {} -- os.clock() of each player's last teleport try
 local IN_FLIGHT = 20 -- seconds a teleport may take before a resend
 local rematchBroken = false
+local isGift = false
+local soloPlayAgain = false
 local botSeats = 0
 local botVoteAt: { number } = {}
 local botVotesShownAt = 0
@@ -176,6 +178,22 @@ local function onChoice(player: Player, choice: unknown)
 	if choice == "Rematch" and (rematchBroken or not voters[player]) then
 		return
 	end
+	if
+		choice == "PlayAgain"
+		and not isGift
+		and not Context.padDuel
+		and not rematchBroken
+		and voters[player]
+	then
+		local _, needed = countVotes()
+		if needed == 1 then
+			choices[player] = choice
+			Telemetry.event(player, "MatchEndChoice", 1, choice)
+			soloPlayAgain = true
+			publish()
+			return
+		end
+	end
 	choices[player] = choice
 	Telemetry.event(player, "MatchEndChoice", 1, choice)
 	if choice ~= "Rematch" then
@@ -197,6 +215,8 @@ function MatchEndService.run(winner: number, matchMode: string?, gift: boolean?)
 	table.clear(attempts)
 	table.clear(sentAt)
 	rematchBroken = Context.noRematch == true
+	isGift = gift == true
+	soloPlayAgain = false
 	mode = matchMode
 	for _, player in Players:GetPlayers() do
 		voters[player] = true
@@ -241,6 +261,10 @@ function MatchEndService.run(winner: number, matchMode: string?, gift: boolean?)
 				end
 			end
 			local votes, needed = countVotes()
+			if soloPlayAgain and not rematchBroken then
+				rematch = true
+				return
+			end
 			if
 				not rematchBroken
 				and needed > 0

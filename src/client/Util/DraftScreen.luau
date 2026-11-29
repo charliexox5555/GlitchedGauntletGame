@@ -36,6 +36,7 @@ export type NewView = {
 	art: string,
 	note: string,
 	charges: string,
+	trial: boolean?,
 }
 
 export type PathView = {
@@ -64,10 +65,13 @@ export type View = {
 	-- Onboarding (Config/Onboarding SCRIPT): only the columns with cards, centred, and moved up into the gun
 	-- row's space (vault/01 Design/First Ten Minutes.md).
 	focus: boolean?,
+	ownedGuns: { GunView }?,
+	gunSlot: string?,
 }
 
 export type Handlers = {
 	gun: (index: number) -> (),
+	swapGun: ((id: string) -> ())?,
 	card: (key: string) -> (),
 	lock: () -> (),
 	canHover: () -> boolean,
@@ -102,6 +106,7 @@ type Pickable = {
 	hover: boolean,
 	compact: boolean?,
 	baseFill: Color3?, -- guns: the face colour (NAVY / NAVY_HI when picked)
+	roleColor: Color3?, -- new power card's default Role label color
 }
 
 type Column = {
@@ -118,6 +123,13 @@ type Column = {
 	shown: { Pickable }, -- the ones in use this draft
 }
 
+type SwapChip = {
+	button: TextButton,
+	stroke: UIStroke,
+	nameLabel: TextLabel,
+	id: string,
+}
+
 type State = {
 	gui: ScreenGui,
 	backdrop: TextButton,
@@ -125,6 +137,10 @@ type State = {
 	fit: UIScale,
 	guns: { Pickable },
 	gunShown: number,
+	swapBar: Frame,
+	swapTitle: TextLabel,
+	swapScroll: ScrollingFrame,
+	swapChips: { SwapChip },
 	columns: { Column },
 	lockButton: TextButton,
 	lockHome: UDim2,
@@ -298,6 +314,7 @@ local function bind(gui: ScreenGui)
 		local frame = child(canvas, "Col" .. i) :: Frame
 		local newButton = child(frame, "New") :: TextButton
 		local new = pickable(newButton, nil)
+		new.roleColor = (child(new.card, "Role") :: TextLabel).TextColor3
 		local paths: { Pickable } = {}
 		for p = 1, 3 do
 			paths[p] = pickable(child(frame, "Path" .. p) :: TextButton, nil)
@@ -325,6 +342,52 @@ local function bind(gui: ScreenGui)
 			end)
 		end
 	end
+	local swapBar = Instance.new("Frame")
+	swapBar.Name = "OwnedGunBar"
+	swapBar.AnchorPoint = Vector2.new(0.5, 0)
+	swapBar.Position = UDim2.new(0.5, 0, 0, 148)
+	swapBar.Size = UDim2.fromOffset(1256, 84)
+	swapBar.BackgroundTransparency = 1
+	swapBar.Visible = false
+	swapBar.ZIndex = 6
+	swapBar.Parent = canvas
+
+	local swapTitle = Instance.new("TextLabel")
+	swapTitle.Name = "Title"
+	swapTitle.Size = UDim2.fromOffset(1256, 18)
+	swapTitle.BackgroundTransparency = 1
+	swapTitle.FontFace = Font.new("rbxassetid://12187365977", Enum.FontWeight.Bold)
+	swapTitle.TextSize = 13
+	swapTitle.TextColor3 = Color3.fromHex("97979A")
+	swapTitle.TextXAlignment = Enum.TextXAlignment.Left
+	swapTitle.Text = "SWAP PRIMARY"
+	swapTitle.Parent = swapBar
+
+	local swapScroll = Instance.new("ScrollingFrame")
+	swapScroll.Name = "List"
+	swapScroll.Position = UDim2.fromOffset(0, 22)
+	swapScroll.Size = UDim2.fromOffset(1256, 60)
+	swapScroll.BackgroundTransparency = 1
+	swapScroll.BorderSizePixel = 0
+	swapScroll.ScrollingDirection = Enum.ScrollingDirection.X
+	swapScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+	swapScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	swapScroll.ScrollBarThickness = 0
+	swapScroll.ClipsDescendants = true
+	swapScroll.Parent = swapBar
+
+	local swapList = Instance.new("UIListLayout")
+	swapList.FillDirection = Enum.FillDirection.Horizontal
+	swapList.Padding = UDim.new(0, 10)
+	swapList.VerticalAlignment = Enum.VerticalAlignment.Center
+	swapList.SortOrder = Enum.SortOrder.LayoutOrder
+	swapList.Parent = swapScroll
+
+	local swapPad = Instance.new("UIPadding")
+	swapPad.PaddingLeft = UDim.new(0, 2)
+	swapPad.PaddingRight = UDim.new(0, 2)
+	swapPad.Parent = swapScroll
+
 	local lockButton = child(canvas, "LockIn") :: TextButton
 	local lockFace = child(lockButton, "Face") :: Frame
 	local enemyRow = child(canvas, "Enemy") :: Frame
@@ -335,6 +398,10 @@ local function bind(gui: ScreenGui)
 		fit = child(canvas, "Fit") :: UIScale,
 		guns = guns,
 		gunShown = 0,
+		swapBar = swapBar,
+		swapTitle = swapTitle,
+		swapScroll = swapScroll,
+		swapChips = {},
 		columns = columns,
 		lockButton = lockButton,
 		lockHome = lockButton.Position,
@@ -456,7 +523,8 @@ local function fillNew(p: Pickable, n: NewView)
 	local title = child(c, "Title") :: TextLabel
 	title.Text = string.upper(n.name)
 	local role = child(c, "Role") :: TextLabel
-	role.Text = string.upper(n.role)
+	role.Text = if n.trial then "WILD TRIAL  ·  " .. string.upper(n.role) else string.upper(n.role)
+	role.TextColor3 = if n.trial then GOLD else (p.roleColor or WHITE)
 	local note = child(c, "Note") :: TextLabel
 	note.Text = n.note
 	note.TextXAlignment = Enum.TextXAlignment.Left
@@ -619,6 +687,70 @@ local function shownList(s: State): { Pickable }
 	return list
 end
 
+local function buildSwapBar(s: State, list: { GunView }?, slotLabel: string?): boolean
+	for _, chip in s.swapChips do
+		chip.button:Destroy()
+	end
+	table.clear(s.swapChips)
+	if not list or #list < 2 then
+		s.swapBar.Visible = false
+		return false
+	end
+	s.swapBar.Visible = true
+	s.swapTitle.Text = if slotLabel == "Secondary" then "SWAP SECONDARY" else "SWAP PRIMARY"
+	for i, g in list do
+		local btn = Instance.new("TextButton")
+		btn.Name = "Swap_" .. g.id
+		btn.LayoutOrder = i
+		btn.Size = UDim2.fromOffset(172, 52)
+		btn.BackgroundColor3 = NAVY
+		btn.BorderSizePixel = 0
+		btn.Text = ""
+		btn.AutoButtonColor = false
+		btn.Parent = s.swapScroll
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2
+		stroke.Color = Color3.fromHex("4A4A4F")
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = btn
+
+		local img = Instance.new("ImageLabel")
+		img.Position = UDim2.fromOffset(8, 6)
+		img.Size = UDim2.fromOffset(62, 40)
+		img.BackgroundTransparency = 1
+		img.Image = g.image
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Parent = btn
+
+		local nameLabel = Instance.new("TextLabel")
+		nameLabel.Position = UDim2.fromOffset(76, 0)
+		nameLabel.Size = UDim2.fromOffset(90, 52)
+		nameLabel.BackgroundTransparency = 1
+		nameLabel.Text = string.upper(g.name)
+		nameLabel.FontFace = Font.new("rbxassetid://12187365977", Enum.FontWeight.Heavy)
+		nameLabel.TextSize = 14
+		nameLabel.TextColor3 = WHITE
+		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLabel.Parent = btn
+
+		btn.Activated:Connect(function()
+			local st = state
+			if st and st.open and st.handlers and st.handlers.swapGun then
+				st.handlers.swapGun(g.id)
+			end
+		end)
+		table.insert(s.swapChips, {
+			button = btn,
+			stroke = stroke,
+			nameLabel = nameLabel,
+			id = g.id,
+		})
+	end
+	return true
+end
+
 function DraftScreen.show(view: View, handlers: Handlers)
 	local s = state
 	if not s then
@@ -626,6 +758,7 @@ function DraftScreen.show(view: View, handlers: Handlers)
 	end
 	fitCanvas(s)
 	s.handlers = handlers
+	local hasSwapBar = buildSwapBar(s, view.ownedGuns, view.gunSlot)
 	s.gunShown = math.min(#view.guns, #s.guns)
 	for i, p in s.guns do
 		local g = view.guns[i]
@@ -641,7 +774,8 @@ function DraftScreen.show(view: View, handlers: Handlers)
 		fillColumn(col, view.columns[i] or {})
 	end
 	-- Focus: the columns with cards side by side in the middle, lifted into the empty gun row's space.
-	-- No guns (the gun loadout, vault/01 Design/Loadout and Power Deck.md step 2): every column, lifted the same.
+	-- No guns (the gun loadout, vault/01 Design/Loadout and Power Deck.md step 2): every column, lifted the same
+	-- unless the owned-gun swap bar occupies the top row.
 	local inUse: { Column } = {}
 	for _, col in s.columns do
 		col.frame.Visible = not view.focus or #col.shown > 0
@@ -649,11 +783,12 @@ function DraftScreen.show(view: View, handlers: Handlers)
 			table.insert(inUse, col)
 		end
 	end
+	local lift = if #view.guns > 0 or hasSwapBar then 0 else FOCUS_LIFT
 	if not view.focus and #view.guns == 0 then
 		for _, col in s.columns do
-			col.frame.Position = col.home - UDim2.fromOffset(0, FOCUS_LIFT)
+			col.frame.Position = col.home - UDim2.fromOffset(0, lift)
 		end
-		s.lockButton.Position = s.lockHome - UDim2.fromOffset(0, FOCUS_LIFT)
+		s.lockButton.Position = s.lockHome - UDim2.fromOffset(0, lift)
 	elseif view.focus and #inUse > 0 then
 		local home1, home2 = s.columns[1].home, s.columns[2].home
 		local step = home2.X.Offset - home1.X.Offset -- one column + its gap
@@ -661,9 +796,9 @@ function DraftScreen.show(view: View, handlers: Handlers)
 		for i, col in inUse do
 			local x = middle + (i - (#inUse + 1) / 2) * step
 			col.frame.Position =
-				UDim2.new(col.home.X.Scale, x, col.home.Y.Scale, col.home.Y.Offset - FOCUS_LIFT)
+				UDim2.new(col.home.X.Scale, x, col.home.Y.Scale, col.home.Y.Offset - lift)
 		end
-		s.lockButton.Position = s.lockHome - UDim2.fromOffset(0, FOCUS_LIFT)
+		s.lockButton.Position = s.lockHome - UDim2.fromOffset(0, lift)
 	else
 		for _, col in s.columns do
 			col.frame.Position = col.home
@@ -684,6 +819,12 @@ function DraftScreen.refresh(
 	local s = state
 	if not s then
 		return
+	end
+	for _, chip in s.swapChips do
+		local picked = chip.id == gun
+		chip.button.BackgroundColor3 = if picked then NAVY_HI else NAVY
+		chip.stroke.Color = if picked then GOLD else Color3.fromHex("4A4A4F")
+		chip.nameLabel.TextColor3 = if picked then GOLD else WHITE
 	end
 	for i = 1, s.gunShown do
 		local p = s.guns[i]

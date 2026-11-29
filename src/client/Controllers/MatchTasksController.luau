@@ -17,23 +17,82 @@ local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local TaskPanelView = require(ReplicatedStorage.Shared.TaskPanelView)
+local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
 local UiLayout = require(ReplicatedStorage.Shared.UiLayout)
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
+local UiSfx = require(ReplicatedStorage.Shared.UiSfx)
 local DraftController = require(script.Parent.DraftController)
 
 local MatchTasksController = {}
 
 local player = Players.LocalPlayer
 local GUI_NAME = "MatchTasks"
-local SHOW_PHASES: { [string]: boolean } = { Draft = true, Countdown = true }
+local SHOW_PHASES: { [string]: boolean } = { Draft = true, Countdown = true, RoundEnd = true }
 local CHECK_EVERY = 0.25 -- s: the draft screen opens and closes on its own, so the pre-round window is polled
+local PEEK_TIME = 3.0
 
 local view: TaskPanelView.View? = nil
+local peekUntil = 0
+local lastPartKey = ""
+local lastProgress: { [string]: number } = {}
+local seeded = false
 
 local function wanted(): boolean
 	return PlayZone.get(player) == "Match"
-		and SHOW_PHASES[MatchState.phase() or ""] == true
 		and not DraftController.isOpen()
+		and (SHOW_PHASES[MatchState.phase() or ""] == true or os.clock() < peekUntil)
+end
+
+local function checkProgressChange()
+	local s = TaskPanelView.state(player)
+	local _, part = TaskPath.current(s)
+	local partKey = `{s.set}:{s.part}`
+	local rawLevel = StateValues.get(player, "Level")
+	local level = if typeof(rawLevel) == "number" then rawLevel else 1
+	if not seeded or PlayZone.get(player) ~= "Match" then
+		lastPartKey = partKey
+		table.clear(lastProgress)
+		if part then
+			for _, task in part.tasks do
+				lastProgress[task.id] = TaskPath.progress(s, task, level)
+			end
+		end
+		seeded = true
+		return
+	end
+
+	local progressed = false
+	local completed = false
+	if partKey ~= lastPartKey then
+		progressed = true
+		completed = true
+	elseif part then
+		for _, task in part.tasks do
+			local cur = TaskPath.progress(s, task, level)
+			local prev = lastProgress[task.id] or 0
+			if cur > prev then
+				progressed = true
+				if prev < task.target and cur >= task.target then
+					completed = true
+				end
+			end
+		end
+	end
+
+	lastPartKey = partKey
+	table.clear(lastProgress)
+	if part then
+		for _, task in part.tasks do
+			lastProgress[task.id] = TaskPath.progress(s, task, level)
+		end
+	end
+
+	if progressed then
+		peekUntil = os.clock() + PEEK_TIME
+		if completed then
+			UiSfx.play("RewardCollect")
+		end
+	end
 end
 
 local function render()
@@ -74,12 +133,17 @@ function MatchTasksController.start()
 		gui.Parent = playerGui
 		UiLayout.watch(gui) -- the same per-device Fit scale as the lobby panel
 		view = v
-		TaskPanelView.watch(player, render)
+		TaskPanelView.watch(player, function()
+			checkProgressChange()
+			render()
+		end)
 		MatchState.changed("Phase"):Connect(render)
 		StateValues.changed(player, "DraftLocked"):Connect(function()
 			task.defer(render)
 		end)
 		PlayZone.onLocalChanged(function()
+			peekUntil = 0
+			seeded = false
 			render()
 		end)
 		render()

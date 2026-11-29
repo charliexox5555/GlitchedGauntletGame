@@ -163,14 +163,19 @@ function Perception.update(bot: Bot, enemies: { Model }, now: number)
 		if bodyVisible or headVisible then
 			m = memoryFor(bot, enemy, enemyRoot.Position)
 			if not m.visible then
-				-- Back in sight: someone seen just now is quicker to react to.
-				local recent = now - m.visibleAt < BotsConfig.REACQUIRE_WINDOW
+				-- Back in sight: someone seen just now is quicker to react to, unless smoke broke or covers the sightline.
+				local inSmoke = SmokeBlock.inside(eye) ~= nil
+					or SmokeBlock.inside(enemyRoot.Position) ~= nil
+				local recent = not inSmoke and (now - m.visibleAt < BotsConfig.REACQUIRE_WINDOW)
 				local reaction = math.max(
 					bot.profile.perception.reaction
 						* (if recent then 0.5 else 1)
 						* (0.8 + rng:NextNumber() * 0.4),
 					BotsConfig.REACTION_FLOOR
 				)
+				if inSmoke then
+					reaction = reaction * 1.25 + 0.10
+				end
 				m.visibleSince = now + reaction - bot.profile.perception.reaction
 			end
 			m.visible = true
@@ -198,6 +203,7 @@ function Perception.update(bot: Bot, enemies: { Model }, now: number)
 		elseif m then
 			m.visible = false
 			m.visibleSince = nil
+			m.bodyVisible, m.headVisible = false, false
 		end
 	end
 end
@@ -225,7 +231,9 @@ function Perception.hear(bot: Bot, source: Model, at: Vector3, now: number)
 	if m.visible or now - m.visibleAt < BotsConfig.SHOT_ATTENTION_TIME then
 		return
 	end
-	local noise = rng:NextUnitVector() * Vector3.new(1, 0, 1) * BotsConfig.HEAR_ERROR
+	local throughSmoke = SmokeBlock.inside(at) ~= nil or SmokeBlock.blocks(root.Position, at)
+	local err = BotsConfig.HEAR_ERROR * (if throughSmoke then 2.4 else 1)
+	local noise = rng:NextUnitVector() * Vector3.new(1, 0, 1) * err
 	m.groundPos = Nav.ground(bot, at + noise) or Nav.ground(bot, at) or at
 	m.lastPos = if Nav.insideArena(at + noise) then at + noise else at
 	m.seenAt = now
@@ -354,10 +362,13 @@ function Perception.lastKnown(bot: Bot, now: number): Memory?
 	local best: Memory? = nil
 	for _, m in bot.memory do
 		local unreachable = m.unreachableAt ~= nil and m.seenAt <= m.unreachableAt
+		local memoryWindow = if SmokeBlock.inside(m.lastPos) ~= nil
+			then bot.profile.perception.memory * 0.45
+			else bot.profile.perception.memory
 		if
 			(not m.visible or now - m.visibleAt > BotsConfig.SIGHT_FRESHNESS)
 			and not unreachable
-			and now - m.seenAt <= bot.profile.perception.memory
+			and now - m.seenAt <= memoryWindow
 		then
 			if not best or m.seenAt > best.seenAt then
 				best = m

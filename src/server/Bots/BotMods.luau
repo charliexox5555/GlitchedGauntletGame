@@ -60,7 +60,6 @@ local BotMods = {}
 
 local SERVER_MODS: { [string]: boolean } = {
 	Molly = true,
-	Frost = true,
 	Firewall = true,
 	Recon = true,
 	HealOrb = true,
@@ -69,7 +68,6 @@ local SERVER_MODS: { [string]: boolean } = {
 	Flash = true,
 	Roller = true,
 	Smoke = true,
-	ElectricShock = true,
 }
 local USE_KINDS: { [string]: string } = {
 	HeldThrow = "Throw",
@@ -631,6 +629,13 @@ function BotMods.think(bot: Bot, world: any, now: number)
 	end
 	local seen = if engaged and target then target.lastPos else nil
 	local point = seen or (known and known.lastPos)
+	if
+		not seen
+		and point
+		and (SmokeBlock.inside(point) ~= nil or SmokeBlock.blocks(head.Position, point))
+	then
+		point = nil
+	end
 	local distance = if point then (point - root.Position).Magnitude else math.huge
 	local incoming = now - bot.lastHurtAt < 0.7
 	local rotating = bot.goal == "Rotate"

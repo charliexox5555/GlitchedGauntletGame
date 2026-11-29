@@ -32,12 +32,12 @@ return table.freeze({
 	-- sniper last. The whole set is 30,900 coins.
 	PRICES = table.freeze({
 		Spectre = 400,
-		Sheriff = 1000,
-		Shorty = 1000,
-		Ghost = 1500,
-		Stinger = 2000,
-		Bucky = 2000,
-		Bulldog = 2500,
+		Sheriff = 700,
+		Shorty = 750,
+		Ghost = 1000,
+		Stinger = 1200,
+		Bucky = 1350,
+		Bulldog = 1800,
 		Guardian = 3000,
 		Marshal = 3500,
 		Phantom = 3500,

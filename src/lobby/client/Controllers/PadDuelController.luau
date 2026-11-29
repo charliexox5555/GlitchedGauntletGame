@@ -151,9 +151,9 @@ local function update()
 		if counting then
 			t.status.Text = `STARTING  {math.ceil((startsAt :: number) - now)}`
 		elseif a + b == 0 then
-			t.status.Text = "STEP ON A SIDE"
+			t.status.Text = "STEP ON TO QUEUE"
 		else
-			t.status.Text = `{a}/{need}   VS   {b}/{need}`
+			t.status.Text = `{a}/{need}   VS   {b}/{need}  ·  QUEUING`
 		end
 		local showA = a > 0 and (not counting or blinkOn)
 		local showB = b > 0 and (not counting or blinkOn)

@@ -20,6 +20,7 @@ local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local LockerService = require(script.Parent.LockerService)
+local QueueService = require(script.Parent.QueueService)
 
 local PadDuelService = {}
 
@@ -38,6 +39,8 @@ type Pad = {
 }
 
 local pads: { [BasePart]: Pad } = {}
+local padQueued: { [Player]: string } = {}
+local stoodOnPad: { [Player]: BasePart } = {}
 local MatchHost: any = nil
 
 local function modeOf(zone: BasePart): string?
@@ -89,7 +92,7 @@ local function addPad(zone: Instance)
 	model:SetAttribute("PadStartsAt", 0)
 end
 
--- Who can be counted: in the lobby (not the range, not a duel), up and about, not searching the global queue.
+-- Who can be counted: in the lobby (not the range, not a duel), up and about, not in a menu queue / match launch.
 local function eligible(player: Player): BasePart?
 	if
 		PlayZone.get(player) ~= "Lobby"
@@ -99,7 +102,11 @@ local function eligible(player: Player): BasePart?
 		return nil
 	end
 	local status = StateValues.get(player, "QueueStatus")
-	if status ~= nil and status ~= "idle" then
+	if
+		status ~= nil
+		and status ~= "idle"
+		and not (status == "searching" and padQueued[player] ~= nil)
+	then
 		return nil
 	end
 	local character = player.Character
@@ -140,7 +147,28 @@ local function publish(pad: Pad, startsAt: number)
 	pad.model:SetAttribute("PadStartsAt", startsAt)
 end
 
+local function clearPadQueue(players: { Player })
+	for _, p in players do
+		local queuedMode = padQueued[p]
+		if queuedMode then
+			padQueued[p] = nil
+			QueueService.leaveFromPad(p, queuedMode)
+		end
+	end
+end
+
 local function step()
+	-- Drop stale padQueued entries (cancelled via HUD, matched, teleported, or left the Lobby).
+	for p in padQueued do
+		if
+			p.Parent ~= Players
+			or PlayZone.get(p) ~= "Lobby"
+			or StateValues.get(p, "QueueStatus") ~= "searching"
+		then
+			padQueued[p] = nil
+		end
+	end
+
 	-- Everyone counted once, on the first pad they stand on.
 	local roots: { [Player]: BasePart } = {}
 	for _, player in Players:GetPlayers() do
@@ -150,6 +178,8 @@ local function step()
 		end
 	end
 	local taken: { [Player]: boolean } = {}
+	local onZone: { [Player]: BasePart } = {}
+	local onMode: { [Player]: string } = {}
 	local now = os.clock()
 	for _, pad in pads do
 		if not pad.zone:IsDescendantOf(workspace) then
@@ -161,6 +191,8 @@ local function step()
 				local side = sideOf(pad, root.Position)
 				if side then
 					taken[player] = true
+					onZone[player] = pad.zone
+					onMode[player] = pad.mode
 					table.insert(sides[side], player)
 				end
 			end
@@ -174,10 +206,26 @@ local function step()
 		if not full then
 			pad.countFrom = nil
 			publish(pad, 0)
+			for _, sidePlayers in sides do
+				for _, p in sidePlayers do
+					if
+						stoodOnPad[p] ~= pad.zone
+						and StateValues.get(p, "QueueStatus") == "idle"
+					then
+						if QueueService.joinFromPad(p, pad.mode) then
+							padQueued[p] = pad.mode
+						end
+					end
+				end
+			end
 		elseif not pad.countFrom then
+			clearPadQueue(sides[1])
+			clearPadQueue(sides[2])
 			pad.countFrom = now
 			publish(pad, workspace:GetServerTimeNow() + Config.PAD.countdown)
 		elseif now - pad.countFrom >= Config.PAD.countdown then
+			clearPadQueue(sides[1])
+			clearPadQueue(sides[2])
 			pad.countFrom = nil
 			publish(pad, 0)
 			local teams = { table.clone(sides[1]), table.clone(sides[2]) }
@@ -190,6 +238,15 @@ local function step()
 			publish(pad, pad.model:GetAttribute("PadStartsAt") :: number)
 		end
 	end
+
+	-- Cancel matchmaking if a player steps off the pad that started it.
+	for p, mode in padQueued do
+		if onMode[p] ~= mode then
+			padQueued[p] = nil
+			QueueService.leaveFromPad(p, mode)
+		end
+	end
+	stoodOnPad = onZone
 end
 
 function PadDuelService.start()
@@ -201,6 +258,10 @@ function PadDuelService.start()
 		return
 	end
 	MatchHost = require(host) :: any
+	Players.PlayerRemoving:Connect(function(player: Player)
+		padQueued[player] = nil
+		stoodOnPad[player] = nil
+	end)
 	-- A hosted server (a queued match's reserved server, Shared/ServerRole.isHosted): no pad duels here, the
 	-- duels area is caged off (Studio-built ServerStorage.DuelsCage, tools/studio/BuildDuelsCage.luau).
 	if ServerRole.isHosted() then

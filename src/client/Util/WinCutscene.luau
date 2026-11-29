@@ -29,9 +29,11 @@ local Workspace = game:GetService("Workspace")
 local Animations = require(ReplicatedStorage.Shared.Config.Animations)
 local Avatar = require(ReplicatedStorage.Shared.Config.Avatar)
 local Config = require(ReplicatedStorage.Shared.Config.WinCutscene)
+local InputMode = require(ReplicatedStorage.Shared.InputMode)
 local MatchBody = require(ReplicatedStorage.Shared.MatchBody)
 local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
+local UiStyle = require(ReplicatedStorage.Shared.Config.UiStyle)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local Fighters = require(ReplicatedStorage.Shared.Util.Fighters)
 
@@ -69,6 +71,8 @@ type Run = {
 	gui: ScreenGui,
 	flash: Frame,
 	bars: { Frame },
+	skipHint: TextLabel,
+	skipHintShown: boolean,
 	grade: ColorCorrectionEffect,
 	song: Sound?,
 	songLate: boolean,
@@ -578,7 +582,7 @@ end
 
 -- The overlay (flash, bars) and grade ---------------------------------------------
 
-local function overlay(): (ScreenGui, Frame, { Frame })
+local function overlay(): (ScreenGui, Frame, { Frame }, TextLabel)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "WinCutscene"
 	gui.IgnoreGuiInset = true
@@ -600,6 +604,20 @@ local function overlay(): (ScreenGui, Frame, { Frame })
 		bar.Parent = gui
 		table.insert(bars, bar)
 	end
+	local skipHint = Instance.new("TextLabel")
+	skipHint.Name = "SkipHint"
+	skipHint.AnchorPoint = Vector2.new(1, 0.5)
+	skipHint.Position = UDim2.new(1, -24, 0.5, 0)
+	skipHint.Size = UDim2.fromOffset(340, 26)
+	skipHint.BackgroundTransparency = 1
+	skipHint.FontFace = UiStyle.FONT.label
+	skipHint.TextSize = 15
+	skipHint.TextXAlignment = Enum.TextXAlignment.Right
+	skipHint.TextColor3 = Color3.new(1, 1, 1)
+	skipHint.TextTransparency = 1
+	skipHint.Visible = false
+	skipHint.Text = if InputMode.touch() then "TAP TO SKIP" else "CLICK OR PRESS ANY KEY TO SKIP"
+	skipHint.Parent = bars[2]
 	local flash = Instance.new("Frame")
 	flash.Name = "Flash"
 	flash.Size = UDim2.fromScale(1, 1)
@@ -610,7 +628,7 @@ local function overlay(): (ScreenGui, Frame, { Frame })
 	flash.Parent = gui
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	gui.Parent = playerGui
-	return gui, flash, bars
+	return gui, flash, bars, skipHint
 end
 
 local function moveBars(r: Run, open: boolean, time: number)
@@ -703,6 +721,7 @@ local function showScreen(r: Run)
 		return
 	end
 	r.screenShown = true
+	r.skipHint.Visible = false
 	if not r.barsOut then
 		r.barsOut = true
 		moveBars(r, false, Config.BARS.outTime)
@@ -829,6 +848,11 @@ local function step(r: Run, cam: Camera, dt: number)
 		white = math.max(white, current - 3 * dt)
 	end
 	r.flash.BackgroundTransparency = 1 - math.clamp(white, 0, 1)
+	if not r.skipHintShown and not r.screenShown and not r.skipped and t >= Config.SKIP_AFTER then
+		r.skipHintShown = true
+		r.skipHint.Visible = true
+		TweenService:Create(r.skipHint, TweenInfo.new(0.25), { TextTransparency = 0.25 }):Play()
+	end
 	if t >= Config.SCREEN_AT then
 		showScreen(r)
 	end
@@ -898,7 +922,7 @@ function WinCutscene.play(winners: { Model }, opts: Options): boolean
 	local folder = Instance.new("Folder")
 	folder.Name = "WinCutscene"
 	local stage = stageFrame(folder)
-	local gui, flash, bars = overlay()
+	local gui, flash, bars, skipHint = overlay()
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Name = "WinCutsceneGrade"
 	grade.Parent = Lighting
@@ -914,6 +938,8 @@ function WinCutscene.play(winners: { Model }, opts: Options): boolean
 		gui = gui,
 		flash = flash,
 		bars = bars,
+		skipHint = skipHint,
+		skipHintShown = false,
 		grade = grade,
 		song = nil,
 		songLate = false,
@@ -962,10 +988,14 @@ function WinCutscene.play(winners: { Model }, opts: Options): boolean
 	table.insert(
 		r.connections,
 		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-			if processed or run ~= r or os.clock() - r.began + r.offset < Config.SKIP_AFTER then
+			local kind = input.UserInputType
+			if
+				(processed and kind ~= Enum.UserInputType.Touch)
+				or run ~= r
+				or os.clock() - r.began + r.offset < Config.SKIP_AFTER
+			then
 				return
 			end
-			local kind = input.UserInputType
 			if
 				kind == Enum.UserInputType.MouseButton1
 				or kind == Enum.UserInputType.Touch

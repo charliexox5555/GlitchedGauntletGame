@@ -18,7 +18,7 @@ return table.freeze({
 	-- at once, like every match (QueueService). Owner 2026-11-27: onboarding matches no longer run inside the
 	-- lobby (hub) server ("it's just going to cause lag ... overusage of matches in the server"). Studio has no
 	-- teleports, so there the match runs in the Studio server as a stand-in.
-	LAUNCH_AT_ONCE = 2,
+	LAUNCH_AT_ONCE = 1,
 	-- Beginner 2v2 is offered (Play menu tile, the server accepts it) below this level.
 	BEGINNER_MAX_LEVEL = 5,
 
@@ -35,15 +35,13 @@ return table.freeze({
 
 	-- HUD unlocks by matches played. Items not listed are always shown (Locker =
 	-- "Weapons", Settings, PLAY). Each unlock gets one NEW pop (bit in `seen`).
-	-- After match 2 (2026-11-26, vault/01 Design/First Ten Minutes.md: the lobby opens up once they've played
-	-- two, so the Backpack isn't needed before).
-	-- The Range goes first (2026-11-27, First Ten Minutes §13): the Task Path's first part is there, and its coins
-	-- pay for the first gun unlock (Config/Economy, economy pass 2026-11-27).
+	-- Backpack unlocks right after Match 2 so new players can open their earned SURGE Power Pack;
+	-- Shop, BattlePass, and Party open after Match 3.
 	UNLOCKS = table.freeze({
-		{ id = "BattlePass", at = 2, bit = 16 }, -- the bar's PASS, with the Shop (2026-11-28: was the Range button)
+		{ id = "BattlePass", at = 3, bit = 16 }, -- the bar's PASS, with the Shop (2026-11-28: was the Range button)
 		{ id = "Backpack", at = 2, bit = 4 },
-		{ id = "Shop", at = 2, bit = 2 },
-		{ id = "Party", at = 2, bit = 1 },
+		{ id = "Shop", at = 3, bit = 2 },
+		{ id = "Party", at = 3, bit = 1 },
 	}),
 	SEEN_MAX = 31, -- all bits above and FIRST_UNLOCK's set
 	-- A NEW pop only shows within this many matches of its unlock (players who were
@@ -55,6 +53,10 @@ return table.freeze({
 	-- the lobby after `fromMatches` matches, owning only the starter guns and with coins for the cheapest locked one,
 	-- the Locker icon pulses with `text`; it opens on that gun. Once (its `bit` in `seen`), never once a gun is bought.
 	FIRST_UNLOCK = table.freeze({ fromMatches = 1, bit = 8, text = "UNLOCK" }),
+
+	-- Free SURGE Power Pack granted after completing Match 2 (owner 2026-11-28: unlocks Backpack at Match 2 so new
+	-- players experience a 3D pack opening and expand beyond the 4 starter powers).
+	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 2, text = "OPEN PACK" }),
 
 	-- The old free case for finishing Match 1 (the Starter Case, Config/Skins CASES.Starter). No longer granted
 	-- (owner 2026-11-27: too strong, RIVALS doesn't); saves that still hold one keep it and open it from the
@@ -68,11 +70,11 @@ return table.freeze({
 	PLAY_SUB_NEW = "BEGINNER 2V2", -- PLAY's sub-line while it goes straight to Beginner
 
 	-- Favorite prompts (AvatarEditorService:PromptSetFavorite): at most this many asks
-	-- per player ever; the first back in the lobby after match 2, the second back in
-	-- the lobby after match 3 if the first was declined (never mid-match).
+	-- per player ever; the first back in the lobby after match 3, the second back in
+	-- the lobby after match 4 if the first was declined (never mid-match).
 	FAV_MAX_ASKS = 2,
-	FAV_LOBBY_AFTER = 2, -- matches played before the first lobby ask
-	FAV_LOBBY_SECOND_AFTER = 3, -- matches played before the second lobby ask
+	FAV_LOBBY_AFTER = 3, -- matches played before the first lobby ask
+	FAV_LOBBY_SECOND_AFTER = 4, -- matches played before the second lobby ask
 	FAV_LOBBY_DELAY = 2.5, -- seconds after the lobby is ready (after the HUD entrance)
 
 	-- Beginner 2v2: every enemy drawn solid red on your screen until YOU first hit them (owner 2026-11-22;
@@ -93,8 +95,7 @@ return table.freeze({
 	-- 2026-11-27): the real loadout and rules (Classic in round 1, Havoc from round 2), one new thing per round, only
 	-- the draft scripted. Index = the onboarding match (1 = the very first). DraftService deals from it,
 	-- MatchService hides a `select = "none"` round's pick screen and reads `roundsToWin`.
-	--   roundsToWin: first to this (owner 2026-11-27: "could be 4 ... maybe even the full 5"; Claude's pick 4, the
-	--     fewest rounds match 1 can have, so its four steps always fit).
+	--   roundsToWin: first to this (keep 4 so Onboarding_v3 funnel step indices stay unchanged).
 	--   select = "none": no pick screen; the round starts with `kit` already on (just the 3-2-1).
 	--   offer = { ids }: only these new powers; "glitch": only the Glitched card (on the first level-1 power).
 	--   Rounds not listed deal the normal power cards (still focused: no empty columns).
@@ -102,10 +103,9 @@ return table.freeze({
 		table.freeze({
 			roundsToWin = 4,
 			rounds = table.freeze({
-				[1] = table.freeze({ select = "none" }), -- sidearm round: move, shoot, no power yet
-				[2] = table.freeze({ offer = table.freeze({ "Dash", "Updraft" }) }), -- a power (single taps)
-				[3] = table.freeze({ offer = table.freeze({ "Frost", "Molly" }) }), -- powers stack (held throws)
-				[4] = table.freeze({ offer = "glitch" }), -- upgrades: the Glitched card
+				[1] = table.freeze({ select = "none", kit = table.freeze({ "Dash" }) }), -- sidearm + Dash immediately
+				[2] = table.freeze({ offer = table.freeze({ "Updraft", "Frost" }) }), -- pick 2nd power + Full loadout
+				[3] = table.freeze({ offer = "glitch" }), -- Dash turns Glitched in round 3
 			}),
 		}),
 		-- match 2: the real draft from round 1 (three cards), A/B upgrades from round 2

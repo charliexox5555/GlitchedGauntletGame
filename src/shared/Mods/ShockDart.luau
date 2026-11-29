@@ -100,7 +100,7 @@ module.validate = function(ctx: Types.ServerCtx, req: Types.Request): (boolean, 
 		return false, "bad mode"
 	end
 	-- No more charge than the server saw the hold last (Recon's rule).
-	local most = (ctx.heldFor - 0.1) / ctx.stats.chargeTime + 0.25
+	local most = (ctx.heldFor - 0.1) / ctx.stats.chargeTime + 0.45
 	req.charge = math.clamp(math.min(req.charge or 1, most), 0, 1)
 	req.bounces = math.clamp(math.floor(req.bounces or 0), 0, ctx.stats.maxBounces)
 	return true

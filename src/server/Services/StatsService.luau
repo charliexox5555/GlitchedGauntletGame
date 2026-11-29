@@ -19,21 +19,33 @@
 local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Context)
 local Globals =
 	game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
+local HttpService = game:GetService("HttpService")
 local Players = Context.players
+local PlayersService = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
+local BotsConfig = require(ReplicatedStorage.Shared.Config.Bots)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
+local MatchState = require(script.Parent.Parent.MatchState)
 local ModsConfig = require(ReplicatedStorage.Shared.Config.Mods)
 local Net = Context.net
 local Pawns = require(ReplicatedStorage.Shared.Simulation.Pawns)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
+local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local TasksConfig = require(ReplicatedStorage.Shared.Config.Tasks)
 
 local HealthService = require(Globals.HealthService)
 local WeaponService = require(Globals.WeaponService)
+local PlayerDataService = require(
+	game:GetService("ServerScriptService")
+		:WaitForChild("LobbyServer")
+		:WaitForChild("Services")
+		:WaitForChild("PlayerDataService") :: ModuleScript
+) :: any
 
 local StatsService = {}
 
@@ -242,6 +254,34 @@ local function topGun(e: Entry): string?
 	return best
 end
 
+-- Pushes live in-match progress onto the player's replicated Tasks value without mutating saved PlayerData.
+local function publishTaskPreview(player: Player)
+	if player.Parent ~= PlayersService then
+		return
+	end
+	local data = PlayerDataService.get(player)
+	if not data or not TaskPath.open(data.prog.matches) then
+		return
+	end
+	local preview = TaskPath.clean(data.tasks)
+	local raw = StatsService.taskStats(player.UserId)
+	local mode = MatchState.get("Mode")
+	raw.played = false
+	raw.won = false
+	raw.flawless = false
+	raw.glitchWin = false
+	raw.map = ""
+	raw.teamSize = if typeof(mode) == "string" then (BotsConfig.MODES[mode] or 0) else 0
+	local cleanStats = TaskPath.cleanMatch(raw)
+	if cleanStats then
+		TaskPath.applyMatch(preview, cleanStats, data.prog.level)
+	end
+	local value = player:FindFirstChild(PlayerData.TASKS)
+	if value and value:IsA("StringValue") then
+		value.Value = HttpService:JSONEncode(preview)
+	end
+end
+
 local function onHit(
 	attacker: Instance,
 	victim: Model,
@@ -284,11 +324,9 @@ local function onHit(
 			Net.event("CombatReport"):FireClient(owner, math.round(dealtTo), math.round(takenFrom))
 		end
 		a.eliminations += 1
-		if a.userId then
-			local killerPlayer = Players:GetPlayerByUserId(a.userId)
-			if killerPlayer then
-				StateValues.set(killerPlayer, "MatchKills", a.eliminations)
-			end
+		local killerPlayer = if a.userId then Players:GetPlayerByUserId(a.userId) else nil
+		if killerPlayer then
+			StateValues.set(killerPlayer, "MatchKills", a.eliminations)
 		end
 		local rk = roundKills[a.id]
 		if not rk then
@@ -314,6 +352,9 @@ local function onHit(
 			a.doubles += 1
 		elseif a.chain == 3 then
 			a.triples += 1
+		end
+		if killerPlayer then
+			publishTaskPreview(killerPlayer)
 		end
 		local assists: { number } = {}
 		for id, at in v.hurtBy do
@@ -394,6 +435,9 @@ function StatsService.roundEnded(
 			end
 		end
 	end
+	for _, player in Players:GetPlayers() do
+		publishTaskPreview(player)
+	end
 end
 
 -- A draft pick that landed (DraftService.onPicked): a new power ("L1") or an upgrade ("A2", "G3", ...).
@@ -411,6 +455,7 @@ function StatsService.notePick(key: any, powerId: string, level: string)
 	if string.sub(level, 1, 1) == "G" then
 		e.glitch = true
 	end
+	publishTaskPreview(key)
 end
 
 -- A power use the server accepted (ModService.onUsed).
@@ -423,6 +468,7 @@ function StatsService.noteUse(player: Player, powerId: string)
 	if not table.find(e.powersUsed, powerId) and #e.powersUsed < 32 then
 		table.insert(e.powersUsed, powerId)
 	end
+	publishTaskPreview(player)
 end
 
 -- One player's counts for the task Path (MatchService adds played / won / flawless / mode / map).

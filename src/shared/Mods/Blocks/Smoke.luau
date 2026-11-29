@@ -16,8 +16,10 @@ local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local Smoke = {}
 
 Smoke.FOLDER = "ModSmokes"
-local CLEAR_AT_END = 0.4 -- s before the end the thinning smoke stops blocking
-local EDGE = 0.92 -- share of the radius that blocks (the wispy rim doesn't)
+local CLEAR_AT_END = 0.35 -- s before the end the thinning smoke stops blocking
+local EDGE = 1.0 -- matches the outer edge of the visual dome
+local TALL = 1.2 -- vertical scale of SmokeFx.TALL
+local INV_SCALE = Vector3.new(1, 1 / TALL, 1)
 
 local function num(part: Instance, name: string): number?
 	local v = StateValues.get(part, name)
@@ -65,6 +67,7 @@ function Smoke.radiusAt(part: Instance, now: number): number
 	end
 	local radius, grow = info.radius, info.grow
 	local share = if grow > 0 then math.clamp(age / grow, 0, 1) else 1
+	share = 1 - (1 - share) ^ 3 -- cubic ease-out matches SmokeFx dome swell
 	return radius * share
 end
 
@@ -83,8 +86,8 @@ function Smoke.blocks(from: Vector3, to: Vector3, now: number?): boolean
 		return false
 	end
 	local t = now or Workspace:GetServerTimeNow()
-	local seg = to - from
-	local len2 = seg:Dot(seg)
+	local sSeg = (to - from) * INV_SCALE
+	local len2 = sSeg:Dot(sSeg)
 	for _, part in folder:GetChildren() do
 		if not part:IsA("BasePart") then
 			continue
@@ -94,12 +97,14 @@ function Smoke.blocks(from: Vector3, to: Vector3, now: number?): boolean
 			continue
 		end
 		local c = part.Position
-		if (from - c).Magnitude <= r and (to - c).Magnitude <= r then
+		local sf = (from - c) * INV_SCALE
+		local st = (to - c) * INV_SCALE
+		if sf.Magnitude <= r and st.Magnitude <= r then
 			continue -- both inside this dome: it doesn't hide them from each other
 		end
-		local u = if len2 > 1e-6 then math.clamp((c - from):Dot(seg) / len2, 0, 1) else 0
-		local closest = from + seg * u
-		if (closest - c).Magnitude <= r then
+		local u = if len2 > 1e-6 then math.clamp((-sf):Dot(sSeg) / len2, 0, 1) else 0
+		local closest = sf + sSeg * u
+		if closest.Magnitude <= r then
 			return true
 		end
 	end
@@ -115,8 +120,9 @@ function Smoke.inside(point: Vector3, now: number?): Instance?
 	local t = now or Workspace:GetServerTimeNow()
 	for _, part in folder:GetChildren() do
 		if part:IsA("BasePart") then
-			local r = Smoke.radiusAt(part, t)
-			if r > 0 and (point - part.Position).Magnitude <= r then
+			local r = Smoke.radiusAt(part, t) * EDGE
+			local c = part.Position
+			if r > 0 and point.Y >= c.Y - 1.5 and ((point - c) * INV_SCALE).Magnitude <= r then
 				return part
 			end
 		end

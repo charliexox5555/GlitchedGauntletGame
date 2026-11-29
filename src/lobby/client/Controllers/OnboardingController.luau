@@ -125,6 +125,11 @@ local function openingOrRevealing(): boolean
 		or player:GetAttribute("CaseRevealOpen") == true
 end
 
+local function hasPowerPack(): boolean
+	return Onboarding.unlocked("Backpack", num("Matches", 0))
+		and (PlayerData.items(player)[OnbConfig.PACK_GIFT.item] or 0) > 0
+end
+
 -- HUD parts, the NEW callout, PLAY's shortcut and the bubble, from the current state.
 local function apply()
 	if StateValues.get(player, "DataReady") ~= true then
@@ -139,9 +144,12 @@ local function apply()
 	local dueId: string? = nil
 	local dueText: string? = nil
 	unlockGun = if blocking then nil else firstUnlockDue()
+	local packDue = not blocking and not unlockGun and hasPowerPack()
 	if unlockGun then
 		-- the first gun unlock goes first: the Locker pulses and opens on that gun
 		dueId, dueText = "Locker", OnbConfig.FIRST_UNLOCK.text
+	elseif packDue then
+		dueId, dueText = "Backpack", OnbConfig.PACK_GIFT.text
 	elseif not blocking then
 		local seen = seenBits()
 		for _, u in OnbConfig.UNLOCKS do
@@ -157,7 +165,7 @@ local function apply()
 		calloutTextShown = dueText
 		LobbyHudView.callout(dueId, dueText)
 	end
-	LobbyHudView.highlight(if unlockGun then "Locker" else nil)
+	LobbyHudView.highlight(if unlockGun then "Locker" elseif packDue then "Backpack" else nil)
 	if unlockGun and ready() then
 		sendStep("callout")
 	end
@@ -167,8 +175,8 @@ local function apply()
 		if shortcut then playNew else nil,
 		if shortcut then OnbConfig.PLAY_SUB_NEW else nil
 	)
-	-- one hint at a time: the first-unlock callout holds the PLAY bubble back until the Locker is opened
-	local showBubble = not blocking and not unlockGun and Onboarding.bubble(matches)
+	-- one hint at a time: the first-unlock or pack callout holds the PLAY bubble back until acted on
+	local showBubble = not blocking and not unlockGun and not packDue and Onboarding.bubble(matches)
 	LobbyHudView.bubble(showBubble, OnbConfig.BUBBLE_TEXT)
 end
 

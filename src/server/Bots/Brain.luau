@@ -26,6 +26,7 @@ local BotMods = require(script.Parent.BotMods)
 local BotTypes = require(script.Parent.Types)
 local Nav = require(script.Parent.Nav)
 local Perception = require(script.Parent.Perception)
+local SmokeBlock = require(ReplicatedStorage.Shared.Mods.Blocks.Smoke)
 local Spectated = require(Globals.Parent.Bots.Spectated)
 local LookStream = require(Globals.LookStream)
 local Tactics = require(script.Parent.Tactics)
@@ -91,7 +92,8 @@ local function duelSeekGoal(
 	pos: Vector3,
 	enemies: { Model },
 	now: number,
-	jitter: number?
+	jitter: number?,
+	allowSmoked: boolean?
 ): Vector3?
 	local existing = bot.roamGoal
 	if existing then
@@ -104,9 +106,16 @@ local function duelSeekGoal(
 	end
 	local nearest: Vector3? = nil
 	local bestD = math.huge
+	local eye = pos + Vector3.new(0, 4, 0)
 	for _, enemy in enemies do
 		local r = enemy:FindFirstChild("HumanoidRootPart")
 		if r and r:IsA("BasePart") then
+			if
+				not allowSmoked
+				and (SmokeBlock.inside(r.Position) ~= nil or SmokeBlock.blocks(eye, r.Position))
+			then
+				continue
+			end
 			local d = (r.Position - pos).Magnitude
 			if d < bestD then
 				bestD = d
@@ -557,7 +566,15 @@ function Brain.think(bot: Bot, world: World, now: number)
 		local goal = known.groundPos
 		local failed = bot.nav.failedFor
 		local reached = ((goal - pos) * Vector3.new(1, 0, 1)).Magnitude < 4
-		if not Nav.insideArena(goal) or reached or (failed and (failed - goal).Magnitude < 3) then
+		local hiddenInSmoke = SmokeBlock.inside(goal) ~= nil
+			and SmokeBlock.inside(pos) == nil
+			and (known.heard or ((goal - pos) * Vector3.new(1, 0, 1)).Magnitude < 16)
+		if
+			not Nav.insideArena(goal)
+			or reached
+			or hiddenInSmoke
+			or (failed and (failed - goal).Magnitude < 3)
+		then
 			known.unreachableAt = now
 			Nav.clear(bot.nav)
 			bot.lookAt = nil
@@ -567,7 +584,7 @@ function Brain.think(bot: Bot, world: World, now: number)
 			bot.lookAt = known.lastPos
 		end
 	else
-		local quietSeek = now - contact.at >= 5
+		local quietSeek = now - contact.at >= 9
 		local duelGoal = if ((world.botDuel or 0) >= 0.15 or quietSeek)
 				and #world.enemies > 0
 			then duelSeekGoal(
@@ -575,7 +592,8 @@ function Brain.think(bot: Bot, world: World, now: number)
 				pos,
 				world.enemies,
 				now,
-				if (world.botDuel or 0) >= 0.15 then BotsConfig.BOT_DUEL.seekJitter else 18
+				if (world.botDuel or 0) >= 0.15 then BotsConfig.BOT_DUEL.seekJitter else 18,
+				(world.botDuel or 0) >= 0.15
 			)
 			else nil
 		local goal = duelGoal or Tactics.patrol(bot, world.roam, world.patrol, now)
@@ -666,13 +684,18 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 	end
 
 	local target = bot.target
-	-- Blinded (a Flash): it can't see to aim or shoot until it clears.
+	-- Blinded (a Flash) or blocked by Smoke: it can't see to aim or shoot until it clears.
 	local blind = Perception.isBlinded(bot)
 	local rotating = bot.goal == "Rotate"
 	local engage = not rotating
 		and not blind
 		and target ~= nil
 		and Perception.engageable(bot, target, now)
+	local point = if engage then Aim.targetPoint(bot, now) else nil
+	if engage and point and bot.head and SmokeBlock.blocks(bot.head.Position, point) then
+		engage = false
+		point = nil
+	end
 	-- Follow the intended route around corners, including when entering the ring.
 	local requested, jump = bot.moveDir, false
 	if bot.nav.goal then
@@ -702,7 +725,6 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 	then
 		bot.lookAt = root.Position + dir.Unit * 12
 	end
-	local point = if engage then Aim.targetPoint(bot, now) else nil
 	local lag = Aim.step(bot, point, dt)
 	if align then
 		align.CFrame = CFrame.Angles(0, bot.yaw, 0)

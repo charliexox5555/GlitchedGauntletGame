@@ -8,6 +8,7 @@
 -- Out: TaskEvent (server -> one client) with what finished, for the toast. The Path is published by
 -- Shared/PlayerData as the "Tasks" StringValue.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -28,6 +29,7 @@ local MAX_TRIES = 3 -- a range write that failed (DataStore busy) is tried again
 
 local pending: { [Player]: Pending } = {}
 local flushing: { [Player]: boolean } = {}
+local inFlightStats: { [Player]: TaskPath.RangeStats } = {}
 local inFlight = 0
 
 -- Inside a PlayerData change (no yields): pays what a Path change earned. Balances stop at their caps.
@@ -57,6 +59,42 @@ function TaskService.notify(player: Player?, payout: TaskPath.Payout?)
 	})
 end
 
+local function mergeStats(a: TaskPath.RangeStats?, b: TaskPath.RangeStats?): TaskPath.RangeStats
+	local sa = a or { visit = 0, targets = 0, bots = 0, botSlots = { Primary = 0, Secondary = 0 } }
+	local sb = b or { visit = 0, targets = 0, bots = 0, botSlots = { Primary = 0, Secondary = 0 } }
+	return {
+		visit = math.max(sa.visit, sb.visit),
+		targets = math.min(sa.targets + sb.targets, 1000),
+		bots = math.min(sa.bots + sb.bots, 1000),
+		botSlots = {
+			Primary = math.min(sa.botSlots.Primary + sb.botSlots.Primary, 1000),
+			Secondary = math.min(sa.botSlots.Secondary + sb.botSlots.Secondary, 1000),
+		},
+	}
+end
+
+-- Pushes pending/in-flight Range counts straight onto the client's replicated Tasks value
+-- so the HUD updates on the exact frame each target or bot registers (before the DataStore flush lands).
+local function publishPreview(player: Player)
+	if player.Parent ~= Players then
+		return
+	end
+	local data = PlayerDataService.get(player)
+	if not data or not TaskPath.open(data.prog.matches) then
+		return
+	end
+	local preview = TaskPath.clean(data.tasks)
+	local p = pending[player]
+	local combined = mergeStats(inFlightStats[player], if p then p.stats else nil)
+	if combined.visit > 0 or combined.targets > 0 or combined.bots > 0 then
+		TaskPath.applyRange(preview, combined, data.prog.level)
+	end
+	local value = player:FindFirstChild(PlayerData.TASKS)
+	if value and value:IsA("StringValue") then
+		value.Value = HttpService:JSONEncode(preview)
+	end
+end
+
 local function flush(player: Player)
 	local p = pending[player]
 	if not p then
@@ -73,6 +111,7 @@ local function flush(player: Player)
 	flushing[player] = true
 	inFlight += 1
 	local stats = p.stats
+	inFlightStats[player] = stats
 	local payout: TaskPath.Payout? = nil
 	-- by UserId: a player who just left is still written (the record may already be gone)
 	local ok, why = PlayerDataService.transactUserId(
@@ -91,9 +130,13 @@ local function flush(player: Player)
 	)
 	inFlight -= 1
 	flushing[player] = nil
+	inFlightStats[player] = nil
 	if ok then
 		if player.Parent == Players then
 			TaskService.notify(player, payout)
+			if pending[player] then
+				publishPreview(player)
+			end
 		end
 	elseif why ~= "closed" then
 		if
@@ -114,6 +157,7 @@ local function flush(player: Player)
 			else
 				pending[player] = { stats = stats, tries = p.tries + 1 }
 			end
+			publishPreview(player)
 			local again = pending[player]
 			if again and not again.timer then
 				again.timer = task.delay(Tasks.RANGE_FLUSH, flush, player)
@@ -155,6 +199,7 @@ local function onRange(player: Player, kind: string, slot: string?)
 	else
 		return
 	end
+	publishPreview(player)
 	if TaskPath.rangeFinishes(data.tasks, s) then
 		task.spawn(flush, player) -- the reward lands now
 	elseif not p.timer then

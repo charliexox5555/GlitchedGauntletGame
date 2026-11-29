@@ -28,6 +28,9 @@ local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local Progress = require(ReplicatedStorage.Shared.Progress)
 local ProgressionConfig = require(ReplicatedStorage.Shared.Config.Progression)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
+local Season = require(ReplicatedStorage.Shared.Config.Season)
+local SeasonPass = require(ReplicatedStorage.Shared.SeasonPass)
+local SeasonRewards = require(ReplicatedStorage.Lobby.SeasonRewards)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
@@ -638,6 +641,33 @@ local function onBotRequest(player: Player, action: string, payload: { [string]:
 	end
 end
 
+local function resolveAccount(accountArg: unknown, fallbackUserId: number): (number?, string?)
+	if typeof(accountArg) == "string" then
+		local trimmed = string.match(accountArg, "^%s*(.-)%s*$") or ""
+		if #trimmed > 0 then
+			if string.match(trimmed, "^%d+$") then
+				local uid = finiteInt(tonumber(trimmed), 1, 1e12)
+				if uid then
+					local inServer = Players:GetPlayerByUserId(uid)
+					return uid,
+						if inServer then `{inServer.DisplayName} ({uid})` else `UserId {uid}`
+				end
+				return nil, "Invalid UserId"
+			end
+			if #trimmed > 20 then
+				return nil, "Username too long"
+			end
+			local ok, uid = pcall(Players.GetUserIdFromNameAsync, Players, trimmed)
+			if ok and typeof(uid) == "number" and uid >= 1 then
+				return uid, `{trimmed} ({uid})`
+			end
+			return nil, `Account not found: {trimmed}`
+		end
+	end
+	local inServer = Players:GetPlayerByUserId(fallbackUserId)
+	return fallbackUserId, if inServer then inServer.DisplayName else `UserId {fallbackUserId}`
+end
+
 local function onRequest(
 	player: Player,
 	actionRaw: unknown,
@@ -677,6 +707,63 @@ local function onRequest(
 			else "QuickMatch OFF (normal rounds)"
 		print(`[Admin] {player.Name}: {msg}`)
 		reply(player, true, action, 0, msg)
+		return
+	end
+	if action == "setSeasonPremium" or action == "addSeasonTiers" then
+		local flag = if action == "setSeasonPremium" then payload.flag else nil
+		local amount = if action == "addSeasonTiers"
+			then finiteInt(payload.amount, 1, Season.TIERS)
+			else nil
+		if action == "setSeasonPremium" and typeof(flag) ~= "boolean" then
+			reply(player, false, action, targetUserId, "Missing flag")
+			return
+		end
+		if action == "addSeasonTiers" and not amount then
+			reply(player, false, action, targetUserId, "Invalid tier count")
+			return
+		end
+		local uid, targetLabel = resolveAccount(payload.account, targetUserId)
+		if not uid then
+			reply(player, false, action, targetUserId, targetLabel or "Invalid account")
+			return
+		end
+		local change: PlayerDataService.Change
+		local summary: string
+		if action == "setSeasonPremium" then
+			local enable = flag == true
+			change = function(data: Data)
+				data.season = SeasonPass.clean(data.season)
+				if enable then
+					SeasonRewards.setPremium(data)
+				else
+					data.season.premium = false
+				end
+				return true
+			end
+			summary = `Premium Battle Pass = {if enable then "ON" else "OFF"} -> {targetLabel}`
+		else
+			local tiers = amount :: number
+			change = function(data: Data)
+				data.season = SeasonPass.clean(data.season)
+				SeasonPass.skip(data.season, tiers)
+				return true
+			end
+			summary = `+{tiers} Pass Tier(s) -> {targetLabel}`
+		end
+		local inServer = Players:GetPlayerByUserId(uid)
+		local ok: boolean, reason: string?
+		if inServer then
+			ok, reason =
+				PlayerDataService.transact(inServer, PlayerDataService.newTxId(), change, true)
+		else
+			ok, reason = PlayerDataService.transactUserId(uid, PlayerDataService.newTxId(), change)
+		end
+		if ok then
+			print(`[Admin] {player.Name} ({player.UserId}): {summary}`)
+			reply(player, true, action, uid, summary)
+		else
+			reply(player, false, action, uid, `{action} failed ({reason or "error"})`)
+		end
 		return
 	end
 	local target = Players:GetPlayerByUserId(targetUserId)
