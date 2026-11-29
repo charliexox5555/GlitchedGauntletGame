@@ -1,14 +1,14 @@
 --!strict
--- The task Path panel in a match (owner 2026-11-26: "it will show up at the start of each round, and hide once
--- the play actually starts"; vault/01 Design/Tasks and Rewards.md). A copy of the lobby's Studio-built
+-- The task Path panel in a match (vault/01 Design/Tasks and Rewards.md). A copy of the lobby's Studio-built
 -- LobbyTasks screen, named MatchTasks, drawn by Shared/TaskPanelView:
---   * shows in the round's "Draft" and "Countdown" phases, but not while the draft screen is open (it owns the
---     screen); hides when the round goes "Live" and stays hidden for the rest of the round;
+--   * never in a fight (owner 2026-11-29: it came back on every kill, "showing up too much");
+--   * at the round's end, when a task moved in that round, with a chime if one was finished;
+--   * once before round 1's fight (the 3-2-1), as a reminder of what's open;
+--   * never over the draft screen or the win screen;
 --   * HIDE SIDE TASKS / HIDE HUD always hide it (Config/SettingsApply SIDE_TASK_GUIS lists "MatchTasks", and
 --     Shared/SettingsApply owns its Enabled);
 --   * only with the Path open and a part left (the lobby's own panel stays hidden while armed).
--- Progress from this match lands at the match end (ProgressionService), so mid-match it shows the Path as the
--- match started.
+-- The counts are the server's live preview (StatsService); the save itself is written at the match end.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,20 +27,22 @@ local MatchTasksController = {}
 
 local player = Players.LocalPlayer
 local GUI_NAME = "MatchTasks"
-local SHOW_PHASES: { [string]: boolean } = { Draft = true, Countdown = true, RoundEnd = true }
-local CHECK_EVERY = 0.25 -- s: the draft screen opens and closes on its own, so the pre-round window is polled
-local PEEK_TIME = 3.0
+local CHECK_EVERY = 0.25 -- s: the draft screen opens and closes on its own, so it is polled
 
 local view: TaskPanelView.View? = nil
-local peekUntil = 0
+local moved = false -- a task moved since the panel last showed
+local finished = false -- ...and one was finished
 local lastPartKey = ""
 local lastProgress: { [string]: number } = {}
 local seeded = false
 
 local function wanted(): boolean
-	return PlayZone.get(player) == "Match"
-		and not DraftController.isOpen()
-		and (SHOW_PHASES[MatchState.phase() or ""] == true or os.clock() < peekUntil)
+	if PlayZone.get(player) ~= "Match" or DraftController.isOpen() then
+		return false
+	end
+	local phase = MatchState.phase()
+	return (phase == "RoundEnd" and moved and MatchState.get("MatchWinner") == nil)
+		or (phase == "Countdown" and MatchState.get("Round") == 1)
 end
 
 local function checkProgressChange()
@@ -87,12 +89,8 @@ local function checkProgressChange()
 		end
 	end
 
-	if progressed then
-		peekUntil = os.clock() + PEEK_TIME
-		if completed then
-			UiSfx.play("RewardCollect")
-		end
-	end
+	moved = moved or progressed
+	finished = finished or completed
 end
 
 local function render()
@@ -137,13 +135,18 @@ function MatchTasksController.start()
 			checkProgressChange()
 			render()
 		end)
-		MatchState.changed("Phase"):Connect(render)
-		StateValues.changed(player, "DraftLocked"):Connect(function()
-			task.defer(render)
+		MatchState.changed("Phase"):Connect(function()
+			if MatchState.phase() == "RoundEnd" then
+				if finished then
+					UiSfx.play("RewardCollect")
+				end
+			elseif MatchState.phase() == "Draft" then
+				moved, finished = false, false -- shown at the round's end: from here on it counts the next round
+			end
+			render()
 		end)
 		PlayZone.onLocalChanged(function()
-			peekUntil = 0
-			seeded = false
+			moved, finished, seeded = false, false, false
 			render()
 		end)
 		render()

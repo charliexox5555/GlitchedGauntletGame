@@ -11,8 +11,64 @@ local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
 local Tasks = require(ReplicatedStorage.Shared.Config.Tasks)
+local UiLayout = require(ReplicatedStorage.Shared.UiLayout)
 
 local TaskPanelView = {}
+
+-- Where everything sits in the panel, in its 1080p design px (the screen's Fit scale brings it down). Every word has
+-- a box it shrinks and wraps into, so nothing leaves the panel (owner 2026-11-29: "some of it goes outside the
+-- container, especially on mobile"). A phone draws the same panel at well under half size, so its words are bigger,
+-- the panel wider and higher up (off the joystick).
+export type Layout = {
+	width: number,
+	head: number, -- the header's height
+	block: number, -- the gold block's width (its slanted cap starts 4 px before the end)
+	setText: number,
+	partText: number,
+	row: number,
+	words: { number }, -- x, y, width, height, largest text
+	count: { number }, -- right edge, y, width, height, largest text
+	bar: { number }, -- x, y, width, height
+	coin: { number }, -- x, size
+	reward: { number }, -- x, width, largest text
+	bonusText: number,
+	bonusLine: number, -- height of each of the bonus's lines
+	button: { number }, -- height, text (GO TO RANGE)
+}
+local DESKTOP: Layout = table.freeze({
+	width = 400,
+	head = 40,
+	block = 190,
+	setText = 16,
+	partText = 11,
+	row = 52,
+	words = { 14, 4, 246, 30, 14 },
+	count = { 318, 8, 54, 20, 13 },
+	bar = { 14, 38, 304, 6 },
+	coin = { 332, 22 },
+	reward = { 357, 38, 14 },
+	bonusText = 12,
+	bonusLine = 17,
+	button = { 30, 14 },
+}) :: any
+local PHONE: Layout = table.freeze({
+	width = 470,
+	head = 52,
+	block = 230,
+	setText = 25,
+	partText = 19,
+	row = 64,
+	words = { 16, 2, 262, 46, 23 },
+	count = { 366, 10, 84, 30, 22 },
+	bar = { 16, 52, 350, 7 },
+	coin = { 378, 30 },
+	reward = { 412, 50, 23 },
+	bonusText = 18,
+	bonusLine = 24,
+	button = { 46, 22 },
+}) :: any
+local PHONE_BOOST = 1.2 -- the panel's share of the screen on a phone (UiLayout <Family>Boost)
+local PHONE_POSITION = UDim2.fromOffset(24, 160)
 
 local GOLD = Color3.fromHex("FFC83D")
 local ALLY = Color3.fromHex("3FE0F2")
@@ -33,6 +89,7 @@ export type View = {
 	rows: { Frame },
 	rangeWrap: Frame?,
 	rangeBtn: TextButton?,
+	layout: Layout?, -- the one drawn now
 }
 
 local function label(parent: Instance, name: string): TextLabel?
@@ -60,6 +117,11 @@ function TaskPanelView.bind(gui: Instance): View?
 		return nil
 	end
 	template.Visible = false
+	topLeft:SetAttribute("PhoneBoost", PHONE_BOOST)
+	panel:SetAttribute("PhonePosition", PHONE_POSITION)
+	if gui:IsA("ScreenGui") and gui.Enabled and gui:IsDescendantOf(game) then
+		UiLayout.apply(gui) -- (one that is off has no size yet: its UiLayout.watch applies it once it's shown)
+	end
 	return {
 		panel = panel,
 		setLabel = setLabel,
@@ -110,6 +172,88 @@ local function rewardText(r: Tasks.SetReward): string
 		table.insert(bits, `{string.upper(r.title)} TITLE`)
 	end
 	return table.concat(bits, " + ")
+end
+
+-- A label in its box: it wraps and shrinks, never spills.
+local function box(
+	l: TextLabel?,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	largest: number,
+	wrap: boolean
+)
+	if not l then
+		return
+	end
+	l.AutomaticSize = Enum.AutomaticSize.None
+	l.Position = UDim2.fromOffset(x, y)
+	l.Size = UDim2.fromOffset(w, h)
+	l.TextTruncate = Enum.TextTruncate.None
+	l.TextWrapped = wrap
+	l.TextScaled = true
+	local bounds = l:FindFirstChildOfClass("UITextSizeConstraint")
+		or Instance.new("UITextSizeConstraint")
+	bounds.MinTextSize = 1
+	bounds.MaxTextSize = largest
+	bounds.Parent = l
+end
+
+local function layoutRow(row: Frame, o: Layout)
+	row.Size = UDim2.fromOffset(o.width, o.row)
+	local words = label(row, "Words")
+	box(words, o.words[1], o.words[2], o.words[3], o.words[4], o.words[5], true)
+	if words then
+		words.TextYAlignment = Enum.TextYAlignment.Center
+	end
+	box(label(row, "Count"), o.count[1], o.count[2], o.count[3], o.count[4], o.count[5], false)
+	local bar = row:FindFirstChild("Bar")
+	if bar and bar:IsA("GuiObject") then
+		bar.Position = UDim2.fromOffset(o.bar[1], o.bar[2])
+		bar.Size = UDim2.fromOffset(o.bar[3], o.bar[4])
+	end
+	local coin = row:FindFirstChild("Coin")
+	if coin and coin:IsA("GuiObject") then
+		coin.Position = UDim2.fromOffset(o.coin[1], o.row / 2)
+		coin.Size = UDim2.fromOffset(o.coin[2], o.coin[2])
+	end
+	box(label(row, "Reward"), o.reward[1], o.row / 2, o.reward[2], 34, o.reward[3], false)
+end
+
+-- Lays the panel out for this device (a tablet docking a keyboard, a resized window: again).
+local function arrange(v: View)
+	local o = if UiLayout.family() == "Phone" then PHONE else DESKTOP
+	if v.layout == o then
+		return
+	end
+	v.layout = o
+	v.panel.Size = UDim2.fromOffset(o.width, 0)
+	local head = v.panel:FindFirstChild("Head")
+	if head and head:IsA("GuiObject") then
+		head.Size = UDim2.fromOffset(o.width, o.head)
+		local block = head:FindFirstChild("Block")
+		if block and block:IsA("GuiObject") then
+			block.Size = UDim2.fromOffset(o.block, o.head)
+		end
+		local cap = head:FindFirstChild("Cap")
+		if cap and cap:IsA("GuiObject") then
+			cap.Position = UDim2.fromOffset(o.block - 4, 0)
+			cap.Size = UDim2.fromOffset(o.head * 0.45, o.head)
+		end
+	end
+	v.setLabel.TextSize = o.setText
+	v.partLabel.TextSize = o.partText
+	layoutRow(v.template, o)
+	for _, row in v.rows do
+		layoutRow(row, o)
+	end
+	local wrap, btn = v.rangeWrap, v.rangeBtn
+	if wrap and btn then
+		wrap.Size = UDim2.fromOffset(o.width, o.button[1] + 10)
+		btn.Size = UDim2.fromOffset(o.width - 28, o.button[1])
+		btn.TextSize = o.button[2]
+	end
 end
 
 local function fillRow(row: Frame, task: Tasks.Task, have: number, coins: number)
@@ -193,6 +337,7 @@ function TaskPanelView.render(
 		end
 		return false
 	end
+	arrange(v)
 	local level = num(player, "Level", 1)
 	v.setLabel.Text = set.name
 	v.partLabel.Text = `PART {s.part} / {#set.parts}`
@@ -211,11 +356,18 @@ function TaskPanelView.render(
 	for i = #part.tasks + 1, #v.rows do
 		v.rows[i].Visible = false
 	end
-	local bonus = v.bonus
-	if bonus then
-		local text = `FINISH ALL {#part.tasks}  +{set.partBonus} COINS`
+	local bonus, o = v.bonus, v.layout
+	if bonus and o then
+		local text = `FINISH ALL {#part.tasks}: +{set.partBonus} COINS`
+		local lines = 1
 		if s.part == #set.parts then
-			text ..= `  ·  SET: {rewardText(set.reward)}`
+			text ..= `\nSET REWARD: {rewardText(set.reward)}`
+			lines = 2
+		end
+		box(bonus, 0, 0, o.width, lines * o.bonusLine, o.bonusText, true)
+		local pad = bonus:FindFirstChildOfClass("UIPadding")
+		if pad then
+			pad.PaddingRight = UDim.new(0, 14)
 		end
 		bonus.Text = text
 		bonus.Visible = true
