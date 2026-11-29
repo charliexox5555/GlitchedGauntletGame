@@ -1,18 +1,20 @@
 # Preview Video (Home page)
 
-Status 2026-11-29: **v1 rendered, waiting for the owner's review. Not uploaded.**
+Status 2026-11-29: **the owner picked the music version. Final: `out/DraftDuels_Preview_v2_final.mp4`. Not uploaded.**
 
 Source: the owner's 51.5 s clip edit (`Downloads/DraftDuelsVideo.mp4`). Project: `art-source/marketing/preview-video/` (renders go to `out/`, which git ignores).
 
-## v1
-28.8 s, 1920×1080, 60 fps, about −14 LUFS, true peak −2.0 (music) and −1.7 dBTP (SFX only). Two files: `DraftDuels_Preview_v1_music.mp4` and `DraftDuels_Preview_v1_sfx-only.mp4`.
+## The cut (v1 and v2)
+28.8 s, 1920×1080, 60 fps, about −14 LUFS, true peak −2.0 (music) and −1.7 dBTP (SFX only). v1 came as a music and an SFX-only file; v2 is the music version with cleaner corner patches.
 
 - 150 BPM grid (1 beat = 24 frames). All 11 kills, the lightning and the draft locks land on a beat.
 - Logo opener: Draft Ticket in Lobby Gold over the live countdown. Ticket on beat 1, DUELS on beat 2, gold wipe out on beat 4.
 - The end countdown loops into the first frame.
 - Cut: the pause at 5.2 s, the walk at 16-18 s, the countdown run at 23.5-28.5 s. The draft cards are zoomed and held one beat each.
-- Removed from every shot: the ADMIN [F8] button and the server/fps readout (`delogo`).
+- Removed from every shot: the ADMIN [F8] button and the server/fps readout (`patch()` in `render.py`).
 - Music is synthesised in `audio.py` (no samples). Whooshes and impacts are Sonniss GDC 2016 (royalty-free) and our own power sounds.
+
+- Every kill-feed name in the sampled frames is in the bot list (`Bots/AppearanceConfig.luau`).
 
 ## Roblox rules checked 2026-11-29
 [Thumbnails doc](https://create.roblox.com/docs/production/publishing/thumbnails): 3 video uploads a month, rejected ones count. No voice-over, no lyrics, no sales claims. Logo, highlight cuts and small post-processing are allowed. Music may come from the Roblox catalog; a self-made instrumental is not mentioned either way. No length limit is stated. A [September 2025 user post](https://devforum.roblox.com/t/longer-video-thumbnails/3919957) quotes 32 s.

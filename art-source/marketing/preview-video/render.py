@@ -10,6 +10,32 @@ OUT = os.path.join(HERE, "out", "_video.mp4")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
 
+PATCHES = ((0, 47, 116, 91), (1674, 4, 1780, 42))   # owner-only ADMIN button, server/fps readout (x0, y0, x1, y1)
+
+
+def blur1(a, n):
+    k = np.ones(n) / n
+    p = np.pad(a, ((n // 2, n // 2), (0, 0)), mode="edge")
+    return np.stack([np.convolve(p[:, c], k, "valid") for c in range(3)], 1)
+
+
+def patch(a):
+    """Fill the owner-only overlays from wide, smoothed borders (ffmpeg's delogo samples one pixel row and smears the codec halo)."""
+    for x0, y0, x1, y1 in PATCHES:
+        w, h = x1 - x0, y1 - y0
+        reg = lambda ya, yb, xa, xb, ax: a[ya:yb, xa:xb].astype(np.float32).mean(ax)
+        top, bot = blur1(reg(y0 - 3, y0, x0, x1, 0), 9), blur1(reg(y1, y1 + 4, x0, x1, 0), 9)
+        right = blur1(reg(y0, y1, x1, x1 + 4, 1), 7)
+        left = blur1(reg(y0, y1, max(0, x0 - 4), max(4, x0), 1), 7)
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        ws = [(yy + 1) ** -2 * 0.5, (h - yy) ** -2.0, (xx + 1) ** -2, (w - xx) ** -2.0]
+        tot = sum(ws)
+        fill = (ws[0][..., None] * top[None] + ws[1][..., None] * bot[None] + ws[2][..., None] * left[:, None] + ws[3][..., None] * right[:, None]) / tot[..., None]
+        fill = np.asarray(Image.fromarray(fill.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.5)))
+        a[y0:y1, x0:x1] = fill
+    return a
+
+
 class Reader:
     """Sequential source frames of one shot at 60 fps."""
 
@@ -18,9 +44,9 @@ class Reader:
         n = int(math.ceil((t1 - t0) * FPS)) + 3
         s.p = subprocess.Popen(
             [FF, "-v", "error", "-ss", f"{max(0, s.f0 / FPS - 0.004):.4f}", "-i", SRC, "-frames:v", str(n), "-an", "-vf",
-             "delogo=x=7:y=50:w=102:h=35,delogo=x=1680:y=7:w=92:h=30,eq=contrast=1.04:saturation=1.07,scale=in_color_matrix=bt709:flags=accurate_rnd+full_chroma_int",
+             "eq=contrast=1.04:saturation=1.07,scale=in_color_matrix=bt709:flags=accurate_rnd+full_chroma_int",
              "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, bufsize=W * H * 3)
-        s.i, s.cur = s.f0 - 1, None
+        s.i, s.cur, s.img = s.f0 - 1, None, None
 
     def get(s, idx):
         idx = max(idx, s.f0)
@@ -28,8 +54,10 @@ class Reader:
             b = s.p.stdout.read(W * H * 3)
             if len(b) < W * H * 3:
                 break
-            s.cur, s.i = b, s.i + 1
-        return np.frombuffer(s.cur, np.uint8).reshape(H, W, 3)
+            s.cur, s.i, s.img = b, s.i + 1, None
+        if s.img is None:
+            s.img = patch(np.frombuffer(s.cur, np.uint8).reshape(H, W, 3).copy())
+        return s.img
 
     def close(s):
         s.p.stdout.close()
