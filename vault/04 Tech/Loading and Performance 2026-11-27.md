@@ -131,3 +131,20 @@ It likely got more common with the shorter gaps (vote 10 → 7 s, round 1 select
 **Switch:** Workspace attribute `LoadTest` = `late:<s>` or `none:<s>` (Studio only; clear before saving). **New log lines:** S `arena spawn <match> try <n>, <s>`, `body warm`, `body off its spawn`, `new body for a stuck screen`; C `floor hold`, `fighter not here yet, covering`. **The owner's client log** (`%LOCALAPPDATA%\Roblox\logs\*_Player_*.log`) keeps the C lines of every live session: read it first for a live report.
 
 **Not tested:** real teleports, a phone, two real players.
+
+## Kept bodies, solid backdrop, start facing (2026-11-28, after the first publish of the above)
+Owner, live on v1494: still void at the first load "during the voting ... the black background does not load in"; then, in a 1v1 on Pier, "puts me back to my spawn point randomly" and "when the match starts I'm not facing the right way".
+
+**Snap-back: caused by the fix above (its takeover).** Their client log: own body at 02:41:47.8 and **again at 02:41:59.8, mid-fight**, with no round between. Round 2's first load had not given a body in 6 s, a second one was started, and the first finished about 20 s after it began and replaced the fighter at its spawn. The same log shows every round's body taking about 2-8 s: Roblox's load call is slow live, every time.
+
+| Problem | Fix |
+|---|---|
+| A body was loaded from Roblox every round (2-20 s live); two could be in flight. | **`CharacterService.spawnBody`**: each player's match body is built once (`CreateHumanoidModelFromDescription`, the bots' way) when they join the server, and every spawn is a clone, parented already on its spot, marked, and turned to the enemy. A plain body is built at server start for a player whose own isn't ready (a spawn waits `ARENA_SPAWN.ownWait` 4 s first). Roblox's call is only the last resort, one at a time. The return to the lobby and lobby respawns use it too. |
+| A late body from an old load (a lobby one) could still replace a fighter. | `MatchService.onMatchBody`: in the fight it carries on from where the fighter was (`MovementGuard.lastSpot`), never the spawn. |
+| Not facing the enemy at the start. | Spawns on all 12 maps were measured: 0-3 degrees off the enemy end. The body was moved after the camera had set its look. It now arrives turned, and `FloorHoldController.face` sets the first look once per body, in the spawn hold. |
+| **Void behind the vote and the first pick.** A match server's player has no body until round 1, so the camera hangs in the sky; the vote's backdrop is 10% see-through, the pick's 20%, both fade, and between the two there was nothing. | **`MatchBackdropController`** (lobby client, never torn down): the loading screen's dark backdrop, solid, edge to edge (phone notches too), under the vote and pick screens from entering the match until the fighter stands in the arena on this screen; again for a rematch's vote. |
+| Vote pictures could still be loading when the vote opened. | The client signals ready (which starts the vote) once they are here, at most `Loading.picturesWait` 4 s. |
+
+`CharacterService.warm` and the takeover are gone; `LoadTest` now slows the own-body build (`late:8` / `none:45`).
+
+**Studio tests (2026-11-28):** hosted 1v1 with vote: backdrop on from Waiting to 0.6 s after the body, body 0.0 s after the pick opened, camera 0 degrees off. Pier, 0.4 s lag, own body "down" for 45 s: plain body in round 1, own from round 2; 4 rounds, every body 0 studs and 0 degrees off. A forced Roblox load finishing mid-fight: 0 studs from where the fighter was (23 from its spawn). Match end to lobby: home at once. Pad duel with 0.5 s lag: cover, backdrop, body, all in order; home clean. Vote, pick and live round captured and looked at; keys move, gun held. **Not tested:** real teleports, a phone, two real players. New log line: C `backdrop off <phase> after <s>`; S `own body built <s>`, `late body from an old load`.

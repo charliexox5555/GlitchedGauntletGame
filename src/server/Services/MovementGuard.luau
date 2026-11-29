@@ -69,6 +69,12 @@ function MovementGuard.bind(player: Player, map: Model, spawn: CFrame)
 	end
 end
 
+-- Where this player last was in their arena (checked), on whatever body they had then.
+function MovementGuard.lastSpot(player: Player): CFrame?
+	local visit = visits[player]
+	return if visit and visit.map.Parent then visit.last else nil
+end
+
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")

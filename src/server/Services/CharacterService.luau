@@ -77,45 +77,122 @@ function CharacterService.standardDescription(player: Player): HumanoidDescripti
 	return MatchBody.description(if own then own else nil)
 end
 
--- Studio test switch (Workspace attribute LoadTest): a stand-in for Roblox's load call being slow or never
--- returning live. "late:8" = the body arrives but the call returns 8 s later; "none:8" = no body at all and the
--- call sits for 8 s. The plain second try is never slowed, so the recovery shows. Returns true when it ate the load.
-local function loadTest(kind: string, plain: boolean?): boolean
-	if plain or not RunService:IsStudio() then
-		return false
+-- Studio test switch (Workspace attribute LoadTest): stand-ins for Roblox's avatar service being slow or down live.
+-- "late:8" = a player's own body takes 8 s more to build; "none:30" = it isn't built for 30 s.
+local function loadTest(): number
+	if not RunService:IsStudio() then
+		return 0
 	end
 	local raw = workspace:GetAttribute("LoadTest")
-	local name, seconds = string.match(if typeof(raw) == "string" then raw else "", "^(%a+):(%d+)$")
-	if name ~= kind then
-		return false
+	local seconds = string.match(if typeof(raw) == "string" then raw else "", "^%a+:(%d+)$")
+	return tonumber(seconds) or 0
+end
+
+-- Match bodies, built once and cloned for every spawn (owner 2026-11-28: voids, and being put back at the spawn
+-- mid-fight). Roblox's own load call took 2-20 s a round live, and one that finished late swapped the body in the
+-- middle of a fight. A clone is instant, can't arrive twice, and is in place and turned the right way before any
+-- client sees it. `plain` (nothing of the player's own) is for a player whose own body isn't built yet.
+local ownBodies: { [Player]: Model } = {}
+local plainBody: Model? = nil
+
+local function buildBody(desc: HumanoidDescription): Model?
+	for attempt = 1, Avatar.BUILD_TRIES do
+		local ok, result = pcall(function(): Model
+			local api = Players :: any
+			if api.CreateHumanoidModelFromDescriptionAsync then
+				return api:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
+			end
+			return api:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+		end)
+		if ok and typeof(result) == "Instance" then
+			-- a body-part asset that failed comes back as a default limb: worth another try, never worth no body
+			if #MatchBody.missingParts(result) == 0 or attempt == Avatar.BUILD_TRIES then
+				return result
+			end
+			result:Destroy()
+		elseif not ok then
+			HealthLog.problem("body build failed", nil, `try {attempt}: {result}`)
+		end
+		task.wait(attempt)
 	end
-	task.wait(tonumber(seconds))
-	return true
+	return nil
+end
+
+local function keepPlainBody()
+	plainBody = buildBody(MatchBody.description(nil))
+end
+
+local function keepOwnBody(player: Player)
+	local started = os.clock()
+	task.wait(loadTest())
+	local desc = CharacterService.standardDescription(player)
+	if player.Parent ~= Players then
+		return
+	end
+	local body = buildBody(desc)
+	if not body then
+		HealthLog.problem("own body not built", player)
+		return
+	end
+	if player.Parent ~= Players then
+		body:Destroy()
+		return
+	end
+	ownBodies[player] = body
+	HealthLog.stage("own body built", player, string.format("%.1fs", os.clock() - started))
+end
+
+-- A new body for `player` standing at `at`, at once (nil: none is built yet, after waiting `waitFor` seconds for
+-- the player's own). `mark` sets what its client reads on it before anyone sees it.
+function CharacterService.spawnBody(
+	player: Player,
+	at: CFrame,
+	waitFor: number,
+	mark: ((body: Model) -> ())?
+): Model?
+	local deadline = os.clock() + waitFor
+	while not ownBodies[player] and os.clock() < deadline and player.Parent == Players do
+		task.wait()
+	end
+	local source = ownBodies[player] or plainBody
+	if not source or player.Parent ~= Players then
+		return nil
+	end
+	local body = source:Clone()
+	local humanoid = body:FindFirstChildOfClass("Humanoid")
+	local root = body:FindFirstChild("HumanoidRootPart")
+	if not (humanoid and root and root:IsA("BasePart")) then
+		body:Destroy()
+		return nil
+	end
+	body.Name = player.Name
+	body.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	humanoid.DisplayName = player.DisplayName
+	spawnedStandard[body] = true
+	body:PivotTo(at)
+	if mark then
+		mark(body)
+	end
+	local old = player.Character
+	player.Character = body
+	body.Parent = workspace
+	if old and old ~= body then
+		old:Destroy()
+	end
+	return body
 end
 
 -- Spawns `player` already wearing the standard body (no flash of their own
 -- avatar). Errors like LoadCharacterAsync does, for the caller's retry loop.
--- `plain`: the standard body with nothing of the player's own (fewer assets to fetch): a spawn's second try.
--- `takeOver`: don't wait for a load still running (a spawn that gave up on it starts a new one).
-function CharacterService.loadCharacter(
-	player: Player,
-	fallback: boolean?,
-	plain: boolean?,
-	takeOver: boolean?
-)
+function CharacterService.loadCharacter(player: Player, fallback: boolean?)
 	local waitDeadline = os.clock() + 8
-	while
-		not takeOver
-		and loadBusy(player)
-		and player.Parent == Players
-		and os.clock() < waitDeadline
-	do
+	while loadBusy(player) and player.Parent == Players and os.clock() < waitDeadline do
 		task.wait(0.1)
 	end
 	if player.Parent ~= Players then
 		return nil
 	end
-	if not takeOver and loadBusy(player) then
+	if loadBusy(player) then
 		error("LoadCharacter already in progress")
 	end
 	local stale = loadingPlayers[player]
@@ -138,9 +215,7 @@ function CharacterService.loadCharacter(
 			loadingPlayers[player] = nil
 		end
 	end
-	local desc = if plain
-		then MatchBody.description(nil)
-		else CharacterService.standardDescription(player)
+	local desc = CharacterService.standardDescription(player)
 	if player.Parent ~= Players then
 		done()
 		return nil
@@ -156,15 +231,11 @@ function CharacterService.loadCharacter(
 		end
 	end)
 	local ok, err = pcall(function()
-		if loadTest("none", plain) then
-			return
-		end
 		if api.LoadCharacterWithHumanoidDescriptionAsync then
 			api:LoadCharacterWithHumanoidDescriptionAsync(desc)
 		else
 			api:LoadCharacterWithHumanoidDescription(desc)
 		end
-		loadTest("late", plain)
 	end)
 	connection:Disconnect()
 	if not ok and fallback == true and player.Parent == Players then
@@ -447,6 +518,7 @@ end
 local function onPlayer(player: Player)
 	HealthLog.joined(player)
 	task.spawn(fetchOwn, player)
+	task.spawn(keepOwnBody, player)
 	local function spawned(character: Model)
 		character:SetAttribute("SpawnZone", PlayZone.get(player))
 		onCharacter(character)
@@ -500,29 +572,6 @@ function CharacterService.init()
 	end)
 end
 
--- Fetches this player's match body assets ahead of their first spawn (a fresh reserved server has none cached, so
--- the first load waited on all of them): builds the body once and throws it away. The log says what it cost.
-function CharacterService.warm(player: Player)
-	local started = os.clock()
-	local desc = CharacterService.standardDescription(player)
-	if player.Parent ~= Players then
-		return
-	end
-	local ok, result = pcall(function(): Model
-		local api = Players :: any
-		if api.CreateHumanoidModelFromDescriptionAsync then
-			return api:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
-		end
-		return api:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
-	end)
-	if ok and typeof(result) == "Instance" then
-		result:Destroy()
-		HealthLog.stage("body warm", player, string.format("%.1fs", os.clock() - started))
-	else
-		HealthLog.problem("body warm failed", player, tostring(result))
-	end
-end
-
 local function abortedLobbySpawn(player: Player): boolean
 	return player.Parent ~= Players or PlayZone.get(player) == "Match"
 end
@@ -546,6 +595,26 @@ function CharacterService.spawn(player: Player)
 	end
 	-- With CharacterAutoLoads off a player whose every try fails never gets a character (a join that "doesn't
 	-- load"), so the tries back off and the last failure is logged.
+	-- Back from a match, or a respawn: the body is already built (a first join, with no body yet, loads one).
+	local lobby = workspace:FindFirstChild("LobbyV5")
+	local pad = lobby and lobby:FindFirstChild("LobbyV5Spawn")
+	if
+		ServerRole.isLobby()
+		and ownBodies[player]
+		and pad
+		and pad:IsA("BasePart")
+		and not abortedLobbySpawn(player)
+	then
+		local spread = Avatar.LOBBY_SPREAD
+		local offset = Vector3.new(
+			(math.random() * 2 - 1) * pad.Size.X * spread,
+			pad.Size.Y / 2 + 3,
+			(math.random() * 2 - 1) * pad.Size.Z * spread
+		)
+		if CharacterService.spawnBody(player, pad.CFrame + offset, 0) then
+			return
+		end
+	end
 	for attempt, wait in Avatar.SPAWN_RETRY do
 		if abortedLobbySpawn(player) then
 			return
@@ -564,6 +633,7 @@ function CharacterService.spawn(player: Player)
 end
 
 function CharacterService.start()
+	task.spawn(keepPlainBody)
 	-- A lobby server spawns everyone itself, already in the match body (no
 	-- flash of their own avatar first); a match server's MatchService does.
 	local lobby = ServerRole.isLobby()
@@ -592,6 +662,11 @@ function CharacterService.start()
 	Players.PlayerRemoving:Connect(function(player)
 		ownDescriptions[player] = nil
 		loadingPlayers[player] = nil
+		local body = ownBodies[player]
+		ownBodies[player] = nil
+		if body then
+			body:Destroy()
+		end
 	end)
 	for _, player in Players:GetPlayers() do
 		joined(player)

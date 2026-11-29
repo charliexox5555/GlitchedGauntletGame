@@ -124,15 +124,12 @@ return table.freeze({
 	BODY_READY_WAIT = 15,
 	-- ...and when no real player can see theirs yet (a lone player against bots), this long: nobody is kept waiting.
 	BODY_READY_ALONE_WAIT = 40,
-	-- A spawn into the arena (owner 2026-11-28, "queued a duel and I was just in the void"; live log: the map was
-	-- there, the body wasn't). `bodyWait`: seconds each try waits for a body before a new load takes over (Roblox's
-	-- load call can sit for a long time or never return); `bodyGrace`: a body that is here is used this long after
-	-- it arrives even if the call hasn't returned; `drift`: studs from its spawn spot, during the spawn hold, that
-	-- put it back; `settle`: seconds that check runs; `resendAt` / `respawnAt`: seconds into BODY_READY_WAIT when a
-	-- player whose screen still isn't ready is put on the spot again / given a new body.
+	-- A spawn into the arena clones the player's kept body (CharacterService.spawnBody). `ownWait`: seconds a spawn
+	-- waits for it to be built before using the plain one; `drift`: studs from its spawn spot, during the spawn
+	-- hold, that put it back; `settle`: seconds that check runs; `resendAt` / `respawnAt`: seconds into
+	-- BODY_READY_WAIT when a player whose screen still isn't ready is put on the spot again / given a new body.
 	ARENA_SPAWN = table.freeze({
-		bodyWait = table.freeze({ 6, 5, 5, 8 }),
-		bodyGrace = 0.5,
+		ownWait = 4,
 		drift = 25,
 		settle = 20,
 		check = 0.15,

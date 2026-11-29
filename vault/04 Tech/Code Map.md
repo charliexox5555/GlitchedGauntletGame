@@ -132,7 +132,7 @@ Every handler uses `Util/Validate` (types, finite numbers) and `Util/RateLimit` 
 | `Services/ZoneService` | sudden-death circle, damage outside it |
 | `Services/SpectateService` | streams the target's surroundings to a spectator (`Spectate`); keeps `Bots/Spectated` (who watches whom, `watchersOf`) |
 | `Services/LookStream` (2026-11-19) | every fighter's aim on one server-time line: players' `Look`, bots' gun look (`Bots/Brain`); a 6 s ring per fighter (`window`, `lagOf` for the replay); relays `LookRelay` only to that fighter's spectators |
-| `Services/CharacterService` | prepares every combatant: match body, full HP, no regen, hitbox history; our `Animate` ids; puts each one in the `Bodies` collision group (`Config/Collision`, 2026-11-15); registers `MapBlockers` (collides with `Bodies` only, so invisible map guards stop players but not shots; 2026-11-21) |
+| `Services/CharacterService` | builds each player's match body once and clones it per spawn (`spawnBody`, 2026-11-28); prepares every combatant: match body, full HP, no regen, hitbox history; our `Animate` ids; puts each one in the `Bodies` collision group (`Config/Collision`, 2026-11-15); registers `MapBlockers` (collides with `Bodies` only, so invisible map guards stop players but not shots; 2026-11-21) |
 | `Services/MovementService` | server half of the movement and pose simulation |
 | `Services/InputContextService` | per-player Input Action contexts from `Config/Input`; applies the player's saved Settings keybinds (`Config/Input` `setting` rows, from the published `Settings` value) and again when they change; its bindings carry a `Keybind` attribute |
 | `Services/TestRangeService`, `TestRange/*` | practice yard and dummies, only with `TestMode` on |
@@ -267,6 +267,7 @@ Every handler uses `Util/Validate` (types, finite numbers) and `Util/RateLimit` 
 | `client/Util/LobbyLook` | runs first in the lobby client: which cells get `Util/Cards` per screen, template marks, the 12 px text floor, `Util/TextFit.watch` |
 | `client/Util/Plates`, `Cards`, `TextFit` | one-piece slanted plates (sliced art, `art-source/ui/plates/`), one-piece chunky cells (skin + bevel; bevel-only on text buttons), self-sizing text re-measured when its font lands |
 | `client/Controllers/MatchFoundController` + `src/first/LoadingScreen.client` + `src/first/LoadingLayout` (loading screen v2, 2026-11-22) | `ReplicatedFirst.DuelsLoading` (Studio, `tools/studio/BuildDuelsLoading.luau`) on every join and teleport: reveal + sting + bed (`SoundService.SettingsMusic`), real stages (local attrs `LobbyClientReady`, `MatchScreensReady`; sets `LoadingScreen`), watchdog; MATCH FOUND and a match's end hand a fitted copy to `TeleportService:SetTeleportGui`; numbers and words in `Config/Loading` |
+| `client/Controllers/MatchBackdropController` (lobby, 2026-11-28) | the solid dark backdrop under the vote and first pick until the fighter stands in the arena on this screen (`Config/Loading.backdrop`) |
 | `client/Controllers/DuelLoadingController` (lobby, 2026-11-22) | the pad-duel short version of the loading screen on PlayZone → Match, gone when `MatchScreensReady` = the MatchId (`Config/Loading.duelMin` / `duelMax`); also covers Countdown / Live until the fighter is on screen (`watchArrival`, 2026-11-28) |
 
 ### Soft-launch ownership

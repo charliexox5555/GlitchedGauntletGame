@@ -65,7 +65,7 @@ local STREAM_WAIT = 6 -- seconds a spawn's area may take to stream to the player
 -- os.clock() a spawn began; one older than SPAWN_STALE is treated as hung (a load that never
 -- returned must not keep that player out of every later spawn this match)
 local spawning: { [Player]: number } = {}
-local SPAWN_STALE = 32 -- longer than a slow real spawn (Config ARENA_SPAWN.bodyWait x 4 tries + their waits)
+local SPAWN_STALE = 32 -- longer than a slow real spawn (Config/Avatar.LOAD_STALE + the waits between tries)
 local function spawnBusy(player: Player): boolean
 	local since = spawning[player]
 	return since ~= nil and os.clock() - since < SPAWN_STALE
@@ -362,35 +362,47 @@ end
 local spotOf: { [Player]: SpawnLocation } = {}
 local placedTries = 0
 
--- Puts a match body on its spot: position, the marks its client waits for, the movement check's start.
+local function spotCFrame(spawn: SpawnLocation): CFrame
+	return spawn.CFrame + Vector3.new(0, spawn.Size.Y / 2 + 3, 0)
+end
+
+-- What a body's client reads: whose match it is in, and the spot it belongs on.
+local function mark(character: Model, spawn: SpawnLocation?)
+	character:SetAttribute("MatchId", Context.id)
+	if spawn then
+		local target = spotCFrame(spawn)
+		placedTries += 1
+		character:SetAttribute("ArenaCFrame", target)
+		character:SetAttribute("ArenaSpawn", target.Position)
+		character:SetAttribute("ArenaTry", placedTries) -- the same spot again still reaches the client
+	end
+end
+
+local function bindMovement(player: Player, at: CFrame)
+	-- a focus left on a watched teammate's old body would stream that spot instead of this one
+	player.ReplicationFocus = nil
+	local map = MapService.map()
+	if map then
+		MovementGuard.bind(player, map, at)
+	end
+end
+
+-- Puts a body that is already in the world (back) on its spot.
 local function place(player: Player, character: Model, spawn: SpawnLocation?): boolean
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not (root and root:IsA("BasePart") and character:FindFirstChildOfClass("Humanoid")) then
 		return false
 	end
-	-- a focus left on a watched teammate's old body would stream that spot instead of this one
-	player.ReplicationFocus = nil
-	character:SetAttribute("MatchId", Context.id)
-	if not spawn then
-		return true
+	if spawn then
+		local target = spotCFrame(spawn)
+		if (root.Position - target.Position).Magnitude > Config.ARENA_SPAWN.drift then
+			character:PivotTo(target)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+		bindMovement(player, target)
 	end
-	local target = spawn.CFrame + Vector3.new(0, spawn.Size.Y / 2 + 3, 0)
-	if
-		not Context.ownsServer
-		or (root.Position - target.Position).Magnitude > Config.ARENA_SPAWN.drift
-	then
-		character:PivotTo(target)
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
-	end
-	placedTries += 1
-	character:SetAttribute("ArenaCFrame", target)
-	character:SetAttribute("ArenaSpawn", target.Position)
-	character:SetAttribute("ArenaTry", placedTries) -- the same spot again still reaches the client
-	local map = MapService.map()
-	if map then
-		MovementGuard.bind(player, map, target)
-	end
+	mark(character, spawn)
 	return true
 end
 
@@ -398,7 +410,7 @@ end
 -- its client never got the server's move) goes back to its spot.
 local function settle(player: Player, character: Model, spawn: SpawnLocation)
 	local conf = Config.ARENA_SPAWN
-	local target = spawn.Position + Vector3.new(0, spawn.Size.Y / 2 + 3, 0)
+	local target = spotCFrame(spawn).Position
 	local until_ = os.clock() + conf.settle
 	local logged = false
 	while os.clock() < until_ do
@@ -430,48 +442,38 @@ local function settle(player: Player, character: Model, spawn: SpawnLocation)
 	end
 end
 
--- A body in the world for this player (not only once Roblox's load call returns: live it can sit, or never return,
--- with the body already there). Waits for one try's time at most; `failure` says why there is none.
-local function loadBody(player: Player, attempt: number): (Model?, string?)
-	local conf = Config.ARENA_SPAWN
-	local before = player.Character
-	local finished = false
-	local failure: string? = nil
-	task.spawn(function()
-		local ok, got = pcall(
-			CharacterService.loadCharacter,
+-- Bodies this match made (spawnBody); anything else is a load Roblox finished late.
+local made: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A body for this player, standing on its spot. With none built at all (the avatar service is down), Roblox's own
+-- load: one at a time, so a slow one can never land on top of another.
+local function newBody(player: Player, spawn: SpawnLocation?, attempt: number): (Model?, string?)
+	if spawn then
+		local at = spotCFrame(spawn)
+		local body = CharacterService.spawnBody(
 			player,
-			attempt == SPAWN_TRIES,
-			attempt > 1,
-			attempt > 1
-		)
-		if not ok then
-			failure = tostring(got)
-		end
-		finished = true
-	end)
-	local deadline = os.clock() + (conf.bodyWait[attempt] or 5)
-	local since: number? = nil
-	while os.clock() < deadline and player.Parent == PlayersService do
-		local body = player.Character
-		if
-			body
-			and body ~= before
-			and body:IsDescendantOf(workspace)
-			and body:FindFirstChild("HumanoidRootPart")
-			and body:FindFirstChildOfClass("Humanoid")
-		then
-			local from = since or os.clock()
-			since = from
-			if finished or os.clock() - from >= conf.bodyGrace then
-				return body, nil
+			at,
+			if attempt == 1 then Config.ARENA_SPAWN.ownWait else 0,
+			function(new)
+				made[new] = true
+				mark(new, spawn)
 			end
-		elseif finished then
-			return nil, failure or "the load returned without a body"
+		)
+		if body then
+			bindMovement(player, at)
+			return body, nil
 		end
-		task.wait()
 	end
-	return nil, failure or "no body yet"
+	local ok, got = pcall(CharacterService.loadCharacter, player, attempt == SPAWN_TRIES)
+	if not ok then
+		return nil, tostring(got)
+	end
+	local body = player.Character
+	if body then
+		made[body] = true
+		place(player, body, spawn)
+	end
+	return body, nil
 end
 
 -- What a body holds once it stands in the arena.
@@ -485,16 +487,19 @@ local function equip(player: Player, humanoid: Humanoid)
 	end
 end
 
--- Any body this match's player gets goes to their spot as it arrives, even one from a load everyone gave up on.
+-- A body this match didn't make (Roblox finishing an old load, usually the lobby's) replaced the fighter: before the
+-- fight it goes to the spot, in it it carries on from where the fighter was, never back to the spawn.
 local function onMatchBody(player: Player, character: Model)
 	local spawn = spotOf[player]
-	if not spawn or not inMatch then
+	if not spawn or not inMatch or made[character] then
 		return
 	end
+	local last = MovementGuard.lastSpot(player)
 	local until_ = os.clock() + 10
 	while
 		os.clock() < until_
 		and player.Character == character
+		and not made[character]
 		and not (
 			character:IsDescendantOf(workspace)
 			and character:FindFirstChild("HumanoidRootPart")
@@ -504,13 +509,28 @@ local function onMatchBody(player: Player, character: Model)
 		task.wait()
 	end
 	if
-		player.Character == character
-		and spotOf[player] == spawn
-		and spawn:IsDescendantOf(workspace)
-		and Context.has(player)
-		and place(player, character, spawn)
+		made[character]
+		or player.Character ~= character
+		or spotOf[player] ~= spawn
+		or not spawn:IsDescendantOf(workspace)
+		or not Context.has(player)
 	then
-		settle(player, character, spawn)
+		return
+	end
+	HealthLog.problem("late body from an old load", player, `{Context.id} {MatchState.phase()}`)
+	local phase = MatchState.phase()
+	if phase == "Draft" or phase == "Countdown" or not last then
+		if place(player, character, spawn) then
+			settle(player, character, spawn)
+		end
+		return
+	end
+	character:PivotTo(last)
+	character:SetAttribute("MatchId", Context.id)
+	bindMovement(player, last)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		equip(player, humanoid)
 	end
 end
 
@@ -540,13 +560,23 @@ local function spawnPlayer(player: Player, spawn: SpawnLocation?)
 				return
 			end
 			-- Spawned already wearing the standard match body (Match Avatar.md).
-			local character, failure = loadBody(player, attempt)
+			local character, failure = newBody(player, spawn, attempt)
 			if player.Parent ~= PlayersService or not Context.has(player) then
 				return
 			end
 			if character and character.Parent then
 				local humanoid = character:FindFirstChildOfClass("Humanoid")
-				if place(player, character, spawn) and humanoid and Health.isAlive(humanoid) then
+				-- prepared (health, hitboxes) a moment after it arrives (CharacterService.onCharacter)
+				local by = os.clock() + 2
+				while
+					humanoid
+					and character.Parent
+					and not Health.isAlive(humanoid)
+					and os.clock() < by
+				do
+					task.wait()
+				end
+				if humanoid and character.Parent and Health.isAlive(humanoid) then
 					if spawn then
 						task.spawn(settle, player, character, spawn)
 					end
@@ -2183,9 +2213,6 @@ function MatchService.start()
 		player.CharacterAdded:Connect(function(character)
 			task.spawn(onMatchBody, player, character)
 		end)
-		if Context.hosted then
-			task.spawn(CharacterService.warm, player) -- a fresh server: its body's assets before the first spawn
-		end
 		task.defer(onJoin, player) -- after MatchPlan and ModService have seen them
 	end
 	Players.PlayerAdded:Connect(joined)

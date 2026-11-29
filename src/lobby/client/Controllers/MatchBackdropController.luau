@@ -1,0 +1,159 @@
+--!strict
+-- The solid dark background behind a match's vote and first pick (owner 2026-11-28: "the black background doesn't
+-- load in ... during the voting"). Until round 1's fighter exists there is nothing to look at: on a match server the
+-- camera hangs in the empty sky, and the vote and pick screens are see-through and fade in and out over it. From the
+-- moment this player is in a match until their fighter stands in the arena on this screen, the loading screen's own
+-- dark backdrop (ReplicatedFirst.DuelsLoading: Backdrop, Stripes, Shade, no words) sits under those screens and over
+-- the world, edge to edge (phone notches too). A later vote (rematch) brings it back while the map changes.
+-- Lives in the lobby client, which is never torn down, so it is there before the match client has even started.
+
+local Players = game:GetService("Players")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
+local LoadingConfig = require(ReplicatedStorage.Shared.Config.Loading)
+local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
+local MatchState = require(ReplicatedStorage.Shared.MatchState)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+
+local MatchBackdropController = {}
+
+local player = Players.LocalPlayer
+local CONF = LoadingConfig.backdrop
+local KEEP: { [string]: boolean } = { Backdrop = true, Stripes = true, Shade = true }
+
+local gui: ScreenGui? = nil
+local shownAt = 0
+local matchId: string? = nil
+local waitingFor = false -- the fighter of this match's next round 1 hasn't stood in the arena yet
+local oldBody: Model? = nil -- the body there was when the wait began (a lobby body, the last match's)
+
+local function show()
+	if gui then
+		return
+	end
+	local template = ReplicatedFirst:FindFirstChild("DuelsLoading")
+	local playerGui = player:FindFirstChild("PlayerGui")
+	if not (template and template:IsA("ScreenGui") and playerGui) then
+		return
+	end
+	local made = template:Clone()
+	made.Name = "MatchBackdrop"
+	made.ResetOnSpawn = false
+	made.DisplayOrder = CONF.order
+	made.ScreenInsets = Enum.ScreenInsets.None
+	made:SetAttribute("KeepGui", true) -- the match client's clean-up leaves it to this controller
+	for _, child in made:GetChildren() do
+		if not KEEP[child.Name] then
+			child:Destroy()
+		end
+	end
+	made.Enabled = true
+	made.Parent = playerGui
+	gui = made
+	shownAt = os.clock()
+end
+
+local function hide(fade: boolean)
+	local old = gui
+	if not old then
+		return
+	end
+	gui = nil
+	if not fade then
+		old:Destroy()
+		return
+	end
+	local info = TweenInfo.new(CONF.fadeOut, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	for _, d in old:GetDescendants() do
+		if d:IsA("GuiObject") and d.BackgroundTransparency < 1 then
+			TweenService:Create(d, info, { BackgroundTransparency = 1 }):Play()
+		end
+	end
+	task.delay(CONF.fadeOut + 0.05, old.Destroy, old)
+end
+
+-- This round's fighter is in the arena on this screen, over floor.
+local function standing(): boolean
+	local body = player.Character
+	local root = body and body:FindFirstChild("HumanoidRootPart")
+	if not (body and body ~= oldBody and root and root:IsA("BasePart")) then
+		return false
+	end
+	local spot = body:GetAttribute("ArenaSpawn")
+	return body:GetAttribute("MatchId") == matchId
+		and typeof(spot) == "Vector3"
+		and (root.Position - spot).Magnitude <= MatchConfig.FLOOR_HOLD.drift
+		and root:GetAttribute("FloorHeld") ~= true
+		and body:GetAttribute("BodySeen") == true
+end
+
+local function wait_()
+	waitingFor = true
+	oldBody = player.Character
+end
+
+local function step()
+	local id = if PlayZone.get(player) == "Match" then PlayZone.matchId(player) else nil
+	if id ~= matchId then
+		matchId = id
+		waitingFor = false
+		if id then
+			wait_()
+		else
+			hide(false)
+		end
+	end
+	if not id then
+		return
+	end
+	local phase = MatchState.phase()
+	if phase == "Vote" and not waitingFor then
+		wait_() -- a rematch: the map is about to change under the last body
+	end
+	if not waitingFor then
+		hide(true)
+		return
+	end
+	if standing() then
+		waitingFor = false
+		HealthLog.stage(
+			"backdrop off",
+			player,
+			string.format("%s after %.1fs", tostring(phase), os.clock() - shownAt)
+		)
+		hide(true)
+		return
+	end
+	-- Joined mid-fight (a bot plays the seat until the next round): this player is watching it.
+	local camera = workspace.CurrentCamera
+	local watching = phase ~= nil
+		and CONF.watching[phase] == true
+		and camera ~= nil
+		and camera.CameraType == Enum.CameraType.Scriptable
+	if watching or phase == "MatchEnd" or phase == "Replay" or phase == "Cancelled" then
+		hide(true)
+	elseif
+		(phase ~= nil and phase ~= "Waiting")
+		or player:GetAttribute("LoadingScreen") == true
+		or player:GetAttribute("DuelLoading") == true
+	then
+		show() -- in Waiting it sits under the loading screen, ready for when that fades
+	end
+end
+
+function MatchBackdropController.start()
+	task.spawn(function()
+		while true do
+			local ok, err = pcall(step)
+			if not ok then
+				warn("[MatchBackdrop]", err)
+			end
+			task.wait()
+		end
+	end)
+end
+
+return MatchBackdropController

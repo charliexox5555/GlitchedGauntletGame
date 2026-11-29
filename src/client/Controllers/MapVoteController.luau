@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
+local LoadingConfig = require(ReplicatedStorage.Shared.Config.Loading)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiLayout = require(ReplicatedStorage.Shared.UiLayout)
@@ -44,6 +45,7 @@ local TeamColor = require(script.Parent.Parent.Util.TeamColor)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 
 local CameraController = require(script.Parent.CameraController)
+local MapLoadController = require(script.Parent.MapLoadController)
 
 local MapVoteController = {}
 
@@ -636,6 +638,7 @@ function MapVoteController.start()
 	end
 	-- Sent again every READY_RESEND s until acknowledged, but the ack is looked for every READY_POLL s, so the loading
 	-- screen closes as soon as the server has it (it used to sleep the full 0.5 s after each send).
+	MapLoadController.waitForPictures(LoadingConfig.picturesWait) -- no blank cards when the vote opens
 	local READY_RESEND, READY_POLL = 0.5, 0.05
 	local ready = Net.event("MatchReady")
 	local resendAt = 0

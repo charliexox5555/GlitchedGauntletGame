@@ -370,6 +370,10 @@ return table.freeze({
 	-- How long to wait for a player's own description before falling back to
 	-- the plain standard body (seconds), and how often to retry.
 	FETCH_TIMEOUT = 6,
+	-- A player's match body is built once and cloned for every spawn (CharacterService.spawnBody): tries at building
+	-- it, and how much of the lobby spawn's width a respawn may land on.
+	BUILD_TRIES = 4,
+	LOBBY_SPREAD = 0.35,
 	-- A spawned body missing a skinned-body part (an asset that didn't load) is re-applied after these waits
 	-- (seconds), then logged as failed (CharacterService, shared/HealthLog).
 	BODY_RETRY = table.freeze({ 1, 3 }),

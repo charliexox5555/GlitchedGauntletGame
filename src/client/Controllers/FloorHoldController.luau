@@ -15,9 +15,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
+local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 
@@ -26,6 +28,7 @@ local FloorHoldController = {}
 local HOLD = Config.FLOOR_HOLD
 local player = Players.LocalPlayer
 local tokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local FACE_FRAMES = 4 -- frames the first look is held (the camera scripts set their own on a new body)
 local REPORTS = 40 -- BodyReady sends at most, per hold
 local HELD = "FloorHeld" -- local attribute on a root this controller anchored (client-set, never replicated)
 
@@ -68,6 +71,30 @@ local function report(character: Model, spot: CFrame?, my: number)
 		tries += 1
 		Net.event("BodyReady"):FireServer(character, spot.Position)
 		task.wait(HOLD.resend)
+	end
+end
+
+-- Looking down the spawn's own way (at the enemy's end) as the fighter first stands there, once per body: the
+-- first-person camera keeps whatever way it was looking before the body moved.
+local faced: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function face(character: Model, spot: CFrame)
+	if faced[character] then
+		return
+	end
+	faced[character] = true
+	local look = spot.LookVector
+	for _ = 1, FACE_FRAMES do
+		local camera = workspace.CurrentCamera
+		if
+			not camera
+			or camera.CameraType == Enum.CameraType.Scriptable
+			or player.Character ~= character
+			or not MatchState.isSpawnHold()
+		then
+			return
+		end
+		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, camera.CFrame.Position + look)
+		RunService.RenderStepped:Wait()
 	end
 end
 
@@ -122,6 +149,9 @@ local function hold(character: Model)
 						if moved then ", moved itself to its spawn" else ""
 					)
 				)
+			end
+			if spot then
+				task.spawn(face, character, spot)
 			end
 			report(character, spot, my)
 			return

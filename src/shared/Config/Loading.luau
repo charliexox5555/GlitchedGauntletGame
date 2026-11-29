@@ -45,6 +45,15 @@ return table.freeze({
 	groundProbe = 40,
 	duelMin = 0.6, -- the pad-duel short version
 	duelMax = 8,
+	-- The dark background behind the vote and the first pick (Controllers/MatchBackdropController): under the pick
+	-- screen (DisplayOrder 8), over the HUD. `watching`: phases a mid-fight joiner spectates in.
+	backdrop = table.freeze({
+		order = 7,
+		fadeOut = 0.45,
+		watching = table.freeze({ Live = true, SuddenDeath = true, RoundEnd = true }) :: { [string]: boolean },
+	}),
+	-- The vote's pictures are on this device before the vote starts (its clock waits for the ready signal), at most:
+	picturesWait = 4,
 	-- In a match, a fighter that isn't on this screen when the round needs it: the cover goes up after this long and
 	-- stays until it is there, at most arrivalMax (Controllers/DuelLoadingController).
 	arrivalAfter = 0.2,

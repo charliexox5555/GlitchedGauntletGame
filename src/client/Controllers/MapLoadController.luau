@@ -24,6 +24,8 @@ local player = Players.LocalPlayer
 local MAX_LISTED = 3 -- failed ids written into a warning
 local seen: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
+local picturesDone = false
+
 local function preloadVotePictures()
 	local images: { string } = {}
 	for _, entry in MatchConfig.MAPS do
@@ -34,6 +36,15 @@ local function preloadVotePictures()
 	end
 	if #images > 0 then
 		pcall(ContentProvider.PreloadAsync, ContentProvider, images)
+	end
+	picturesDone = true
+end
+
+-- The vote's pictures are here (or `limit` seconds passed).
+function MapLoadController.waitForPictures(limit: number)
+	local by = os.clock() + limit
+	while not picturesDone and os.clock() < by do
+		task.wait(0.05)
 	end
 end
 
