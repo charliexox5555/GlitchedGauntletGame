@@ -373,6 +373,8 @@ return table.freeze({
 	-- A player's match body is built once and cloned for every spawn (CharacterService.spawnBody): tries at building
 	-- it, and how much of the lobby spawn's width a respawn may land on.
 	BUILD_TRIES = 4,
+	-- Seconds before each more go at a player's own body (or the plain one) that isn't whole yet.
+	OWN_RETRY = table.freeze({ 2, 5, 10, 20, 40 }),
 	LOBBY_SPREAD = 0.35,
 	-- A spawned body missing a skinned-body part (an asset that didn't load) is re-applied after these waits
 	-- (seconds), then logged as failed (CharacterService, shared/HealthLog).

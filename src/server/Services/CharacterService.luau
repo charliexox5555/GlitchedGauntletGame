@@ -95,6 +95,8 @@ end
 local ownBodies: { [Player]: Model } = {}
 local plainBody: Model? = nil
 
+-- A whole body (every skinned part really loaded), or nil after Avatar.BUILD_TRIES tries. A broken one is never
+-- kept: each spawn's clone of it would be re-dressed for seconds (verifyBody).
 local function buildBody(desc: HumanoidDescription): Model?
 	for attempt = 1, Avatar.BUILD_TRIES do
 		local ok, result = pcall(function(): Model
@@ -105,11 +107,10 @@ local function buildBody(desc: HumanoidDescription): Model?
 			return api:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 		end)
 		if ok and typeof(result) == "Instance" then
-			-- a body-part asset that failed comes back as a default limb: worth another try, never worth no body
-			if #MatchBody.missingParts(result) == 0 or attempt == Avatar.BUILD_TRIES then
+			if #MatchBody.missingParts(result) == 0 then
 				return result
 			end
-			result:Destroy()
+			result:Destroy() -- a body-part asset that failed comes back as a default limb
 		elseif not ok then
 			HealthLog.problem("body build failed", nil, `try {attempt}: {result}`)
 		end
@@ -118,28 +119,97 @@ local function buildBody(desc: HumanoidDescription): Model?
 	return nil
 end
 
+-- Tried until it's there: with neither body built, every spawn would wait on Roblox's own load.
 local function keepPlainBody()
-	plainBody = buildBody(MatchBody.description(nil))
+	local attempt = 0
+	while not plainBody do
+		plainBody = buildBody(MatchBody.description(nil))
+		if not plainBody then
+			attempt += 1
+			HealthLog.problem("plain body not built", nil, `go {attempt}`)
+			task.wait(Avatar.OWN_RETRY[math.min(attempt, #Avatar.OWN_RETRY)])
+		end
+	end
 end
 
+-- How many hats and hair pieces `body` is short of its description: some assets didn't come.
+local function accessoriesMissing(body: Model, desc: HumanoidDescription): number
+	local ok, wanted = pcall(function()
+		return #desc:GetAccessories(true)
+	end)
+	local worn = 0
+	for _, child in body:GetChildren() do
+		if child:IsA("Accessory") then
+			worn += 1
+		end
+	end
+	return if ok then math.max(wanted - worn, 0) else 0
+end
+
+-- The player's own body, kept for every spawn. Roblox's avatar service can be slow or fail: until it's whole it is
+-- tried again in the background (Avatar.OWN_RETRY), and a better one replaces the kept one for the next spawn. It
+-- used to be one go: a slow join meant the plain body, and the spawn's wait for it, for the whole session.
 local function keepOwnBody(player: Player)
 	local started = os.clock()
 	task.wait(loadTest())
-	local desc = CharacterService.standardDescription(player)
-	if player.Parent ~= Players then
-		return
+	for attempt = 1, #Avatar.OWN_RETRY + 1 do
+		local desc = CharacterService.standardDescription(player)
+		if player.Parent ~= Players then
+			return
+		end
+		local known = ownDescriptions[player]
+		local body = buildBody(desc)
+		-- An oversized own head is swapped here, once, not on every clone (MatchBody.dress).
+		local swap = if body then MatchBody.standardHead(body, desc) else nil
+		if body and swap then
+			local plainHeaded = buildBody(swap)
+			if plainHeaded then
+				body:Destroy()
+				body, desc = plainHeaded, swap
+			end
+		end
+		if player.Parent ~= Players then
+			if body then
+				body:Destroy()
+			end
+			return
+		end
+		if body then
+			local missing = accessoriesMissing(body, desc)
+			local old = ownBodies[player]
+			ownBodies[player] = body
+			if old then
+				old:Destroy()
+			end
+			HealthLog.stage(
+				"own body built",
+				player,
+				string.format(
+					"%.1fs try %d%s%s",
+					os.clock() - started,
+					attempt,
+					if known then "" else ", avatar not fetched",
+					if missing > 0 then `, {missing} accessories missing` else ""
+				)
+			)
+			if known and missing == 0 then
+				return
+			end
+		else
+			HealthLog.problem("own body not built", player, `try {attempt}`)
+		end
+		local pause = Avatar.OWN_RETRY[attempt]
+		if not pause then
+			return
+		end
+		task.wait(pause)
+		if player.Parent ~= Players then
+			return
+		end
+		if not ownDescriptions[player] then
+			fetchOwn(player)
+		end
 	end
-	local body = buildBody(desc)
-	if not body then
-		HealthLog.problem("own body not built", player)
-		return
-	end
-	if player.Parent ~= Players then
-		body:Destroy()
-		return
-	end
-	ownBodies[player] = body
-	HealthLog.stage("own body built", player, string.format("%.1fs", os.clock() - started))
 end
 
 -- A new body for `player` standing at `at`, at once (nil: none is built yet, after waiting `waitFor` seconds for
@@ -166,7 +236,9 @@ function CharacterService.spawnBody(
 		return nil
 	end
 	body.Name = player.Name
-	body.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	-- Always on its own player's screen, whatever is still streaming in; whole or not at all on everyone else's.
+	body.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer
+	body:AddPersistentPlayer(player)
 	humanoid.DisplayName = player.DisplayName
 	spawnedStandard[body] = true
 	body:PivotTo(at)
@@ -595,12 +667,13 @@ function CharacterService.spawn(player: Player)
 	end
 	-- With CharacterAutoLoads off a player whose every try fails never gets a character (a join that "doesn't
 	-- load"), so the tries back off and the last failure is logged.
-	-- Back from a match, or a respawn: the body is already built (a first join, with no body yet, loads one).
+	-- Back from a match, or a respawn: their own body, else the plain one at once (a first join, with no body yet,
+	-- loads one). Roblox's own load took 2-20 s here live, behind the going-home cover.
 	local lobby = workspace:FindFirstChild("LobbyV5")
 	local pad = lobby and lobby:FindFirstChild("LobbyV5Spawn")
 	if
 		ServerRole.isLobby()
-		and ownBodies[player]
+		and (ownBodies[player] or player.Character)
 		and pad
 		and pad:IsA("BasePart")
 		and not abortedLobbySpawn(player)

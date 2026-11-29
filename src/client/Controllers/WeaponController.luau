@@ -47,6 +47,7 @@ local Types = require(Shared.Types)
 local VM = require(Shared.Config.Viewmodel)
 local Weapons = require(Shared.Config.Weapons)
 local GunLevels = require(Shared.GunLevels)
+local HealthLog = require(Shared.HealthLog)
 
 local AudioController = require(script.Parent.AudioController)
 local BottomHud = require(script.Parent.Parent.Util.BottomHud)
@@ -133,6 +134,13 @@ local lastPitchSent = 0
 local lastAimingSent = false
 local lastStateSent = ""
 local alive = false
+-- Empty hands (checkArmed): the phases a living fighter must hold a gun in (the select is still handing them out),
+-- how long nothing may be up, how often it looks, and the least time between two asks to the server (Combat.RATE
+-- WeaponState).
+local ARMED_PHASES: { [string]: boolean } = { Countdown = true, Live = true, SuddenDeath = true }
+local UNARMED_WAIT = 0.8
+local CHECK_EVERY = 0.25
+local ASK_EVERY = 0.6
 -- Spread seeds come from the server's sequence (see Util/Spread.seedFor).
 local seedBase = 0
 local shotIndex = 0
@@ -1765,8 +1773,8 @@ end
 
 -- The server sends a fresh WeaponState for every new character, so the
 -- loadout is rebuilt from that; here we only track life and death.
--- The end of a life: dying, or a respawn without dying (LoadCharacter). The
--- next life's WeaponState then equips (and first-draws) from scratch.
+-- The end of a life: dying, or a respawn without dying. The next life's
+-- WeaponState then equips (and first-draws) from scratch.
 local function endLife()
 	meleeEpoch += 1
 	alive = false
@@ -1787,13 +1795,47 @@ local function endLife()
 	setScoped(false)
 end
 
+-- Asks the server for our loadout (WeaponState comes back). A new body's own WeaponState is sent the moment the
+-- server makes it, so it can land before that body reaches this screen, and the old body's end then cleared it:
+-- no hands and no gun for the whole round (owner 2026-11-29). So every new body asks.
+local lastAsk = -math.huge
+local function askLoadout(): boolean
+	local now = os.clock()
+	if now - lastAsk < ASK_EVERY then
+		return false
+	end
+	lastAsk = now
+	Net.event("WeaponState"):FireServer()
+	return true
+end
+
+local life: Model? = nil -- the body this life is in
+
 local function onCharacter(character: Model)
+	if life and life ~= character then
+		endLife() -- the last body's own removal may come later, or never
+	end
+	life = character
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
-	if not humanoid then
+	if not humanoid or life ~= character then
 		return
 	end
-	alive = true
-	Health.onDowned(humanoid, endLife)
+	alive = not Health.isDowned(humanoid)
+	Health.onDowned(humanoid, function()
+		if life == character then
+			endLife()
+		end
+	end)
+	lastAsk = -math.huge
+	askLoadout()
+end
+
+local function onRemoving(character: Model)
+	-- Only this life's body ends it: the last one's removal can arrive after the new one is here.
+	if life == nil or life == character then
+		life = nil
+		endLife()
+	end
 end
 
 -- Going down is also polled: in Studio tests (2026-11-07) the Downed
@@ -1803,6 +1845,50 @@ local function pollDowned()
 	if alive and Health.isDowned(player.Character) then
 		endLife()
 	end
+end
+
+-- Nobody fights with empty hands: a living body with no gun up (whatever was lost on the way) is put right here
+-- within a second, and logged.
+local unarmedSince: number? = nil
+local function checkArmed()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local phase = MatchState.phase()
+	local zone = PlayZone.get(player)
+	local due = zone == "Range"
+		or (zone == "Match" and phase ~= nil and ARMED_PHASES[phase] == true)
+	if
+		not due
+		or spectating
+		or not (character and humanoid and character:IsDescendantOf(Workspace))
+		or Health.isDowned(humanoid)
+		or (alive and equipped and slots[equipped] and ViewmodelController.isEquipped())
+	then
+		unarmedSince = nil
+		return
+	end
+	local now = os.clock()
+	local from = unarmedSince or now
+	unarmedSince = from
+	if now - from < UNARMED_WAIT then
+		return
+	end
+	local why = if not alive
+		then "not alive here"
+		elseif not (equipped and slots[equipped]) then "no loadout"
+		else "nothing drawn"
+	if life ~= character then
+		task.spawn(onCharacter, character)
+	elseif not alive then
+		alive = true
+		askLoadout()
+	elseif equipped and slots[equipped] then
+		applyEquip(equipped)
+	elseif not askLoadout() then
+		return
+	end
+	unarmedSince = now -- once more after UNARMED_WAIT if it didn't help
+	HealthLog.problem("empty hands, arming again", player, `{phase} {why}`)
 end
 
 function WeaponController.start()
@@ -1880,13 +1966,23 @@ function WeaponController.start()
 	Net.event("HitConfirm").OnClientEvent:Connect(onHitConfirm)
 
 	player.CharacterAdded:Connect(onCharacter)
-	player.CharacterRemoving:Connect(endLife)
+	player.CharacterRemoving:Connect(onRemoving)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
+	else
+		askLoadout()
 	end
-	weaponState:FireServer()
 	RunService:BindToRenderStep("GGWeapons", Enum.RenderPriority.Input.Value + 1, update)
 	RunService.Heartbeat:Connect(pollDowned)
+	task.spawn(function()
+		while true do
+			task.wait(CHECK_EVERY)
+			local ok, err = pcall(checkArmed)
+			if not ok then
+				warn("[WeaponController]", err)
+			end
+		end
+	end)
 	-- Studio only: the Workspace attribute DevAction ("inspect", "reload",
 	-- "draw" = draw again, "fire" = one shot, or a slot name to switch to)
 	-- runs that action, DevHold (true) holds the trigger, and DevAim (true)

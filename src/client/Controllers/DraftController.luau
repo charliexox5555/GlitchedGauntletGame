@@ -20,6 +20,7 @@ local Mods = require(ReplicatedStorage.Shared.Mods)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local CoreUi = require(ReplicatedStorage.Shared.CoreUi)
+local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local InputGlyphs = require(ReplicatedStorage.Shared.InputGlyphs)
 local InputMode = require(ReplicatedStorage.Shared.InputMode)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
@@ -86,6 +87,14 @@ local selectedAbility: string? = nil
 local isOpen = false
 local locked = false
 local shownHint = ""
+-- The round whose pick this client has (shown, hidden or done): a pick phase with another round asks for its cards.
+local offerRound: number? = nil
+local offerAt = 0 -- os.clock() the cards came
+local pickSince: number? = nil -- os.clock() the running pick phase was first seen without its cards
+local askedAt = -math.huge
+local ASK_AFTER = 0.5 -- seconds of a pick phase with no cards before asking for them...
+local ASK_EVERY = 0.8 -- ...and between asks (Config/Match RATE DraftPick)
+local EARLY = 2 -- seconds cards may be here before the phase says so
 
 local function setOpen(value: boolean)
 	if isOpen == value then
@@ -590,6 +599,8 @@ local function showScreen(o: MatchState.DraftOffer)
 			end,
 		}
 	end
+	table.clear(gunCards)
+	table.clear(abilityCards)
 	DraftScreen.show(screenView(o), {
 		gun = function(i: number)
 			local c = gunCards[i]
@@ -664,13 +675,14 @@ local function showScreen(o: MatchState.DraftOffer)
 end
 
 local function show(o: MatchState.DraftOffer)
+	offerRound = o.round
+	offerAt = os.clock()
+	pickSince = nil
 	if o.hidden then
 		-- A new player's first round (Config/Onboarding SCRIPT): no pick screen, the kit is already on.
 		offer = nil
 		return
 	end
-	table.clear(gunCards)
-	table.clear(abilityCards)
 	offer = o
 	-- Something is always selected, so doing nothing is a fine choice.
 	selectedGun = o.gun or o.guns[1] or (o.ownedGuns and o.ownedGuns[1])
@@ -684,10 +696,39 @@ local function show(o: MatchState.DraftOffer)
 	end
 end
 
--- The screen closes once you've locked in, or when the draft ends.
+-- The screen follows the state, not the order things arrive in: open while the pick is running, its cards are here
+-- and you haven't locked in. (It only ever closed, on the first thing that looked over: cards that came before the
+-- phase did were shut for good. Owner 2026-11-29: "my picks ... does not load up".)
 local function syncVisibility()
-	if MatchState.phase() ~= "Draft" or StateValues.get(player, "DraftLocked") == true then
+	local phase = MatchState.phase()
+	if phase ~= "Draft" and os.clock() - offerAt > EARLY then
+		offer = nil -- that pick is over
+	end
+	if phase == "Vote" or phase == "Waiting" or phase == "MatchEnd" then
+		offerRound = nil -- the next match counts its rounds from 1 again
+	end
+	local o = offer
+	if not o or StateValues.get(player, "DraftLocked") == true then
 		setOpen(false)
+	elseif phase == "Draft" and not isOpen and not locked and DraftScreen.active() then
+		showScreen(o)
+	end
+end
+
+-- A pick running with no cards for its round (a lost or early message, a late start): ask for them.
+local function askForCards()
+	local round = MatchState.get("Round")
+	if MatchState.phase() ~= "Draft" or typeof(round) ~= "number" or offerRound == round then
+		pickSince = nil
+		return
+	end
+	local now = os.clock()
+	local from = pickSince or now
+	pickSince = from
+	if now - from >= ASK_AFTER and now - askedAt >= ASK_EVERY then
+		askedAt = now
+		HealthLog.problem("no cards yet, asking", player, `round {round}`)
+		Net.event("DraftPick"):FireServer("Sync")
 	end
 end
 
@@ -707,41 +748,33 @@ function DraftController.start()
 		end
 	end)
 	-- An offer that landed before the screen bound opens once it does.
-	DraftScreen.start(nil, function()
-		local o = offer
-		if
-			o
-			and not locked
-			and MatchState.phase() == "Draft"
-			and StateValues.get(player, "DraftLocked") ~= true
-		then
-			o.gun, o.ability = selectedGun, selectedAbility
-			show(o)
-		end
-	end)
+	DraftScreen.start(nil, syncVisibility)
 	Net.event("DraftOffer").OnClientEvent:Connect(function(o: MatchState.DraftOffer)
 		-- Queued while this client was starting up: that draft is already over.
-		if o.endsAt > workspace:GetServerTimeNow() then
+		local round = MatchState.get("Round")
+		if
+			o.endsAt > workspace:GetServerTimeNow()
+			or (MatchState.phase() == "Draft" and o.round == round)
+		then
 			show(o)
+			task.delay(EARLY + 0.1, syncVisibility)
 		end
 	end)
 	MatchState.changed("Phase"):Connect(syncVisibility)
 	StateValues.changed(player, "DraftLocked"):Connect(syncVisibility)
 	UiSound.preload()
 	UserInputService.InputBegan:Connect(onKey)
-	-- The hint counts down your default pick in the last seconds.
+	-- The hint counts down your default pick in the last seconds; a pick with no cards asks for them (also when this
+	-- client started up mid-draft).
 	task.spawn(function()
 		while true do
 			task.wait(0.25)
 			if isOpen then
 				updateHint()
 			end
+			askForCards()
 		end
 	end)
-	-- Started up mid-draft: ask for the cards.
-	if MatchState.phase() == "Draft" then
-		Net.event("DraftPick"):FireServer("Sync")
-	end
 end
 
 return DraftController

@@ -1083,9 +1083,16 @@ function WeaponService.init()
 	Net.event("Reload").OnServerEvent:Connect(onReload)
 	Net.event("PickWeapon").OnServerEvent:Connect(onPickWeapon)
 	Net.event("WeaponState").OnServerEvent:Connect(function(player: Player)
-		if PlayZone.isArmed(player) and limiter:allow(player, "WeaponState") then
-			sendState(player, true)
+		if not (PlayZone.isArmed(player) and limiter:allow(player, "WeaponState")) then
+			return
 		end
+		-- Alive with nothing in hand is never right (a death clears the hand, a new body fills it): arm them.
+		local state = states[player]
+		if not (state and state.equipped) and Health.isAlive(player.Character) then
+			WeaponService.giveLoadout(player)
+			return
+		end
+		sendState(player, true)
 	end)
 	Net.unreliable("Aim").OnServerEvent:Connect(onAim)
 end

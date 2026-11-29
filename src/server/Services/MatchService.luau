@@ -81,6 +81,10 @@ local firstMatch = false -- this match is a new player's first (isFirstMatch, se
 local onboardingMatch = false -- every real player is under Config.ONBOARDING_MATCHES (set in runMatch)
 -- The body each player's own client last said is on its screen with floor under it (BodyReady).
 local bodyReady: { [Player]: Model } = {}
+-- The body each player fights this round in. Only this one counts as "in the arena": a survivor's body from the
+-- last round used to pass every check while the new one was still being made, so the round went live and the body
+-- was swapped in the middle of the fight, with nothing in its hands (owner 2026-11-29).
+local roundBody: { [Player]: Model } = {}
 local limiter = RateLimit.new(Config.RATE)
 
 local enabled = false
@@ -261,7 +265,11 @@ local function onArena(player: Player): boolean
 		return false
 	end
 	local character = player.Character
-	if not character or character:GetAttribute("MatchId") ~= Context.id then
+	if
+		not character
+		or character ~= roundBody[player]
+		or character:GetAttribute("MatchId") ~= Context.id
+	then
 		return false
 	end
 	local map = MapService.map()
@@ -376,6 +384,7 @@ end
 -- What a body's client reads: whose match it is in, and the spot it belongs on.
 local function mark(character: Model, spawn: SpawnLocation?)
 	character:SetAttribute("MatchId", Context.id)
+	character:SetAttribute("BodySeen", nil) -- its client says so again (a body carried over from the last round)
 	if spawn then
 		local target = spotCFrame(spawn)
 		placedTries += 1
@@ -452,23 +461,40 @@ end
 -- Bodies this match made (spawnBody); anything else is a load Roblox finished late.
 local made: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
--- A body for this player, standing on its spot. With none built at all (the avatar service is down), Roblox's own
--- load: one at a time, so a slow one can never land on top of another.
+-- Players whose own body was already waited for once this match: from then on a spawn takes what is built (the
+-- plain one until theirs is), never `ownWait` again at every round.
+local ownWaited: { [Player]: boolean } = {}
+
+-- A body for this player, standing on its spot. With none built at all (the avatar service is down), the one they
+-- have carries on, healed; only with none of those, Roblox's own load: one at a time, so a slow one can never land
+-- on top of another.
 local function newBody(player: Player, spawn: SpawnLocation?, attempt: number): (Model?, string?)
 	if spawn then
 		local at = spotCFrame(spawn)
-		local body = CharacterService.spawnBody(
-			player,
-			at,
-			if attempt == 1 then Config.ARENA_SPAWN.ownWait else 0,
-			function(new)
-				made[new] = true
-				mark(new, spawn)
-			end
-		)
+		local waitFor = if ownWaited[player] then 0 else Config.ARENA_SPAWN.ownWait
+		ownWaited[player] = true
+		local body = CharacterService.spawnBody(player, at, waitFor, function(new)
+			made[new] = true
+			roundBody[player] = new
+			mark(new, spawn)
+		end)
 		if body then
 			bindMovement(player, at)
 			return body, nil
+		end
+		local kept = player.Character
+		local humanoid = kept and kept:FindFirstChildOfClass("Humanoid")
+		if
+			kept
+			and humanoid
+			and kept:GetAttribute("MatchId") == Context.id
+			and Health.isAlive(humanoid)
+			and place(player, kept, spawn)
+		then
+			HealthLog.problem("no body built, keeping the last one", player, Context.id)
+			HealthService.set(humanoid, Health.max(humanoid))
+			roundBody[player] = kept
+			return kept, nil
 		end
 	end
 	local ok, got = pcall(CharacterService.loadCharacter, player, attempt == SPAWN_TRIES)
@@ -478,6 +504,7 @@ local function newBody(player: Player, spawn: SpawnLocation?, attempt: number): 
 	local body = player.Character
 	if body then
 		made[body] = true
+		roundBody[player] = body
 		place(player, body, spawn)
 	end
 	return body, nil
@@ -525,6 +552,7 @@ local function onMatchBody(player: Player, character: Model)
 		return
 	end
 	HealthLog.problem("late body from an old load", player, `{Context.id} {MatchState.phase()}`)
+	roundBody[player] = character
 	local phase = MatchState.phase()
 	if phase == "Draft" or phase == "Countdown" or not last then
 		if place(player, character, spawn) then
@@ -548,6 +576,7 @@ local function spawnPlayer(player: Player, spawn: SpawnLocation?)
 	local mySpawn = os.clock()
 	spawning[player] = mySpawn
 	spotOf[player] = spawn :: any
+	bodyReady[player] = nil
 	local okRun, runErr = pcall(function()
 		player.RespawnLocation = if Context.ownsServer then spawn else nil
 		local map = MapService.map()
@@ -639,6 +668,7 @@ end
 -- Everyone back at their end with full health. Bots take the spawns after
 -- their team's players, and head for the other end when they know nothing.
 local function spawnEveryone()
+	table.clear(roundBody) -- last round's bodies don't count any more
 	spawnPlayers(function()
 		return true
 	end)
@@ -1409,6 +1439,8 @@ local function onLeave(player: Player)
 	spawning[player] = nil
 	spotOf[player] = nil
 	bodyReady[player] = nil
+	roundBody[player] = nil
+	ownWaited[player] = nil
 	limiter:forget(player)
 	-- Leaving a match before its end is a loss (Progression.md).
 	local leftTeam = participants[player.UserId]

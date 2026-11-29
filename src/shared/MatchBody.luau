@@ -597,6 +597,25 @@ local function smoothPart(part: Instance)
 	end
 end
 
+-- `desc` with the standard head when `model`'s own one is oversized (Config/Avatar HEAD_LIMIT), else nil.
+function MatchBody.standardHead(model: Model, desc: HumanoidDescription): HumanoidDescription?
+	local head = model:FindFirstChild("Head")
+	if
+		not MatchBody.usesSkinnedBody()
+		or desc.Head == Avatar.STANDARD_HEAD
+		or not (head and head:IsA("BasePart"))
+		or not oversized(head.Size)
+	then
+		return nil
+	end
+	local swapped = desc:Clone()
+	swapped.Head = Avatar.STANDARD_HEAD
+	if swapped.Face == 0 then
+		swapped.Face = Avatar.DEFAULT_FACE
+	end
+	return swapped
+end
+
 local function finishSkinnedBody(model: Model)
 	if model:GetAttribute("BodyS15") == true then
 		return
