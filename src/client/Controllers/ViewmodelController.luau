@@ -2061,10 +2061,6 @@ function ViewmodelController.dryFire()
 	end
 end
 
-function ViewmodelController.isHidden(): boolean
-	return hidden
-end
-
 -- The shot snap's peak as a share of what a shot adds (slow minus fast
 -- exponential, attack a and decay d seconds), so SHOT_PUNCH stays the peak.
 local function snapPeak(a: number, d: number): number

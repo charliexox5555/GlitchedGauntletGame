@@ -52,11 +52,6 @@ function QueueState.elapsed(): number
 	return if since then math.max(0, workspace:GetServerTimeNow() - since) else 0
 end
 
-function QueueState.startsIn(): number
-	local at = num(StateValues.get(player, "QueueStartsAt"))
-	return if at then math.max(0, at - workspace:GetServerTimeNow()) else 0
-end
-
 function QueueState.count(mode: string): number
 	return num(StateValues.get(LobbyNet.folder, LobbyNet.countAttribute(mode))) or 0
 end

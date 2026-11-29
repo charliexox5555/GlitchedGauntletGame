@@ -767,14 +767,6 @@ function StimFx.clearAll()
 	end
 end
 
--- Seconds of stim (Stimmed or Strong Stim) we have left (0 = none), for the HUD.
-function StimFx.stimmedLeft(): number
-	local character = player.Character
-	local untilT =
-		math.max(Status.until_(character, "Stimmed"), Status.until_(character, "StimStrong"))
-	return math.max(untilT - Workspace:GetServerTimeNow(), 0)
-end
-
 -- Whether our stim right now is Strong Stim (the HUD's label).
 function StimFx.strong(): boolean
 	return Status.active(player.Character, "StimStrong", Workspace:GetServerTimeNow())

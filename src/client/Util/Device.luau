@@ -86,11 +86,6 @@ function Device.phoneBarSpan(): (number, number)
 	return 12, right
 end
 
-function Device.phoneBarScale(): number
-	local left, right = Device.phoneBarSpan()
-	return math.min(Device.phoneHudScale(), (right - left) / Device.BAR_SIZE.X)
-end
-
 function Device.touch(): boolean
 	return InputMode.touchCapable()
 end

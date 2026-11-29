@@ -602,11 +602,6 @@ function FrostFx.step()
 	end
 end
 
--- Seconds of Hinder we have left (0 = none), for the HUD.
-function FrostFx.hinderedLeft(): number
-	return math.max(Status.until_(player.Character, "Hinder") - Workspace:GetServerTimeNow(), 0)
-end
-
 -- Round over: the bursts' crystals and floor frost fade, every Hinder on
 -- screen ends (the next step frees the body ice and mist as usual) and our
 -- corners and cold loop fade out (no recover sound).

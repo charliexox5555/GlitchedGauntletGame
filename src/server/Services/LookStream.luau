@@ -112,13 +112,6 @@ function LookStream.push(holder: Instance, t: number, yaw: number, pitch: number
 	end
 end
 
--- How late `holder`'s samples reach the server (seconds, smoothed): their
--- look at time t matches what the server saw of them at about t + lag.
-function LookStream.lagOf(holder: Instance): number
-	local ring = rings[holder]
-	return if ring then ring.lag else 0
-end
-
 -- The samples between `from` and `to` (server time), oldest first: the
 -- final-kill replay's view of the killer.
 function LookStream.window(holder: Instance, from: number, to: number): { Sample }

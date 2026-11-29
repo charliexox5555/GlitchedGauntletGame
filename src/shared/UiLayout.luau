@@ -293,14 +293,6 @@ local function applyTo(o: GuiObject, family: Family)
 	end
 end
 
--- The Scale for a ScreenScale UIScale in `gui` now.
-function UiLayout.screenScaleFor(gui: Instance, boostOwner: Instance?): number
-	local family = UiLayout.family()
-	local height = if gui:IsA("ScreenGui") then gui.AbsoluteSize.Y else viewport().Y
-	return (height / UiLayout.DESIGN_HEIGHT)
-		* (if boostOwner then boostOf(boostOwner, family) else 1)
-end
-
 -- Applies `family`'s overrides to every GuiObject under `root`, as if the
 -- screen were `height` px tall (tools/studio/modules/UiDeviceSheet previews).
 function UiLayout.applyAs(root: Instance, family: Family, height: number)

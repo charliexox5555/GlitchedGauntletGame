@@ -67,21 +67,6 @@ function Kit.shadeOf(obj: Instance): UIGradient
 	return shade
 end
 
--- A soft dark copy behind display text over art (a text shadow without blur).
-function Kit.textShadow(label: TextLabel, drop: number?): TextLabel
-	local shadow = label:Clone()
-	for _, c in shadow:GetChildren() do
-		c:Destroy()
-	end
-	shadow.Name = label.Name .. "Shadow"
-	shadow.TextColor3 = C.shadow
-	shadow.TextTransparency = 0.55
-	shadow.Position = label.Position + UDim2.fromOffset(0, drop or 3)
-	shadow.ZIndex = math.max(1, label.ZIndex - 1)
-	shadow.Parent = label.Parent
-	return shadow
-end
-
 function Kit.corner(parent: Instance, radius: number): UICorner
 	-- Keep every kit stroke a whole number of DRAWN pixels at `scale` (UIScale
 	-- scales UIStroke: a 2 px stroke at 0.83 would draw a soft 1.66 px). Strokes
@@ -442,27 +427,6 @@ function Kit.tag(
 	})
 	apply(tag, props)
 	return tag
-end
-
--- A keyboard key chip ("1", "ENTER").
-function Kit.keyChip(parent: Instance, content: string, props: { [string]: any }?): Frame
-	local chip = Kit.make("Frame", {
-		Name = "Key",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 32),
-		BackgroundColor3 = C.surfaceDeep,
-		BackgroundTransparency = A.deep,
-		BorderSizePixel = 0,
-	}, parent)
-	Kit.corner(chip, Style.RADIUS.sm)
-	Kit.stroke(chip, C.stroke, 0.78)
-	Kit.make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, chip)
-	Kit.text(chip, content, "labelS", {
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1),
-	})
-	apply(chip, props)
-	return chip
 end
 
 -- A thin rounded rule.
