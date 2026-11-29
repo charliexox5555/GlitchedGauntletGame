@@ -500,6 +500,15 @@ function StatsService.roundDamageTaken(team: number): number
 	return roundDamageTaken[team] or 0
 end
 
+-- One player's totals this match, from the server's hit records (Bots/SkillTrack).
+function StatsService.combat(userId: number): (number, number, number, number)
+	local e = entries["p" .. userId]
+	if not e then
+		return 0, 0, 0, 0
+	end
+	return e.dealt, e.taken, e.eliminations, e.deaths
+end
+
 -- Every line, with the MVP marked (most eliminations, then damage dealt).
 function StatsService.summary(): { Line }
 	local out: { Line } = {}

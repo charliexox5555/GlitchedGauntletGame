@@ -22,6 +22,18 @@ SettingsApply.TURN_RESET = 1.2
 -- Studs from Camera.Focus past which the camera orbits (third person) instead
 -- of turning in place (first person).
 SettingsApply.ORBIT_MIN = 1
+-- TOUCH LOOK (vault/02 Art/UI Mobile Controls.md -> Aim pass 2026-11-28). Roblox's touch camera turns 1 degree per
+-- pixel (0.66 up and down) whatever the zoom: one pixel of thumb is wider than a head at 40 studs, and aiming down
+-- sights never slowed it (the mouse gets Camera FOV scaling, touch didn't).
+SettingsApply.TOUCH_LOOK = {
+	-- Aimed in, the turn scales with the view: x tan(aimed FOV / 2) / tan(base FOV / 2), the mouse's rule...
+	zoomMin = 0.45, -- ...never under this (a scope has WHILE SCOPED on top)
+	-- FINE AIM (Settings): slow swipes turn finer. `fine` at `slow` degrees a second and under, rising to 1 (Roblox's
+	-- own speed) at `fast` and over, so a flick turns as far as ever.
+	fine = 0.55,
+	slow = 35,
+	fast = 220,
+}
 -- Viewmodel FOV: studs the gun moves along the line of sight per 100 % away
 -- from 100 % (80 % = 0.35 studs back, smaller; 120 % = 0.35 closer).
 SettingsApply.VIEWMODEL_DEPTH = 1.75

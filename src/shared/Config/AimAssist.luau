@@ -30,6 +30,16 @@ return table.freeze({
 	-- Tracking: while the aim moves, this share of a strafing target's motion
 	-- (as seen from the camera) is followed, x strength.
 	TRACK = 0.35,
+	-- Phones and tablets: a thumb is coarser than a stick, so the cone is wider and the pull and tracking a little
+	-- stronger (2026-11-28). Same rules: only while the aim moves, never a snap. Friction stays: FINE AIM
+	-- (Config/SettingsApply TOUCH_LOOK) already slows small swipes.
+	TOUCH = table.freeze({
+		CONE = 9,
+		INNER = 3.5,
+		PULL_HIP = 0.22,
+		PULL_ADS = 0.36,
+		TRACK = 0.5,
+	}),
 	-- A turn smaller than this (radians a frame) is not "moving the aim".
 	MOVING_TURN = 0.0004,
 
@@ -40,6 +50,8 @@ return table.freeze({
 	DYNAMIC_SHARE = 0.1,
 	DYNAMIC_MIN = 0.05,
 	DYNAMIC_MAX = 0.15,
+	-- Shotguns only auto shoot this close (studs): past it a blast is a wasted shell (Pump falloff starts at 29).
+	PELLET_REACH = 24,
 	-- CUSTOM never goes under this (seconds), whatever the slider says.
 	CUSTOM_MIN = 0.025,
 })

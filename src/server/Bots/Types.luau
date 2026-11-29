@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BotsConfig = require(ReplicatedStorage.Shared.Config.Bots)
 local Zone = require(script.Parent.Parent.Zone)
 local BotGun = require(script.Parent.BotGun)
+local BotLoadout = require(script.Parent.BotLoadout)
 
 export type Memory = {
 	model: Model,
@@ -60,6 +61,11 @@ export type Bot = {
 	profile: BotsConfig.Profile,
 	baseProfile: BotsConfig.Profile, -- restored outside bot-only escalations
 	botDuelAlpha: number,
+	level: number, -- on Config/Bots SKILL.ladder (Bots/AutoDifficulty)
+	persona: number, -- added to its side's level, so bots differ
+	guns: BotLoadout.History, -- what it brought this match (Bots/BotLoadout)
+	scopedSince: number?, -- os.clock() a scoped gun has been on its target
+	swapCheckAt: number, -- next time it may swap guns for the range (GUN_SWAP)
 	avatar: Model?, -- undressed clone template, fixed for the bot seat
 	avatarPending: boolean,
 	seat: Configuration, -- public roster fields, available before the bot body

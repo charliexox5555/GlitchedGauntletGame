@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.Bots)
+local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local Zone = require(script.Parent.Parent.Zone)
 
 local Nav = require(script.Parent.Nav)
@@ -18,6 +19,13 @@ local EYE = Vector3.yAxis * 3.5
 function Tactics.assignOpening(bot: Bot, taken: { [number]: boolean })
 	local roll = rng:NextNumber()
 	local flankWeight = bot.profile.tactics.flankChance * 0.65
+	-- the gun it brings has a say: a shotgun goes around, a sniper holds
+	local gun = if bot.guns.primary then Weapons.get(bot.guns.primary) else nil
+	if gun and gun.class == "Shotgun" then
+		flankWeight += Config.GUN_SWAP.shotgunFlank
+	elseif gun and gun.class == "Sniper" then
+		flankWeight *= Config.GUN_SWAP.sniperFlank
+	end
 	bot.openingStyle = if roll < flankWeight
 		then "Flanker"
 		elseif roll < flankWeight + 0.32 then "Controller"

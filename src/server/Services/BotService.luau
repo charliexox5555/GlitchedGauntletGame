@@ -19,6 +19,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BotsConfig = require(Shared.Config.Bots)
 local Combat = require(Shared.Config.Combat)
+local GunLoadout = require(Shared.GunLoadout)
 local Health = require(Shared.Health)
 local HealOrb = require(ReplicatedStorage.Shared.Mods.HealOrb)
 local Locker = require(Shared.Locker)
@@ -32,8 +33,10 @@ local Zone = require(script.Parent.Parent.Zone)
 
 local Bots = script.Parent.Parent.Bots
 local Aim = require(Bots.Aim)
+local AutoDifficulty = require(Bots.AutoDifficulty)
 local BotDraft = require(Bots.BotDraft)
 local BotGun = require(Bots.BotGun)
+local BotLoadout = require(Bots.BotLoadout)
 local BotMods = require(Bots.BotMods)
 local BotTypes = require(Bots.Types)
 local Brain = require(Bots.Brain)
@@ -133,26 +136,70 @@ local function pinOwner(root: BasePart): boolean
 	return ok and repinned
 end
 
--- This match's dynamic difficulty (BotService.setAuto from MatchService, Bots/AutoDifficulty).
-local autoName: string? = nil
+-- This match's bot level per side on the skill ladder (BotService.setAuto from MatchService, Bots/AutoDifficulty).
+local autoLevels: { number }? = nil
+
+-- A whole profile between two others: 0 = a, 1 = b, every number on the way.
+local function mixProfiles(a: any, b: any, t: number): any
+	local out: any = {}
+	for key, value in a do
+		out[key] = if typeof(value) == "table"
+			then mixProfiles(value, b[key], t)
+			else value + (b[key] - value) * t
+	end
+	return out
+end
+
+-- The profile at a level on Config/Bots SKILL.ladder (Bots/AutoDifficulty).
+local function ladderProfile(level: number): BotsConfig.Profile
+	local ladder = BotsConfig.SKILL.ladder
+	local at = math.clamp(level, 0, #ladder - 1)
+	local low = math.min(math.floor(at), #ladder - 2)
+	return mixProfiles(
+		BotsConfig.PROFILES[ladder[low + 1]],
+		BotsConfig.PROFILES[ladder[low + 2]],
+		at - low
+	)
+end
+
+-- A bot's level: its side's, a little up or down so bots differ (bot.persona).
+local function botLevel(team: number, persona: number): number?
+	local levels = autoLevels
+	local level = levels and levels[team]
+	return if level
+		then math.clamp(level + persona, BotsConfig.SKILL.floor, #BotsConfig.SKILL.ladder - 1)
+		else nil
+end
 
 -- The difficulty a new bot starts on: the admin panel's server-wide pick
 -- (Workspace "AdminBotDifficulty", set only by the server's AdminService), else
--- Studio's BotDifficulty, else the match's dynamic pick, else Config/Bots.DIFFICULTY.
-local function profile(): (BotsConfig.Profile, string)
+-- Studio's BotDifficulty, else the match's dynamic level, else Config/Bots.DIFFICULTY.
+-- Returns the profile, its name and its level on the skill ladder.
+local function fixedName(): string?
 	local admin = StateValues.get(workspace, "AdminBotDifficulty")
-	local wanted = StateValues.get(workspace, "BotDifficulty")
-	local auto = autoName
-	local name = if typeof(admin) == "string" and BotsConfig.PROFILES[admin]
-		then admin
-		elseif
-			RunService:IsStudio()
-			and typeof(wanted) == "string"
-			and BotsConfig.PROFILES[wanted]
-		then wanted
-		elseif auto and BotsConfig.PROFILES[auto] then auto
-		else BotsConfig.DIFFICULTY
-	return BotsConfig.PROFILES[name], name
+	if typeof(admin) == "string" and BotsConfig.PROFILES[admin] then
+		return admin
+	end
+	local wanted = workspace:GetAttribute("BotDifficulty")
+		or StateValues.get(workspace, "BotDifficulty")
+	if RunService:IsStudio() and typeof(wanted) == "string" and BotsConfig.PROFILES[wanted] then
+		return wanted
+	end
+	return nil
+end
+
+local function levelOf(name: string): number
+	return (table.find(BotsConfig.SKILL.ladder, name) or #BotsConfig.SKILL.ladder) - 1
+end
+
+local function profile(team: number, persona: number): (BotsConfig.Profile, string, number)
+	local fixed = fixedName()
+	local level = botLevel(team, persona)
+	if not fixed and level then
+		return ladderProfile(level), AutoDifficulty.name(level), level
+	end
+	local name = fixed or BotsConfig.DIFFICULTY
+	return BotsConfig.PROFILES[name], name, levelOf(name)
 end
 
 -- Admin panel (Services/AdminService in the lobby code, owner only): it writes
@@ -167,6 +214,7 @@ local function watchAdmin(bot: Bot)
 			bot.baseProfile = p
 			bot.botDuelAlpha = 0
 			bot.profile = p
+			bot.level = levelOf(name)
 			StateValues.set(bot.seat, "Difficulty", name)
 		end
 	end)
@@ -236,7 +284,8 @@ local function newBot(team: number): Bot
 	seat.Parent = folder
 	local inputs = buildInputs(owner)
 	owner.Parent = ownerFolder()
-	local startProfile, startName = profile()
+	local persona = rng:NextNumber(-1, 1) * BotsConfig.SKILL.persona
+	local startProfile, startName, startLevel = profile(team, persona)
 	StateValues.set(seat, "Difficulty", startName)
 	local bot: Bot = {
 		key = table.freeze({ name = name }),
@@ -244,6 +293,11 @@ local function newBot(team: number): Bot
 		team = team,
 		profile = startProfile,
 		baseProfile = startProfile,
+		level = startLevel,
+		persona = persona,
+		guns = BotLoadout.history(),
+		scopedSince = nil,
+		swapCheckAt = 0,
 		botDuelAlpha = 0,
 		avatar = nil,
 		avatarPending = true,
@@ -623,11 +677,11 @@ local function blendProfile(
 			errorFloor = lerp(ba.errorFloor, lowerBetter(ba.errorFloor, ta.errorFloor), alpha),
 			errorSettle = lerp(ba.errorSettle, lowerBetter(ba.errorSettle, ta.errorSettle), alpha),
 			trackLag = lerp(ba.trackLag, lowerBetter(ba.trackLag, ta.trackLag), alpha),
-			firstMisses = math.round(
-				lerp(ba.firstMisses, lowerBetter(ba.firstMisses, ta.firstMisses), alpha)
-			),
-			maxHitsPerSec = math.round(
-				lerp(ba.maxHitsPerSec, higherBetter(ba.maxHitsPerSec, ta.maxHitsPerSec), alpha)
+			firstMisses = lerp(ba.firstMisses, lowerBetter(ba.firstMisses, ta.firstMisses), alpha),
+			maxHitsPerSec = lerp(
+				ba.maxHitsPerSec,
+				higherBetter(ba.maxHitsPerSec, ta.maxHitsPerSec),
+				alpha
 			),
 			easeLowHealth = lerp(
 				ba.easeLowHealth,
@@ -640,6 +694,7 @@ local function blendProfile(
 				higherBetter(ba.recoilControl, ta.recoilControl),
 				alpha
 			),
+			scopeHold = lerp(ba.scopeHold, lowerBetter(ba.scopeHold, ta.scopeHold), alpha),
 		},
 		tactics = {
 			aggression = lerp(bt.aggression, higherBetter(bt.aggression, tt.aggression), alpha),
@@ -650,6 +705,7 @@ local function blendProfile(
 				alpha
 			),
 			flankChance = lerp(bt.flankChance, higherBetter(bt.flankChance, tt.flankChance), alpha),
+			swapChance = lerp(bt.swapChance, higherBetter(bt.swapChance, tt.swapChance), alpha),
 		},
 		mods = {
 			abilityUse = lerp(bm.abilityUse, higherBetter(bm.abilityUse, tm.abilityUse), alpha),
@@ -658,6 +714,7 @@ local function blendProfile(
 		},
 		movement = {
 			strafePause = lerp(bv.strafePause, lowerBetter(bv.strafePause, tv.strafePause), alpha),
+			strafeLeg = lerp(bv.strafeLeg, lowerBetter(bv.strafeLeg, tv.strafeLeg), alpha),
 			slideChance = lerp(bv.slideChance, higherBetter(bv.slideChance, tv.slideChance), alpha),
 			slideJumpChance = lerp(
 				bv.slideJumpChance,
@@ -1151,26 +1208,24 @@ end
 -- The match's API -----------------------------------------------------------------
 
 -- Adds `count` bots to `team`. Returns their keys.
--- The match's dynamic difficulty (MatchService, Bots/AutoDifficulty): every bot the admin
--- panel hasn't set by hand, and bots made later, play at `name`. An admin "all bots" pick
--- (Workspace AdminBotDifficulty) wins over it.
-function BotService.setAuto(name: string)
-	if not BotsConfig.PROFILES[name] or autoName == name then
-		return
-	end
-	autoName = name
-	if typeof(StateValues.get(workspace, "AdminBotDifficulty")) == "string" then
-		return
-	end
+-- The match's dynamic difficulty (MatchService, Bots/AutoDifficulty): { team 1's level, team 2's } on the skill
+-- ladder. Every bot the admin panel hasn't set by hand, and bots made later, play at it. An admin "all bots" pick
+-- (Workspace AdminBotDifficulty) and Studio's BotDifficulty win over it.
+function BotService.setAuto(levels: { number })
+	autoLevels = { levels[1], levels[2] }
 	for _, bot in bots do
 		if StateValues.get(bot.owner, "AdminDifficulty") == nil then
-			local nextProfile = BotsConfig.PROFILES[name]
+			local nextProfile, name, level = profile(bot.team, bot.persona)
+			bot.level = level
 			bot.baseProfile = nextProfile
 			bot.profile = if currentBotDuel > 0
 				then blendProfile(nextProfile, BotsConfig.BOT_DUEL.target, currentBotDuel)
 				else nextProfile
 			bot.botDuelAlpha = currentBotDuel
 			StateValues.set(bot.seat, "Difficulty", name)
+			if STUDIO then
+				StateValues.set(bot.owner, "BotLevel", math.round(level * 100) / 100)
+			end
 		end
 	end
 end
@@ -1345,10 +1400,61 @@ function BotService.clearRound()
 	end
 end
 
--- The draft: picks from the seat's offers (DraftService's seat table).
-function BotService.draft(key: any, seat: BotDraft.SeatView)
+-- The draft: picks from the seat's offers (DraftService's seat table), and the guns it brings this round
+-- (Bots/BotLoadout). `won`: its side won the last round (nil: the first one).
+function BotService.draft(key: any, seat: any, won: boolean?)
 	local bot = byKey[key]
-	BotDraft.pick(seat, if bot then bot.profile.tactics.aggression else 0.5, rng)
+	BotDraft.pick(
+		seat :: BotDraft.SeatView,
+		if bot then bot.profile.tactics.aggression else 0.5,
+		rng
+	)
+	if bot then
+		local mates: { [string]: boolean } = {}
+		for _, other in bots do
+			if other ~= bot and other.team == bot.team then
+				local p, s = other.guns.primary, other.guns.secondary
+				if p then
+					mates[p] = true
+				end
+				if s then
+					mates[s] = true
+				end
+			end
+		end
+		local loadout = BotLoadout.pick(bot.guns, bot.level, won, mates, rng)
+		-- Studio test switch: Workspace attribute BotGuns = "Operator,Classic" (primary,secondary)
+		local forced = if STUDIO then workspace:GetAttribute("BotGuns") else nil
+		if typeof(forced) == "string" then
+			local ids = string.split(forced, ",")
+			if GunLoadout.slotOf(ids[1] or "") == "Primary" then
+				loadout.primary = ids[1]
+			end
+			if GunLoadout.slotOf(ids[2] or "") == "Secondary" then
+				loadout.secondary = ids[2]
+			end
+		end
+		seat.botGuns = loadout
+	end
+end
+
+-- A new match: bots forget the guns they brought to the last one.
+function BotService.forgetGuns()
+	for _, bot in bots do
+		bot.guns = BotLoadout.history()
+	end
+end
+
+-- The average level of `team`'s bots (nil: none), for the skill the other side showed.
+function BotService.averageLevel(team: number): number?
+	local sum, n = 0, 0
+	for _, bot in bots do
+		if bot.team == team then
+			sum += bot.level
+			n += 1
+		end
+	end
+	return if n > 0 then sum / n else nil
 end
 
 -- What the draft decided: guns and Mods, applied at the next spawn (and now
@@ -1427,6 +1533,7 @@ local function checkConfig()
 			abilityUse = level.mods.abilityUse,
 			minScore = level.mods.minScore,
 			flankChance = level.tactics.flankChance,
+			swapChance = level.tactics.swapChance,
 			aggression = level.tactics.aggression,
 			strafePause = level.movement.strafePause,
 			slideChance = level.movement.slideChance,
@@ -1437,6 +1544,9 @@ local function checkConfig()
 		end
 		assert(level.mods.interval > 0, `Config/Bots {name}.mods.interval must be positive`)
 		assert(level.perception.fov <= 360, `Config/Bots {name}.perception.fov exceeds 360°`)
+	end
+	for _, name in BotsConfig.SKILL.ladder do
+		assert(BotsConfig.PROFILES[name], `Config/Bots SKILL.ladder {name} names no profile`)
 	end
 	for _, class in { "Sidearm", "SMG", "Shotgun", "Rifle", "Sniper", "MachineGun", "Melee" } do
 		local band = BotsConfig.RANGE[class]

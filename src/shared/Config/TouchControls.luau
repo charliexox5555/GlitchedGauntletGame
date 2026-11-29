@@ -131,7 +131,7 @@ return table.freeze({
 	-- crossing the spot you started on turns you around.
 	STICK = table.freeze({
 		deadZone = 0.08, -- × the ring radius: no move inside this
-		fullSpeedAt = 0.55, -- × the ring radius: full speed from here out
+		fullSpeedAt = 0.42, -- × the ring radius: full speed from here out (22 px on an 844x390 phone; 0.55 = 29 px made small thumbs slow)
 		speedCurve = 1, -- 1 = speed rises in a straight line from the dead zone
 		lockPush = 1.05, -- sprint lock: the thumb this far past the ring...
 		lockAhead = -0.75, -- ...straight ahead (its direction's screen y at most this)...

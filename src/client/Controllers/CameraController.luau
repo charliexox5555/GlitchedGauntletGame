@@ -362,7 +362,9 @@ local function step(dt: number)
 				then "hip"
 				elseif zoomScoped then "scope"
 				else "aim"
-			SettingsApply.scaleTurn(cam, last, mode)
+			local aimed = if zoomFov then lerp(baseFov, zoomFov, zoomAlpha) else baseFov
+			local zoom = math.tan(math.rad(aimed / 2)) / math.tan(math.rad(baseFov / 2))
+			SettingsApply.scaleTurn(cam, last, mode, zoom, dt)
 			-- aim assist (Controllers/AimAssistController) bends this frame's turn
 			local assist = assistStep
 			if assist then

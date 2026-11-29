@@ -375,12 +375,12 @@ end
 
 -- Pulls the trigger along `aim` (a unit vector from the head). Returns
 -- whether a shot went off, the recoil kick (degrees up, degrees side) and
--- whether it hit anyone.
+-- the damage it landed.
 function BotGun.fire(
 	gun: GunState,
 	character: Model,
 	aim: Vector3
-): (boolean, number, number, boolean)
+): (boolean, number, number, number)
 	local s = BotGun.current(gun)
 	local head = character:FindFirstChild("Head")
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -392,11 +392,11 @@ function BotGun.fire(
 		or not root:IsA("BasePart")
 		or not BotGun.ready(gun, character)
 	then
-		return false, 0, 0, false
+		return false, 0, 0, 0
 	end
 	local config = s.config
 	if config.melee then
-		return false, 0, 0, false -- bots don't knife yet
+		return false, 0, 0, 0 -- bots don't knife yet
 	end
 	local now = os.clock()
 	local cone = BotGun.cone(gun, root)
@@ -447,7 +447,9 @@ function BotGun.fire(
 			shotFx:FireClient(other, character, config.id, origin, ends)
 		end
 	end
+	local landed = 0
 	for model, t in tally do
+		landed += t.amount
 		WeaponService.damageBy(character, model, t.amount, t.zone, config.id, t.position)
 	end
 	for part, amount in objects do
@@ -458,7 +460,7 @@ function BotGun.fire(
 	local r = config.recoil
 	local up = if s.sprayShots <= r.protected then r.up else r.upAfter
 	local side = (gun.rng:NextNumber() * 2 - 1) * r.side
-	return true, up * m.recoil, side * m.recoil, next(tally) ~= nil
+	return true, up * m.recoil, side * m.recoil, landed
 end
 
 return BotGun

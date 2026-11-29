@@ -129,8 +129,8 @@ PlayerData.STORE = if RunService:IsStudio() then "PlayerDataV2_Studio" else "Pla
 -- Bump VERSION whenever ANY table's shape changes, nested ones too (data-safety review 2026-11-28):
 -- a server on an older build then refuses to write the save (`newer`), instead of rebuilding the
 -- nested tables it knows and dropping what the newer build added. 2 = release 1 (season pass, charms,
--- titles, guns, gun levels). On publish, also shut down the old servers.
-PlayerData.VERSION = 2
+-- titles, guns, gun levels). 3 = `prog.bot` (Shared/BotSkill, 2026-11-28). On publish, also shut down the old servers.
+PlayerData.VERSION = 3
 PlayerData.REPLICA = "Inventory"
 PlayerData.SKINS = "Skins"
 PlayerData.MODS = "LockerMods"

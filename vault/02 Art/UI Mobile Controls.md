@@ -274,6 +274,14 @@ Owner on a phone: "you can pull it so far so then it just follows you and then i
 - **Studio check** (phone layout, `ForceTouchUI`, 1v1 bot match, mouse as the finger): base lands on the thumb; pulled 500 px right it stays put at full speed; easing back walk speed falls 15.6 → 0.1 studs/s and reverses only past the start; a press 7 px outside Fire fires, 22 px outside doesn't; Jump from the button leaves the ground; combat gaps ≥ 8 px at phone scale.
 - **Not checked:** a real phone (multi-touch, thumb feel), camera sink on Jump with a real swipe (Studio's mouse can't pan the touch camera), tablets.
 
+## Aim pass (2026-11-28)
+Owner: mobile players are losing; "improve mobile movement and control if there's any way we can". Before/after table, checks and the owner-taste list: [Bot Skill, Guns and Mobile Aim](../05%20Production/Playtests/2026-11-28%20Bot%20Skill,%20Guns%20and%20Mobile%20Aim.md#mobile-what-changed-and-what-was-measured).
+- **Touch look** (`Shared/SettingsApply.touchScale`, `Config/SettingsApply.TOUCH_LOOK`): Roblox turns 1 degree a pixel whatever the zoom. Slow swipes now turn finer (0.55, up to 1 for a fast flick; setting **FINE AIM**, on) and ADS scales with the view like the mouse does.
+- **Aim assist on touch** (`Config/AimAssist.TOUCH`): wider cone, a little more pull and tracking. Same rule: only while the aim moves.
+- **Auto shoot** stops wasting shotgun shells past 24 studs (`PELLET_REACH`).
+- **Stick:** full speed at 22 px of thumb, not 29 (`STICK.fullSpeedAt` 0.55 -> 0.42).
+- **Not checked:** a real phone.
+
 ## 7. Build steps (after picks)
 1. Icon sheet (SVG) → owner review → upload.
 2. Studio mockup of the Touch screen in `StarterPlayerScripts.UI/Touch` at 844×390 and 667×375 (device sheet capture) → owner edits it in Studio.

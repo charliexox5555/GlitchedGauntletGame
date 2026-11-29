@@ -755,6 +755,12 @@ do
 					"A swipe that starts on Fire, Aim or a power still turns the camera. Other buttons never move it."
 				),
 				toggle(
+					"touchFineAim",
+					"FINE AIM",
+					true,
+					"Slow swipes turn the camera finer, so small aim corrections are easier. Fast swipes turn as far as ever."
+				),
+				toggle(
 					"touchShowAmmo",
 					"SHOW AMMO",
 					true,

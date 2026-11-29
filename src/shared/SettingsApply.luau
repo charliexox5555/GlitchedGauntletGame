@@ -270,18 +270,45 @@ function SettingsApply.stickDrift(stick: Enum.KeyCode): boolean
 	return false
 end
 
-function SettingsApply.scaleTurn(cam: Camera, lastLook: Vector3, mode: TurnMode)
+-- A thumb swipe's own scale (Config TOUCH_LOOK): finer when it is slow (FINE AIM), and by the zoom's view. `turn` =
+-- this frame's turn (radians), `zoom` = the aimed view's share of the hip view (1 = not aiming).
+function SettingsApply.touchScale(turn: number, dt: number, zoom: number): number
+	local L = Config.TOUCH_LOOK
+	local scale = math.max(zoom, L.zoomMin)
+	if on("touchFineAim") and dt > 0 then
+		local speed = math.deg(turn) / dt
+		local t = math.clamp((speed - L.slow) / (L.fast - L.slow), 0, 1)
+		scale *= L.fine + (1 - L.fine) * t * t * (3 - 2 * t)
+	end
+	return scale
+end
+
+-- `zoom` and `dt` (the match camera): touch look only (touchScale).
+function SettingsApply.scaleTurn(
+	cam: Camera,
+	lastLook: Vector3,
+	mode: TurnMode,
+	zoom: number?,
+	dt: number?
+)
 	local sx, sy = SettingsApply.turnScale(mode)
 	if SettingsApply.stickDrift(Enum.KeyCode.Thumbstick2) then
 		sx, sy = 0, 0 -- a drifting right stick turns nothing
 	end
-	if sx == 1 and sy == 1 then
+	local touch = zoom ~= nil and dt ~= nil and InputMode.touch()
+	if sx == 1 and sy == 1 and not touch then
 		return
 	end
 	local cf = cam.CFrame
 	local y0, p0 = yawPitch(lastLook)
 	local y1, p1 = yawPitch(cf.LookVector)
 	local dy, dp = wrap(y1 - y0), p1 - p0
+	if touch then
+		local t =
+			SettingsApply.touchScale(math.sqrt(dy * dy + dp * dp), dt :: number, zoom :: number)
+		sx *= t
+		sy *= t
+	end
 	if math.abs(dy) < Config.TURN_EPSILON and math.abs(dp) < Config.TURN_EPSILON then
 		return
 	end

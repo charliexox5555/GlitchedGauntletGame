@@ -1,13 +1,26 @@
 # Bots
 
+## Skill ladder and guns (2026-11-28)
+
+Owner: "look at the performance of a player, and then get the right bots based off that"; bots should use every gun and their secondary. Measured: [Bot Skill, Guns and Mobile Aim](../05%20Production/Playtests/2026-11-28%20Bot%20Skill,%20Guns%20and%20Mobile%20Aim.md).
+
+- **The ladder (`Config/Bots` `SKILL.ladder`):** Gentle 0, Rookie 1, Easy 2, Normal 3, Hard 4, Insane 5. A bot's level is any number on it: `BotService` blends the two profiles either side, every field. `Gentle` is new (the floor, for a young phone player): slow eyes, 4 warning shots, strafes slowly, almost no damage.
+- **A player's skill** is on the same scale: the level they do a little better than even against (`target` 0.56 performance). First match: a guess from account level, device (Mobile -0.7, Console -0.2) and win share (`prior`). After that it is **saved** (`prog.bot = { skill, n }`, `Shared/BotSkill`, `PlayerData.VERSION` 3): each match moves it, a lot while it is new, little once known. Only picking bots reads it.
+- **In a match:** `Bots/SkillTrack` gets one number per round (won 0.4 + share of damage 0.35 + share of kills 0.25, from StatsService), blends it with the last ones (round 1 counts half), and moves the level only past a dead band, at most +0.35 / -0.45 a round, at most 1.25 (2 for a new player) from where the match began. So one lost round changes little and a 5-0 moves it a bit more than one rung. Accuracy isn't used: auto shoot would make phones look like aces.
+- **Which bots:** the bots a player faces play at their skill; their own bot teammates at the same, never under 1.5. **Real players on both sides: everyone's average, held still for the whole match** (no side is helped). `persona` +/-0.2 so bots differ. Limits: 0 to 5 (4 if half the players are on phones), Beginner 2v2 at most Easy, onboarding Rookie (0 to 1.5).
+- **Fairness counts damage now**, not hits (`HIT_DAMAGE`): a sniper hit costs a weak bot seconds before it may hit again. Scoped bots hold the scope `scopeHold` seconds first (0.28 s on Hard, 1.1 s on Gentle).
+- **Guns (`Config/Bots.GUNS`, `Bots/BotLoadout`):** each round a bot keeps its primary 50% after a win and 20% after a loss, keeps its sidearm 50%, rarely repeats a gun and avoids its teammates'. Weights go from forgiving at the bottom (no Operator, few Marshals and Guardians) to even at the top. Range band per gun (`RANGE_BY_GUN`; the Shorty fights at 3-8 studs). In a fight it swaps to the gun that fits the range, or when nearly dry (`GUN_SWAP`, `swapChance`). Snipers hold and shotguns flank at the start.
+- **Studio switches (Workspace attributes):** `BotDifficulty` (a ladder name, or Ultra), `BotSkillStart` (a number: the start skill, pretends 1 saved match), `BotGuns` ("Operator,Classic"). `BotLevel` on each `ServerStorage.BotOwners` entry shows the level. Live: the `bot level` line in the `[Health]` log, the `BotSkillSeen` event.
+- **On publish:** saves go to version 3, so shut the old servers down (an old server refuses to write a newer save).
+
 ## Current system (2026-11-17)
 
 The [redesign note](../05%20Production/Bot%20Redesign%202026-11-17.md) covers the new routing, cover, Mod decisions and playtests. The original build history starts below.
 
 **Hardening (2026-11-27, [Bot Fixes](../05%20Production/Playtests/2026-11-27%20Bot%20Fixes.md)):** a bot's body is re-pinned to the server after any part joins or leaves it (Roblox resets ownership on every gun weld, and clients then took bots over). `Nav.canMove` walks up even Part stairs (`Config/Bots STAIRS`). Each bot's think, act and watchdog run protected, so one error can't stop the others. A stuck watchdog (`Config/Bots WATCHDOG`) recovers a bot that asks to move but stays put, or whose body stops following its aim, without teleporting; it logs `[Health] S bot stuck …` and Analytics `BotStuck` live, and Studio counters sit on `ServerStorage.BotOwners` (`StuckMove`, `StuckTurn`, `OwnerDrift`, `BotErrors`).
 
-- In the Match place, set `Workspace.BotDifficulty` to **Easy**, **Normal**, or **Hard** before Play. Clear the attribute for the default. Keep `TestMode` off for a match. `BotMatch` can be 1v1, 2v2 or 3v3.
-- Edit `src/shared/Config/Bots.luau` to customize `PROFILES`. **Hard is the temporary default for 1v1, 2v2, and 3v3** while the owner tests. A valid Studio-only `BotDifficulty` override still works.
+- In the Match place, set the Workspace attribute `BotDifficulty` to a ladder name (Gentle ... Insane, Ultra) before Play. Clear it for the automatic level. `BotMatch` can be 1v1, 2v2 or 3v3.
+- Edit `src/shared/Config/Bots.luau` to customize `PROFILES` (the automatic level blends between them).
 - **Hard tuning:** reacts after 180 ms of sight, tracks with 80 ms of lag, and aims for the head more often. The team's hit budget rises from three to five per target in a one-second window before deliberate misses begin. Hard re-peeks sooner, checks for Mod opportunities more often, and saves charges for stronger casts. Standard weapon stats, health, and Mod rules apply.
 - **Perception** controls reaction, hearing, field of view and memory. **Aim** controls settle speed, error, tracking lag and shot restraint. **Tactics** controls aggression, the health threshold for cover, time before peeking, and flank frequency. **Movement** controls strafe pauses, slides, slide-jumps and how early to rotate. **Mods** controls how often bots evaluate a cast, the chance they consider one, and the minimum score to commit.
 - `Tactics` chooses lanes, cover and ring destinations. `Nav` follows grounded paths, probes body clearance and floor support, and replans when progress stops. Bots can spend a brief moment holding behind cover before peeking. Overtime reduces the safe area considered for movement, and a bot in `Rotate` lowers its gun and heads in.
@@ -97,7 +110,7 @@ Plus a per-difficulty `abilityUse` chance and a short random delay, so they don'
 - **MatchService hooks** (small): seats, teams and round results include bots; shields/charges/draft hand-outs go to bots via `BotService`; bots fight only while the round is live.
 
 ## Tuning knobs (`src/shared/Config/Bots.luau`)
-Difficulty profiles (Easy / Normal / Hard), starting values from the research table, tune in playtests:
+**Original 2026-11-04 values, kept for history: the live numbers are `Config/Bots.PROFILES`.** Difficulty profiles (Easy / Normal / Hard), starting values from the research table:
 
 | Knob | Easy | Normal | Hard |
 |---|---|---|---|

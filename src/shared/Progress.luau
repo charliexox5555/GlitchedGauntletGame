@@ -5,10 +5,12 @@
 --   prog = { level, xp (into this level), total, streak, best, saves (in a row),
 --            matches, wins, kills (lifetime, for the profile card),
 --            lost = { value, expires (os.time) } | nil,
---            vs = { day, ids = { [userId] = wins today } } }
+--            vs = { day, ids = { [userId] = wins today } },
+--            bot = { skill, n } | nil (Shared/BotSkill: which bots suit them; nil until a match measured it) }
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BotSkill = require(ReplicatedStorage.Shared.BotSkill)
 local Config = require(ReplicatedStorage.Shared.Config.Progression)
 
 export type Lost = { value: number, expires: number }
@@ -24,6 +26,7 @@ export type Prog = {
 	kills: number,
 	lost: Lost?,
 	vs: { day: number, ids: { [string]: number } },
+	bot: BotSkill.Saved?,
 }
 
 -- What one finished (or left) match means for one player.
@@ -35,6 +38,7 @@ export type Result = {
 	kills: number,
 	opponents: { number }, -- real opponents' UserIds
 	liveSeconds: number?, -- seconds in live rounds (the season pass; checked in Shared/SeasonPass)
+	botSkill: unknown?, -- BotSkill.Match: what the match showed (checked in apply)
 }
 
 -- What a change did, for the match end screen and the level-up pop.
@@ -75,6 +79,7 @@ function Progress.new(): Prog
 		kills = 0,
 		lost = nil,
 		vs = { day = 0, ids = {} },
+		bot = nil,
 	}
 end
 
@@ -94,6 +99,7 @@ function Progress.clean(raw: unknown): Prog
 	p.matches = whole(t.matches, BIG) or 0
 	p.wins = math.min(whole(t.wins, BIG) or 0, p.matches)
 	p.kills = whole(t.kills, BIG) or 0
+	p.bot = BotSkill.clean(t.bot)
 	if typeof(t.lost) == "table" then
 		local l = t.lost :: { [string]: unknown }
 		local value, expires = whole(l.value, Config.STREAK.max), whole(l.expires, 2 ^ 40)
@@ -186,6 +192,10 @@ function Progress.apply(p: Prog, r: Result, now: number): Gain
 		p.wins = math.min(p.wins + 1, p.matches)
 	end
 	p.kills = math.min(p.kills + math.max(math.floor(r.kills), 0), BIG)
+	local match = BotSkill.cleanMatch(r.botSkill)
+	if match then
+		p.bot = BotSkill.fold(p.bot, match)
+	end
 	-- Every win adds to the streak, bots or not (owner 2026-11-22: "count bot wins"; real opponents still
 	-- count at most STREAK.sameOpponentPerDay times a day each); any loss or leave ends it and opens the
 	-- save offer (owner 2026-11-22: losing must end the streak).

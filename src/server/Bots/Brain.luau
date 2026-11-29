@@ -14,6 +14,7 @@ local BotsConfig = require(ReplicatedStorage.Shared.Config.Bots)
 local Health = require(ReplicatedStorage.Shared.Health)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Juice = require(ReplicatedStorage.Shared.Config.Juice)
+local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(script.Parent.Parent.Zone)
 local RunService = game:GetService("RunService")
 
@@ -43,23 +44,25 @@ export type World = {
 
 local Brain = {}
 
--- Hits each target took from bots in the current second (LihFolk AI
--- Difficulty Tuning: a hit budget, so three bots can't shred one player).
-type HitWindow = { start: number, count: number }
-local hitWindows: { [Model]: HitWindow } = setmetatable({}, { __mode = "k" }) :: any
+-- Damage each target took from bots lately (LihFolk AI Difficulty Tuning: a hit budget, so three bots can't shred
+-- one player). It drains at the level's `maxHitsPerSec` in rifle hits; while a second's worth is still in it, shots
+-- are fair misses. Counted in damage, so a sniper or shotgun hit costs a weak bot seconds.
+type Debt = { amount: number, at: number }
+local debts: { [Model]: Debt } = setmetatable({}, { __mode = "k" }) :: any
 
-local function overBudget(model: Model, max: number, now: number): boolean
-	local w = hitWindows[model]
-	return w ~= nil and now - w.start < 1 and w.count >= max
+local function debtOf(model: Model, perSecond: number, now: number): number
+	local d = debts[model]
+	return if d then math.max(d.amount - (now - d.at) * perSecond, 0) else 0
 end
 
-local function recordHit(model: Model, now: number)
-	local w = hitWindows[model]
-	if not w or now - w.start >= 1 then
-		hitWindows[model] = { start = now, count = 1 }
-	else
-		w.count += 1
-	end
+local function overBudget(model: Model, max: number, now: number): boolean
+	local perSecond = max * BotsConfig.HIT_DAMAGE
+	return debtOf(model, perSecond, now) >= perSecond
+end
+
+local function recordHit(model: Model, damage: number, max: number, now: number)
+	local amount = debtOf(model, max * BotsConfig.HIT_DAMAGE, now) + damage
+	debts[model] = { amount = amount, at = now }
 end
 
 local rng = Random.new()
@@ -229,11 +232,24 @@ function Brain.healthShare(bot: Bot): number
 	return (Health.get(humanoid) + extra) / math.max(Health.max(humanoid), 1)
 end
 
-local function rangeBand(bot: Bot): (number, number)
-	local config = BotGun.config(bot.gun)
-	local band = BotsConfig.RANGE[if config then config.class else "Rifle"]
-		or BotsConfig.RANGE.Rifle
-	return band[1], band[2]
+-- Where a gun likes to fight (studs): its own band, else its class's.
+local function bandOf(config: Types.WeaponConfig?): (number, number)
+	local band = if config
+		then BotsConfig.RANGE_BY_GUN[config.id] or BotsConfig.RANGE[config.class]
+		else nil
+	local b = band or BotsConfig.RANGE.Rifle
+	return b[1], b[2]
+end
+
+-- A shotgun, by what it fires (the Shorty is a Sidearm by class).
+local function isScatter(config: Types.WeaponConfig?): boolean
+	return config ~= nil and config.pellets > 3
+end
+
+-- How far (studs) `distance` is outside a gun's band.
+local function offBand(config: Types.WeaponConfig, distance: number): number
+	local low, high = bandOf(config)
+	return math.max(low - distance, distance - high, 0)
 end
 
 local function setGoal(bot: Bot, goal: string, now: number)
@@ -243,9 +259,9 @@ local function setGoal(bot: Bot, goal: string, now: number)
 	end
 end
 
--- Weapon upkeep: swap to the sidearm when dry in a fight, reload when safe,
--- back to the primary after.
-local function manageGun(bot: Bot, inFight: boolean)
+-- Weapon upkeep: swap to the sidearm when dry in a fight, to the gun that suits the range (GUN_SWAP), reload when
+-- safe, back to the primary after. `distance`: to the target (inf: none).
+local function manageGun(bot: Bot, inFight: boolean, distance: number, now: number)
 	local model = bot.model
 	if not model then
 		return
@@ -275,6 +291,28 @@ local function manageGun(bot: Bot, inFight: boolean)
 			BotGun.reload(gun, model, bot.owner)
 		end
 		return
+	end
+	local swap = BotsConfig.GUN_SWAP
+	if inFight and not current.reloadEnd and now >= bot.swapCheckAt then
+		bot.swapCheckAt = now + swap.every
+		local otherSlot: Types.Slot = if slot == "Primary" then "Secondary" else "Primary"
+		local other = gun.slots[otherSlot]
+		if other and other.ammo > 0 and other.config.magSize > 0 then
+			local off, otherOff = offBand(current.config, distance), offBand(other.config, distance)
+			local dry = BotGun.ammoShare(gun) < swap.dryShare and distance < swap.dryRange
+			-- the primary comes back as soon as it fits; the sidearm only for a clear gain
+			local better = if otherSlot == "Primary"
+				then otherOff == 0 and other.ammo / other.config.magSize > swap.dryShare
+				else off - otherOff >= swap.better
+			local chance = bot.profile.tactics.swapChance
+			if isScatter(current.config) and slot == "Primary" and not dry then
+				chance *= swap.rush -- a shotgun mostly runs at them
+			end
+			if (dry or better) and rng:NextNumber() < chance then
+				BotGun.equip(gun, model, bot.owner, otherSlot)
+				return
+			end
+		end
 	end
 	if not inFight then
 		local primary = gun.slots.Primary
@@ -316,8 +354,8 @@ local function newStrafe(bot: Bot, now: number)
 			else 1)
 		else -bot.strafeDir
 	bot.strafeUntil = now
-		+ BotsConfig.STRAFE_MIN
-		+ rng:NextNumber() * (BotsConfig.STRAFE_MAX - BotsConfig.STRAFE_MIN)
+		+ rng:NextNumber(BotsConfig.STRAFE_MIN, BotsConfig.STRAFE_MAX)
+			* bot.profile.movement.strafeLeg
 end
 
 -- Decisions, THINK_RATE times a second.
@@ -329,14 +367,15 @@ function Brain.think(bot: Bot, world: World, now: number)
 	end
 	Perception.update(bot, world.enemies, now)
 	local previous = bot.target
-	local low, high = rangeBand(bot)
 	local weapon = BotGun.config(bot.gun)
+	local low, high = bandOf(weapon)
 	bot.target =
 		Perception.pickTarget(bot, now, world.focus, high, if weapon then weapon.range else high)
 	local switched = bot.target ~= nil and bot.target ~= previous
 	if switched then
 		Aim.acquire(bot)
-		bot.missLeft = bot.profile.aim.firstMisses
+		-- (a level between two profiles has a share of a miss: rounded by chance)
+		bot.missLeft = math.floor(bot.profile.aim.firstMisses + rng:NextNumber())
 		bot.triggerAt = now
 			+ rng:NextNumber(BotsConfig.TRIGGER_DELAY[1], BotsConfig.TRIGGER_DELAY[2])
 	end
@@ -491,7 +530,7 @@ function Brain.think(bot: Bot, world: World, now: number)
 		local push = math.clamp((distance - high) / (high * 0.25), 0, 1)
 			- math.clamp((low - distance) / math.max(low * 0.5, 1), 0, 0.75)
 		local pathThreshold = if bot.nav.goal then high * 1.12 else high * 1.25
-		local shotgun = weapon and weapon.class == "Shotgun"
+		local shotgun = isScatter(weapon)
 		local higherGround = math.abs(target.groundPos.Y - pos.Y) > 5
 		if distance > pathThreshold or (shotgun and higherGround) then
 			Nav.setGoal(bot, target.groundPos)
@@ -499,7 +538,7 @@ function Brain.think(bot: Bot, world: World, now: number)
 			Nav.clear(bot.nav)
 		end
 		bot.moveDir = toward * push + side * bot.strafeDir
-		bot.wantSprint = shotgun == true and (target.lastPos - pos).Magnitude > high * 1.6
+		bot.wantSprint = shotgun and (target.lastPos - pos).Magnitude > high * 1.6
 		if push == 0 and distance > BotsConfig.CROUCH_AT and now >= bot.crouchUntil then
 			if rng:NextNumber() < BotsConfig.CROUCH_CHANCE * 0.1 then
 				bot.crouchUntil = now + 0.6 + rng:NextNumber()
@@ -557,7 +596,12 @@ function Brain.think(bot: Bot, world: World, now: number)
 		bot.moveDir += spacing(bot, world.allies)
 	end
 
-	manageGun(bot, target ~= nil and best ~= "Cover" and best ~= "Rotate")
+	manageGun(
+		bot,
+		target ~= nil and best ~= "Cover" and best ~= "Rotate",
+		if target then (target.lastPos - pos).Magnitude else math.huge,
+		now
+	)
 	BotMods.think(bot, world, now)
 end
 
@@ -642,6 +686,10 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 			requested += bot.moveDir * (if followingPath then 0.1 else 0.22)
 		end
 	end
+	-- A scoped gun stands still for its shot (a moving sniper's cone is wide).
+	if bot.scopedSince and not bot.nav.goal then
+		requested = Vector3.zero
+	end
 	-- Ease between strafe legs and route headings before checking clearance.
 	-- A blocked direction still stops or detours immediately.
 	local moveAlpha = 1 - math.exp(-dt / BotsConfig.MOVE_RESPONSE)
@@ -682,9 +730,9 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 	local facing = root.CFrame.LookVector
 	local distance = if target then (target.lastPos - root.Position).Magnitude else math.huge
 	local config = BotGun.config(bot.gun)
-	local outsideShotgunRange = config ~= nil
-		and config.class == "Shotgun"
-		and distance > BotsConfig.RANGE.Shotgun[2] * 1.6
+	local _, reach = bandOf(config)
+	local outsideShotgunRange = isScatter(config) and distance > reach * BotsConfig.PELLET_REACH
+	local scoped = config ~= nil and config.scope ~= nil and distance > BotsConfig.SCOPE_POINT_BLANK
 	local sprint = bot.wantSprint
 		and (not engage or outsideShotgunRange)
 		and dir.Magnitude > 0.5
@@ -727,7 +775,7 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 		and not config.noAds
 		and config.fireMode ~= "Melee"
 		and not outsideShotgunRange
-		and distance > 14
+		and (distance > 14 or scoped)
 	bot.gun.aimHeld = wantAds
 	setInput(bot, "Aim", wantAds)
 	publishAim(bot, wantAds, now)
@@ -740,11 +788,33 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 		local cone = BotGun.cone(bot.gun, root)
 		local onTarget = lag
 			< Aim.targetSize(distance) * 2 + cone * 0.5 + BotsConfig.FIRE_CONE_SLACK
+		-- A scoped gun: aimed in and held on the target first, so it can be seen coming.
+		local held = true
+		if scoped then
+			if
+				not onTarget
+				or bot.gun.aim < BotsConfig.SCOPE_AIM
+				or not BotGun.ready(bot.gun, model) -- (the bolt: it moves between shots)
+			then
+				bot.scopedSince = nil
+			elseif not bot.scopedSince then
+				bot.scopedSince = now
+			end
+			local since = bot.scopedSince
+			held = since ~= nil and now - since >= bot.profile.aim.scopeHold
+		else
+			bot.scopedSince = nil
+		end
 		if not onTarget then
 			bot.triggerAt = now
 				+ BotsConfig.TRIGGER_DELAY[1]
 				+ rng:NextNumber() * (BotsConfig.TRIGGER_DELAY[2] - BotsConfig.TRIGGER_DELAY[1])
-		elseif now >= bot.triggerAt and now >= bot.burstRestUntil and distance <= config.range then
+		elseif
+			held
+			and now >= bot.triggerAt
+			and now >= bot.burstRestUntil
+			and distance <= config.range
+		then
 			triggerHeld = true
 			-- A fair miss: the first shots at a new target, or when the target
 			-- already took its budget of bot hits this second.
@@ -756,14 +826,15 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 					then -1
 					else 1)
 				else nil
-			local ok, up, side, hit = BotGun.fire(bot.gun, model, Aim.direction(bot, missBy))
+			local ok, up, side, landed = BotGun.fire(bot.gun, model, Aim.direction(bot, missBy))
+			local hit = landed > 0
 			if ok then
 				fired = true
 				if fair and bot.missLeft > 0 then
 					bot.missLeft -= 1
 				end
 				if hit then
-					recordHit(target.model, now)
+					recordHit(target.model, landed, bot.profile.aim.maxHitsPerSec, now)
 				end
 				if STUDIO then
 					local o = bot.owner
@@ -798,6 +869,9 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 				end
 			end
 		end
+	end
+	if not engage or not scoped then
+		bot.scopedSince = nil
 	end
 	-- The Fire input blocks sprinting in the simulation, like a player's.
 	setInput(bot, "Fire", triggerHeld)

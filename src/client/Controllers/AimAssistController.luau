@@ -192,12 +192,24 @@ local function reachOf(): number
 	return math.min(reach, Config.MAX_DISTANCE)
 end
 
+-- The assist's numbers for the device (Config TOUCH on phones and tablets).
+local function tune(): {
+	CONE: number,
+	INNER: number,
+	PULL_HIP: number,
+	PULL_ADS: number,
+	TRACK: number,
+}
+	return if InputMode.touch() then Config.TOUCH else Config :: any
+end
+
 local function cone(cam: Camera): number
-	return math.rad(Config.CONE) * cam.FieldOfView / CameraConfig.DEFAULT_FOV
+	return math.rad(tune().CONE) * cam.FieldOfView / CameraConfig.DEFAULT_FOV
 end
 
 local function weight(angle: number, coneAngle: number): number
-	local inner = coneAngle * Config.INNER / Config.CONE
+	local t = tune()
+	local inner = coneAngle * t.INNER / t.CONE
 	if angle <= inner then
 		return 1
 	end
@@ -282,14 +294,15 @@ local function assistStep(cam: Camera, lastLook: Vector3, _dt: number)
 	if moving then
 		-- Pull: a share of the turn bends toward the target (more in ADS).
 		local zoom = CameraController.zoomAlpha()
-		local pull = Config.PULL_HIP + (Config.PULL_ADS - Config.PULL_HIP) * zoom
+		local numbers = tune()
+		local pull = numbers.PULL_HIP + (numbers.PULL_ADS - numbers.PULL_HIP) * zoom
 		newLook = rotateToward(newLook, dir, turn * pull * w)
 		-- Tracking: follow part of the target's own motion across the view.
 		local last = t.lastDir
 		if last then
 			local drift = angleBetween(last, dir)
 			if drift > 1e-5 then
-				local follow = CFrame.fromAxisAngle(last:Cross(dir).Unit, drift * Config.TRACK * w)
+				local follow = CFrame.fromAxisAngle(last:Cross(dir).Unit, drift * numbers.TRACK * w)
 				newLook = follow:VectorToWorldSpace(newLook)
 			end
 		end
@@ -343,6 +356,9 @@ local function autoShootStep()
 		nextPick = os.clock() + 1 / Config.PICK_RATE
 	end
 	local reach = reachOf()
+	if config.pellets > 3 then
+		reach = math.min(reach, Config.PELLET_REACH)
+	end
 	local hit = sightRay(cam.CFrame.Position, cam.CFrame.LookVector * reach)
 	local body = hit and Fighters.bodyOfPart(hit.Instance)
 	local onEnemy = body ~= nil

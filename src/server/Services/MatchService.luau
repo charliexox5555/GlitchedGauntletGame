@@ -34,6 +34,7 @@ local BotService = require(script.Parent.BotService)
 local CharacterService = require(Globals.CharacterService)
 local MatchPlan = require(script.Parent.Parent.Bots.MatchPlan)
 local AutoDifficulty = require(script.Parent.Parent.Bots.AutoDifficulty)
+local SkillTrack = require(script.Parent.Parent.Bots.SkillTrack)
 local WeaponService = require(Globals.WeaponService)
 local MovementGuard = require(Globals.MovementGuard)
 local HealthService = require(Globals.HealthService)
@@ -51,6 +52,12 @@ local ProgressionService = require(
 		:WaitForChild("LobbyServer")
 		:WaitForChild("Services")
 		:WaitForChild("ProgressionService") :: ModuleScript
+) :: any
+local PlayerDataService = require(
+	game:GetService("ServerScriptService")
+		:WaitForChild("LobbyServer")
+		:WaitForChild("Services")
+		:WaitForChild("PlayerDataService") :: ModuleScript
 ) :: any
 local Telemetry = require(game:GetService("ServerScriptService").LobbyServer.Telemetry)
 
@@ -898,6 +905,7 @@ end
 -- Progression: everyone who played a part of this match, and who has been
 -- reported (a leaver at once, the rest at the end).
 local matchKey = ""
+local lastRoundSide = 0 -- the side that won the last round (0: none yet, a draw), for the bots' guns
 local participants: { [number]: number } = {} -- userId -> team
 local reported: { [number]: boolean } = {}
 
@@ -940,6 +948,48 @@ local function teamSize(): number
 	return math.max(sideCount(1), sideCount(2), 1)
 end
 
+-- One player's totals so far, and their side's rounds (Bots/SkillTrack).
+local function skillTotals(userId: number, team: number): SkillTrack.Totals
+	local dealt, taken, kills, deaths = StatsService.combat(userId)
+	local mine = MatchState.get(if team == 1 then "Score1" else "Score2")
+	local theirs = MatchState.get(if team == 1 then "Score2" else "Score1")
+	return {
+		dealt = dealt,
+		taken = taken,
+		kills = kills,
+		deaths = deaths,
+		won = if typeof(mine) == "number" then mine else 0,
+		lost = if typeof(theirs) == "number" then theirs else 0,
+	}
+end
+
+-- Every player's finished rounds into their skill (does nothing between two calls with no new round). Who they
+-- faced: the other side's bots at their level and its real players at theirs. With real players on both sides
+-- the bots stay where they are (no side is helped).
+local function trackSkills()
+	for userId, team in participants do
+		local other = 3 - team
+		local sum, n, humans = 0, 0, 0
+		local bots = BotService.averageLevel(other)
+		local botCount = BotService.count(other)
+		if bots and botCount > 0 then
+			sum += bots * botCount
+			n += botCount
+		end
+		for id, side in participants do
+			local skill = SkillTrack.skill(id)
+			if side == other and skill and Players:GetPlayerByUserId(id) then
+				sum += skill
+				n += 1
+				humans += 1
+			end
+		end
+		if n > 0 then
+			SkillTrack.update(userId, skillTotals(userId, team), sum / n, humans == 0)
+		end
+	end
+end
+
 -- One player's match into their save (once per match; later calls do nothing).
 -- `theirScore`: the other side's rounds (a won match with 0 is flawless).
 local function reportProgress(
@@ -979,6 +1029,24 @@ local function reportProgress(
 		warn("[MatchService] gun stats failed:", gunStats)
 		gunStats = nil
 	end
+	-- what this match showed of their skill, for the next one's bots (Shared/BotSkill), guarded the same way
+	local skillOk, botSkill = pcall(function()
+		trackSkills()
+		return SkillTrack.result(userId)
+	end)
+	if not skillOk then
+		warn("[MatchService] bot skill failed:", botSkill)
+		botSkill = nil
+	end
+	local skillPlayer = Players:GetPlayerByUserId(userId)
+	if botSkill and skillPlayer then
+		Telemetry.event(
+			skillPlayer,
+			"BotSkillSeen",
+			math.round(botSkill.seen * 100),
+			tostring(StateValues.get(skillPlayer, "Device") or "?")
+		)
+	end
 	local ok, err = pcall(ProgressionService.report, matchKey, userId, {
 		won = won and not left,
 		left = left,
@@ -992,6 +1060,7 @@ local function reportProgress(
 		kills = killsOf(userId),
 		opponents = opponents,
 		liveSeconds = math.floor(liveSecs[userId] or 0),
+		botSkill = botSkill,
 	}, MatchState.get("Mode"), taskStats, gunStats)
 	if not ok then
 		warn("[MatchService] progression report failed:", err)
@@ -1032,7 +1101,12 @@ local function openDraft(round: number): number
 	-- Bots pick from the same offers (Bots/BotDraft).
 	for _, key in keys do
 		if BotService.isBot(key) then
-			BotService.draft(key, DraftService.seat(key) :: any)
+			local wonBy = lastRoundSide
+			BotService.draft(
+				key,
+				DraftService.seat(key),
+				if wonBy > 0 then wonBy == BotService.teamOf(key) else nil
+			)
 		end
 	end
 	MatchState.set("WeaponPhase", DraftService.phaseFor(round).name)
@@ -1173,43 +1247,81 @@ local function isFirstMatch(): boolean
 	return allPlayersBelow(1)
 end
 
--- The bots' dynamic difficulty from this match's real players (Bots/AutoDifficulty): at the
--- fill and at each round, with the score once the match is running.
-local function updateBotDifficulty(scores: { number }?)
-	local levels, streaks, mobile = {}, {}, 0
-	local teamsSeen: { [number]: boolean } = {}
+-- The bots' dynamic difficulty from this match's real players (Bots/AutoDifficulty, Bots/SkillTrack): at the fill
+-- and at each round, from each player's skill (their save, then how this match is going).
+local function updateBotDifficulty()
+	trackSkills()
+	local skills: { { number } } = { {}, {} }
+	local mobile, players = 0, 0
+	local onboarding = onboardingMatch or allPlayersBelow(Config.ONBOARDING_MATCHES)
+	local notes: { string } = {}
 	for _, player in Players:GetPlayers() do
 		local team = Teams.of(player)
 		if team == 1 or team == 2 then
-			teamsSeen[team] = true
-			local level = StateValues.get(player, "Level")
-			local streak = StateValues.get(player, "WinStreak")
-			table.insert(levels, if typeof(level) == "number" then level else 1)
-			table.insert(streaks, if typeof(streak) == "number" then streak else 0)
-			if StateValues.get(player, "Device") == "Mobile" then
+			local device = StateValues.get(player, "Device")
+			players += 1
+			if device == "Mobile" then
 				mobile += 1
 			end
+			local level = StateValues.get(player, "Level")
+			local data = PlayerDataService.get(player)
+			local prog = data and data.prog
+			local saved = prog and prog.bot
+			-- Studio test switch: Workspace attribute BotSkillStart = a starting skill (Config/Bots SKILL.ladder)
+			local test = if RunService:IsStudio()
+				then workspace:GetAttribute("BotSkillStart")
+				else nil
+			if typeof(test) == "number" then
+				saved = { skill = test, n = 1 }
+			end
+			-- (does nothing once their first round is on the board)
+			SkillTrack.start(
+				player.UserId,
+				if onboarding and not saved
+					then BotsConfig.SKILL.onboarding.start
+					else AutoDifficulty.prior({
+						saved = saved and saved.skill,
+						level = if prog
+							then prog.level
+							elseif typeof(level) == "number" then level
+							else 1,
+						device = if typeof(device) == "string" then device else nil,
+						matches = if prog then prog.matches else 0,
+						wins = if prog then prog.wins else 0,
+					}),
+				if saved then saved.n else 0,
+				skillTotals(player.UserId, team)
+			)
+			table.insert(skills[team], SkillTrack.skill(player.UserId) or 0)
+			table.insert(notes, `{player.UserId}: {SkillTrack.describe(player.UserId)}`)
 		end
 	end
-	local lead: number? = nil
-	if scores and teamsSeen[1] ~= teamsSeen[2] then
-		local mine = if teamsSeen[1] then 1 else 2
-		lead = scores[mine] - scores[3 - mine]
-	end
 	local plan = MatchPlan.current()
-	local name = AutoDifficulty.pick({
-		levels = levels,
-		mobile = mobile,
-		streaks = streaks,
-		mode = if plan then plan.mode else nil,
-		lead = lead,
-		onboarding = onboardingMatch or allPlayersBelow(Config.ONBOARDING_MATCHES),
-	})
-	BotService.setAuto(name)
+	local levels = AutoDifficulty.teams(
+		skills,
+		AutoDifficulty.limits({
+			mobile = mobile,
+			players = players,
+			mode = if plan then plan.mode else nil,
+			onboarding = onboarding,
+		})
+	)
+	BotService.setAuto(levels)
+	HealthLog.stage(
+		"bot level",
+		nil,
+		string.format(
+			"%s %.2f / %.2f (%s)",
+			Context.id,
+			levels[1],
+			levels[2],
+			table.concat(notes, "; ")
+		)
+	)
 end
 
 local function fillSlots()
-	updateBotDifficulty(nil)
+	updateBotDifficulty()
 	local plan = MatchPlan.current()
 	if not plan then
 		return
@@ -1357,7 +1469,7 @@ local function onLeave(player: Player)
 	local seat = DraftService.seat(bot)
 	BotService.applyDraft(bot, matchLoadout(seat), seat.kit, seat.levels, true)
 	if DraftService.isOpen() then
-		BotService.draft(bot, seat :: any)
+		BotService.draft(bot, seat)
 	end
 	local phase = MatchState.phase()
 	local spawns = MapService.spawns(team)
@@ -1519,6 +1631,12 @@ end
 local roundHistory: { string } = {} -- the match end screen's round chips (MatchState list "RoundHistory")
 
 local function runMatch(): boolean
+	SkillTrack.reset()
+	lastRoundSide = 0
+	BotService.forgetGuns()
+	MatchState.set("Score1", 0)
+	MatchState.set("Score2", 0)
+	table.clear(participants)
 	balanceTeams()
 	if MatchPlan.current() then
 		fillSlots()
@@ -1590,7 +1708,7 @@ local function runMatch(): boolean
 		MatchState.set("RoundCallout", nil)
 		StatsService.newRound()
 		clearRedHits() -- Beginner red enemies light up again every round (owner 2026-11-23)
-		updateBotDifficulty(scores)
+		updateBotDifficulty()
 		setAllLocked(true)
 		MapService.resetGlass()
 		MapService.setBarriers(true)
@@ -1783,6 +1901,7 @@ local function runMatch(): boolean
 			end
 		end
 		scored = true
+		lastRoundSide = winner
 		MatchState.set("Score1", scores[1])
 		MatchState.set("Score2", scores[2])
 		MatchState.set("RoundWinner", winner)

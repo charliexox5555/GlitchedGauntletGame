@@ -17,16 +17,18 @@ export type Profile = {
 		errorSettle: number, -- seconds (time constant) for the error to settle
 		trackLag: number, -- seconds behind the target's real position it aims (strafing beats it)
 		firstMisses: number, -- shots at a fresh target that miss on purpose (a fair warning)
-		maxHitsPerSec: number, -- hits per second any one target can take from bots of this level
+		maxHitsPerSec: number, -- damage per second a target can take from bots of this level, in rifle hits (HIT_DAMAGE)
 		easeLowHealth: number, -- aim error multiplier on a target below LOW_HEALTH
 		headChance: number, -- chance per target pick to aim at the head
 		recoilControl: number, -- share of recoil kick it pulls back down (0..1)
+		scopeHold: number, -- seconds a scoped gun stays on a target before it shoots
 	},
 	tactics: {
 		aggression: number, -- 0..1: how readily it pushes instead of holding
 		coverHealth: number, -- health + shield share that favors breaking contact
 		coverPatience: number, -- seconds behind cover before re-peeking
 		flankChance: number, -- biases the round's opening style toward flanking
+		swapChance: number, -- chance per check that it swaps to the gun that suits the range (GUN_SWAP)
 	},
 	mods: {
 		abilityUse: number, -- 0..1: chance a true "when to use" rule casts this think
@@ -35,6 +37,7 @@ export type Profile = {
 	},
 	movement: {
 		strafePause: number, -- chance to pause a strafe leg to shoot
+		strafeLeg: number, -- strafe leg length x this (longer = easier to track)
 		slideChance: number, -- chance to slide when entering a clear fight
 		slideJumpChance: number, -- chance to chain a jump out of a slide
 		zoneLead: number, -- seconds of lead time before rotating for the boundary
@@ -63,12 +66,14 @@ local profiles: { [string]: Profile } = {
 			easeLowHealth = 1.3,
 			headChance = 0.06,
 			recoilControl = 0.65,
+			scopeHold = 0.65,
 		},
 		tactics = {
 			aggression = 0.58,
 			coverHealth = 0.24,
 			coverPatience = 0.65,
 			flankChance = 0.25,
+			swapChance = 0.45,
 		},
 		mods = {
 			abilityUse = 0.35,
@@ -77,6 +82,7 @@ local profiles: { [string]: Profile } = {
 		},
 		movement = {
 			strafePause = 0.28,
+			strafeLeg = 1.25,
 			slideChance = 0.20,
 			slideJumpChance = 0,
 			zoneLead = 1.15,
@@ -100,12 +106,14 @@ local profiles: { [string]: Profile } = {
 			easeLowHealth = 1.15,
 			headChance = 0.15,
 			recoilControl = 0.78,
+			scopeHold = 0.45,
 		},
 		tactics = {
 			aggression = 0.68,
 			coverHealth = 0.28,
 			coverPatience = 0.55,
 			flankChance = 0.55,
+			swapChance = 0.7,
 		},
 		mods = {
 			abilityUse = 0.6,
@@ -114,6 +122,7 @@ local profiles: { [string]: Profile } = {
 		},
 		movement = {
 			strafePause = 0.15,
+			strafeLeg = 1,
 			slideChance = 0.55,
 			slideJumpChance = 0.15,
 			zoneLead = 1.5,
@@ -137,12 +146,14 @@ local profiles: { [string]: Profile } = {
 			easeLowHealth = 1,
 			headChance = 0.42,
 			recoilControl = 0.92,
+			scopeHold = 0.28,
 		},
 		tactics = {
 			aggression = 0.86,
 			coverHealth = 0.32,
 			coverPatience = 0.40,
 			flankChance = 0.8,
+			swapChance = 0.95,
 		},
 		mods = {
 			abilityUse = 0.92,
@@ -151,6 +162,7 @@ local profiles: { [string]: Profile } = {
 		},
 		movement = {
 			strafePause = 0.08,
+			strafeLeg = 1,
 			slideChance = 0.8,
 			slideJumpChance = 0.35,
 			zoneLead = 2,
@@ -173,10 +185,23 @@ profiles.Insane = {
 		easeLowHealth = 1,
 		headChance = 0.55,
 		recoilControl = 0.97,
+		scopeHold = 0.2,
 	},
-	tactics = { aggression = 0.92, coverHealth = 0.5, coverPatience = 0.35, flankChance = 0.85 },
+	tactics = {
+		aggression = 0.92,
+		coverHealth = 0.5,
+		coverPatience = 0.35,
+		flankChance = 0.85,
+		swapChance = 1,
+	},
 	mods = { abilityUse = 0.96, interval = 0.45, minScore = 0.6 },
-	movement = { strafePause = 0.05, slideChance = 0.88, slideJumpChance = 0.5, zoneLead = 2.2 },
+	movement = {
+		strafePause = 0.05,
+		strafeLeg = 1,
+		slideChance = 0.88,
+		slideJumpChance = 0.5,
+		zoneLead = 2.2,
+	},
 }
 profiles.Ultra = {
 	perception = { reaction = 0.15, hearing = 100, memory = 14, fov = 200 },
@@ -191,10 +216,23 @@ profiles.Ultra = {
 		easeLowHealth = 0.9,
 		headChance = 0.75,
 		recoilControl = 1,
+		scopeHold = 0.12,
 	},
-	tactics = { aggression = 1, coverHealth = 0.5, coverPatience = 0.25, flankChance = 0.9 },
+	tactics = {
+		aggression = 1,
+		coverHealth = 0.5,
+		coverPatience = 0.25,
+		flankChance = 0.9,
+		swapChance = 1,
+	},
 	mods = { abilityUse = 1, interval = 0.3, minScore = 0.55 },
-	movement = { strafePause = 0.02, slideChance = 0.95, slideJumpChance = 0.65, zoneLead = 2.5 },
+	movement = {
+		strafePause = 0.02,
+		strafeLeg = 1,
+		slideChance = 0.95,
+		slideJumpChance = 0.65,
+		zoneLead = 2.5,
+	},
 }
 
 -- Rookie: onboarding matches only (AUTO.onboarding; owner 2026-11-25, 17% of new players quit during match 1's
@@ -221,7 +259,44 @@ do
 	r.tactics.aggression = 0.45
 	r.mods.abilityUse = 0.25
 	r.movement.slideChance = 0.1
+	r.aim.scopeHold = 0.8
+	r.tactics.swapChance = 0.3
+	r.movement.strafeLeg = 1.4
 end
+
+-- Gentle: the bottom of the skill ladder (SKILL; owner 2026-11-28, "too hard for some mobile players", a young kid
+-- on a phone). It walks at you, pauses to shoot, hits rarely and almost never finishes a fight fast.
+profiles.Gentle = {
+	perception = { reaction = 0.85, hearing = 40, memory = 4, fov = 90 },
+	aim = {
+		aimSmooth = 0.26,
+		errorStart = 9,
+		errorFloor = 3.4,
+		errorSettle = 0.7,
+		trackLag = 0.24,
+		firstMisses = 4,
+		maxHitsPerSec = 0.9,
+		easeLowHealth = 1.5,
+		headChance = 0.01,
+		recoilControl = 0.4,
+		scopeHold = 1.1,
+	},
+	tactics = {
+		aggression = 0.4,
+		coverHealth = 0.1,
+		coverPatience = 0.8,
+		flankChance = 0.15,
+		swapChance = 0.2,
+	},
+	mods = { abilityUse = 0.12, interval = 2.4, minScore = 0.75 },
+	movement = {
+		strafePause = 0.5,
+		strafeLeg = 1.6,
+		slideChance = 0.04,
+		slideJumpChance = 0,
+		zoneLead = 1.15,
+	},
+}
 
 -- Easiest to hardest (the admin panel's buttons).
 local ORDER = { "Easy", "Normal", "Hard", "Insane", "Ultra" }
@@ -229,23 +304,59 @@ local ORDER = { "Easy", "Normal", "Hard", "Insane", "Ultra" }
 return table.freeze({
 	PROFILES = profiles,
 	ORDER = table.freeze(ORDER),
-	-- Dynamic difficulty (Bots/AutoDifficulty; owner 2026-11-22: "default difficulty is still hard ... not dynamic
-	-- based on the player"). One difficulty for all of a match's bots, picked from its real players at the match
-	-- start and again each round; the admin panel overrides it. Never above Hard on its own.
-	AUTO = table.freeze({
-		steps = table.freeze({ "Easy", "Normal", "Hard" }),
-		-- the real players' average level: below `below` → that step (1 = Easy); above every row → Hard
-		levelSteps = table.freeze({
-			table.freeze({ below = 5, step = 1 }),
-			table.freeze({ below = 20, step = 2 }),
+	-- Dynamic difficulty (Bots/AutoDifficulty, Bots/SkillTrack; owner 2026-11-28: "look at the performance of a player,
+	-- and then get the right bots based off that"; vault/01 Design/Bots.md -> Skill ladder). A bot's level is a number on
+	-- `ladder`: 0 = the first name, 1 = the second...; anything between blends the two profiles. A player's skill is on
+	-- the same scale: the bot level they do a little better than even against (`target`).
+	SKILL = table.freeze({
+		ladder = table.freeze({ "Gentle", "Rookie", "Easy", "Normal", "Hard", "Insane" }),
+		floor = 0,
+		ceiling = 5, -- Insane: a strong PC player only (measured 2026-11-28: a simulated strong player still wins there)
+		mobileCeiling = 4, -- mostly phones and tablets: never above Hard
+		mobileShare = 0.5,
+		beginnerMax = 2, -- Beginner 2v2 never goes above Easy
+		-- a new player's onboarding matches (Config/Match ONBOARDING_MATCHES): around Rookie
+		onboarding = table.freeze({ start = 1, min = 0, max = 1.5 }),
+		-- The starting guess, until the player has a saved skill: account level, device, record.
+		prior = table.freeze({
+			levels = table.freeze({
+				table.freeze({ below = 5, skill = 1.6 }),
+				table.freeze({ below = 12, skill = 2.2 }),
+				table.freeze({ below = 20, skill = 2.7 }),
+			}),
+			top = 3.2, -- above every row
+			device = table.freeze({ Mobile = -0.7, Console = -0.2 }) :: { [string]: number },
+			recordMatches = 5, -- from this many matches the win share counts...
+			record = 1, -- ...this much per win share over / under a half
 		}),
-		beginnerMax = 1, -- Beginner 2v2 never goes above Easy (a first win likely, not free)
-		onboarding = "Rookie", -- an onboarding match (Config/Match ONBOARDING_MATCHES): always this profile
-		mobileShare = 0.5, -- this share of the real players on phones / tablets: one step easier
-		streakUp = 3, -- the players' average win streak at least this: one step harder
-		scoreMargin = 2, -- in the match, the real players' side ahead by this: one step harder; behind: easier
+		-- One round's performance, 0..1 (0.5 = even): what each part is worth.
+		weights = table.freeze({ win = 0.4, damage = 0.35, kills = 0.25 }),
+		target = 0.56, -- where the bots settle: the player does a little better than even
+		-- Between rounds: the recent performance (`recent` = the last round's share of it) past `deadBand` moves the
+		-- level by `gain` per 1.0, at most `up` / `down`, and never further than `travel` from the match's start.
+		round = table.freeze({
+			recent = 0.5,
+			deadBand = 0.1,
+			gain = 1.4,
+			up = 0.35,
+			down = 0.45,
+			travelNew = 2, -- a player with fewer than `knownAfter` saved matches
+			travelKnown = 1.25,
+			knownAfter = 4,
+		}),
+		-- After a match: the saved skill moves toward what the match showed.
+		saved = table.freeze({
+			gain = 2.4, -- skill per 1.0 of performance over / under `target`
+			first = 0.6, -- the first match's share...
+			fade = 0.1, -- ...less this each match...
+			least = 0.22, -- ...down to this
+			minRounds = 2, -- fewer rounds than this say nothing
+		}),
+		-- A player's bot teammates play at the enemy bots' level, but never under this (a weak player isn't alone).
+		allyMin = 1.5,
+		persona = 0.2, -- each bot is at most this much easier or harder than the level, so bots differ
 	}),
-	DIFFICULTY = "Hard", -- testing default for every mode until difficulty selection is wired
+	DIFFICULTY = "Normal", -- a bot made before the match's pick (Bots/AutoDifficulty)
 
 	-- Lobby → Match (vault/05 Production/Overnight 2026-11-04.md → contracts).
 	-- "beginner" = Beginner 2v2 (new players; vault/05 Production/Handoff - Onboarding and Bots.md)
@@ -310,6 +421,61 @@ return table.freeze({
 		MachineGun = { 15, 50 },
 		Melee = { 0, 4 },
 	} :: { [string]: { number } },
+	-- ...and by gun where it differs from its class (Config/Weapons ids).
+	RANGE_BY_GUN = {
+		Shorty = { 3, 8 }, -- a pocket shotgun
+		Stinger = { 6, 22 },
+		Spectre = { 8, 30 },
+		Bulldog = { 15, 45 },
+		Guardian = { 24, 70 },
+		Marshal = { 26, 75 },
+		Operator = { 40, 110 },
+		Sheriff = { 12, 40 },
+	} :: { [string]: { number } },
+	PELLET_REACH = 1.6, -- shotguns don't shoot past their range band x this
+
+	-- Which guns a bot brings (Bots/BotLoadout; owner 2026-11-28: "not just the Havoc ... have the shotgun and other
+	-- guns"). Weights at the bottom and the top of the ladder: weak bots get the forgiving guns.
+	GUNS = table.freeze({
+		weakAt = 1, -- at this level and under: the first weight
+		strongAt = 4, -- at this level and over: the second
+		weights = table.freeze({
+			Vandal = { 0.8, 1 },
+			Spectre = { 1.2, 1 },
+			Stinger = { 1.1, 0.9 },
+			Bucky = { 1.1, 1.1 },
+			Bulldog = { 1, 1 },
+			Guardian = { 0.5, 1 },
+			Marshal = { 0.3, 1 },
+			Phantom = { 0.8, 1 },
+			Odin = { 1, 0.9 },
+			Operator = { 0, 0.9 },
+			Classic = { 1.2, 1 },
+			Sheriff = { 0.4, 1 },
+			Shorty = { 0.8, 1 },
+			Ghost = { 1, 1 },
+		}) :: { [string]: { number } },
+		default = table.freeze({ 0.5, 0.5 }) :: { number }, -- a gun with no row
+		keepWon = 0.5, -- chance it keeps its primary after a round its side won...
+		keepLost = 0.2, -- ...and lost
+		keepSidearm = 0.5,
+		repeatWeight = 0.15, -- a gun it already brought this match
+		teammateWeight = 0.3, -- a gun a bot teammate has this round
+	}),
+
+	-- Swapping to the gun that suits the fight (Bots/Brain).
+	GUN_SWAP = table.freeze({
+		better = 10, -- studs: how much further out of its range band the held gun must be than the other one
+		every = 2.5, -- seconds between checks
+		dryShare = 0.15, -- a magazine under this counts as dry with an enemy inside dryRange
+		dryRange = 18, -- studs
+		rush = 0.3, -- a shotgun out of range swaps this much less often: it mostly runs at them
+		shotgunFlank = 0.25, -- + chance a round opens as a flanker with a shotgun...
+		sniperFlank = 0.4, -- ...and x with a sniper (it holds)
+	}),
+	SCOPE_AIM = 0.9, -- a scoped gun shoots only this far aimed (0..1)...
+	SCOPE_POINT_BLANK = 14, -- ...unless the target is this close (studs)
+	HIT_DAMAGE = 18, -- damage one `maxHitsPerSec` hit stands for (a rifle body hit)
 
 	-- Movement in a fight.
 	STRAFE_MIN = 0.34, -- seconds per strafe leg
@@ -381,16 +547,19 @@ return table.freeze({
 				easeLowHealth = 1.0,
 				headChance = 0.25,
 				recoilControl = 0.85,
+				scopeHold = 0.35,
 			}),
 			tactics = table.freeze({
 				aggression = 0.88,
 				coverHealth = 0.14,
 				coverPatience = 0.40,
 				flankChance = 0.70,
+				swapChance = 0.8,
 			}),
 			mods = table.freeze({ abilityUse = 0.75, interval = 0.80, minScore = 0.55 }),
 			movement = table.freeze({
 				strafePause = 0.12,
+				strafeLeg = 1,
 				slideChance = 0.65,
 				slideJumpChance = 0.20,
 				zoneLead = 1.5,
