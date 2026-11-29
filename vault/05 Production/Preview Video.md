@@ -23,3 +23,6 @@ Source: the owner's 51.5 s clip edit (`Downloads/DraftDuelsVideo.mp4`). Project:
 `edl.py` = shots in beats. `render.py` (picture, about 2 min), `audio.py` (mix and stems), then mux with ffmpeg. `opener_test.py` and `balance.py` are the quick checks. ffmpeg is the copy in the npx cache ([Video Analyzer](../04%20Tech/Video%20Analyzer.md)).
 
 The `edit-video` skill (coleam00/skills, reviewed, in the user's `~/.claude/skills`) is made for talking-head video. Its push transition, loudness target and check sheets were followed; its scripts were not run.
+
+## YouTube (2026-11-29)
+The owner is posting it on YouTube. Thumbnail prompt, references, title and description: `art-source/marketing/youtube-thumbnail/PROMPT.md`. The rival follows the best ad thumbnail (gold sniper, 4.5% CTR); the real logo is added after ChatGPT. Checked: 14 powers, 14 guns, 12 maps. Season 1 is left out until the owner confirms it is live.
