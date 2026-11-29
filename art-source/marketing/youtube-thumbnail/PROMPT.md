@@ -54,3 +54,19 @@ Which power are you drafting first? Tell me in the comments.
 
 #Roblox #DraftDuels #RobloxFPS
 ```
+
+## Logo pass (2026-11-29)
+
+Done locally: `build.py` takes the ChatGPT picture (`out/base_chatgpt.webp`), adds sky above the rival and puts the exact logo on. Output `out/DraftDuels_YouTube_Thumbnail.jpg`, 1920x1080.
+
+To try it in ChatGPT instead, upload the picture first and `refs/5_logo_added_after.png` second:
+
+```text
+Edit image 1 into a finished 16:9 YouTube thumbnail, 1920x1080. Image 2 is my game's logo.
+
+Logo: place image 2 in the upper-left sky, about half the image width, fully inside the frame with a small margin. Copy it exactly: same letters, gold ticket, cream DUELS, dark outline, same tilt and proportions. Do not redraw, restyle, recolour or add words. A soft blue shadow under it is fine, no glow.
+
+Layout: move the scene down about 10% and extend the blue sky so the logo never touches the gold rival's head or the red scope flare. Keep the rival fully visible on the left, the flames across the right, and my sniper in the bottom right. Only the back of the gun may sit in the bottom-right corner, because YouTube covers it with the video length.
+
+Change nothing else: same rival, flames, gun, arm, colours and lighting. No other text, arrows, borders or badges. The logo must be readable at 246x138 pixels.
+```
