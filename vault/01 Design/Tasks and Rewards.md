@@ -10,7 +10,7 @@
 - **Bots count everywhere** (quiet servers never block progress). Pad-duel wins against the same friend still need a farm cap.
 - **Coins are the main reward.** Gun skins stay premium: a **Ticket only at the end of sets 2, 4 and 6** (3 in the whole Path).
 - **Range tasks only in Recruit**, but **Range bots count as eliminations** for every "Get N eliminations" task (owner 2026-11-26: "it might actually make players play longer"); slot-only ones (secondary) count bots downed with a gun of that loadout slot. Headshot, multi and ace tasks stay match-only.
-- **In matches the panel shows before each round** (the Draft after you lock in, and the 3-2-1) and hides when the round goes Live. **HIDE SIDE TASKS** (and HIDE HUD) always hide it, in the lobby and in matches.
+- **In matches the panel shows only at a round's end when a task moved, and once in round 1's 3-2-1; never in a fight** (owner 2026-11-29: it came back on every kill, "showing up too much"; before: in the Draft and the 3-2-1 of every round). **HIDE SIDE TASKS** (and HIDE HUD) always hide it, in the lobby and in matches.
 - Every count is decided by the server (match results, range hits), never sent by the client.
 
 ## Rewards

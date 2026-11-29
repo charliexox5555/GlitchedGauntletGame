@@ -14,6 +14,9 @@ Owner on v4: "Build it". The v4 mockup is now the real draft screen on desktop; 
 - **Fix (owner testing: "the old select UI still shows up and covers the screen"):** when the first offer landed before the new screen bound, the hand-over closed the old layout with a delayed hide that the new screen's open cancelled, so the old one stayed on top. It now hides at once. Checked by forcing the race (screen renamed until the old draft was open): old hidden, mouse freed, new screen up with the picks kept.
 - **Open:** the bottom HUD shows faintly under the dim (same as the old draft). Phone layout, new card art.
 
+## Guns you own (swap strip) and phones (2026-11-29)
+With two or more guns for the round's slot: a strip of chips above the cards (title YOUR GUN / YOUR SIDEARM, the one in hand has a gold bar and gold name, no outlines). **Phones:** a rail down the left of the cards, LOCK IN under them, the canvas fitted to exactly what is shown (`DraftScreen.layoutPhone`), under the score bar. Everything is placed from the canvas centre: offsets from its top only work at 1080p.
+
 ## v4 (approved mockup)
 Owner on v3: "still looks a bit off", one more pass. My read of what was off, fixed here:
 - **One grid:** three 400 px columns, 28 apart, hold the guns, the cards and LOCK IN. The guns were narrower than the cards and LOCK IN lined up with nothing.

@@ -61,7 +61,7 @@ Between them (commit `905e96b9`): handed guns that grew every phase (Prowler →
 2. Paste the new description (§4). Add a 15-30 s gameplay video and at least one first-person fight image.
 3. Send: the funnel's date range, Home CTR / PTR / QPTR and bounce (Acquisition → Home Recommendations), ad plays per creative, `MatchLeft` CSV for 27-29 Nov, D1.
 
-**Step 1: the thumbnail in your hands (code, biggest expected gain in the game). Owner decides.** Onboarding match 1 only; real matches keep the owned loadout.
+**Step 1: the thumbnail in your hands. ON HOLD (owner 2026-11-29: a sniper is something you work up to; mobile and loading first, done in [Mobile and Loading Pass](Playtests/2026-11-29%20Mobile%20and%20Loading%20Pass.md)).** Onboarding match 1 only; real matches keep the owned loadout.
 - R1: **Deadeye + Dash**, no shields, bots on 95 HP so one body hit kills. Gentle bots, Classic as backup. Must be tuned on a real phone (scope sensitivity, aim assist).
 - R2: a different gun and the first power pick. R3: another gun and the Glitched Dash. R4+: pick one of the three just used. GUNS UP each round. Restores `handGuns` from `2093862e`.
 - First to 3 again. It changes the step list, so name the funnel `Onboarding_v4`.

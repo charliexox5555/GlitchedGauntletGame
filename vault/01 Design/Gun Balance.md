@@ -43,7 +43,7 @@ What each gun is for, and what it pays. The Locker's role line (`Config/Loadout`
 | **Pump** (Bucky) | Two pumps up close (7 × 15 pellets, was 6): 11 of 15 pellets still kill in two | Falloff from 29 studs, a 0.91 s pump |
 | **Mauler** (Odin) | Suppression: 75-round box, light wall penetration, 14 a round (was 13): 0.93 s from a fresh trigger | Spin-up, the slowest movement (0.85), 5 s reload |
 | **Scout** (Marshal) | **The quick sniper** (owner: "quicker, accuracy on non ads, faster movement speed"): the **fastest gun to move with (1.05)**, accurate from the hip (0.3°, was 1°) with a light move penalty (`Config/Combat` MOVE_PENALTY LightSniper), 0.58 s lever (was 0.67), 0.18 s scope, quicker draw and reload; head + body kills (0.58 s), 3 bodies 1.16 s | No one-shot, 55 body |
-| **Deadeye** (Operator) | One headshot kills; 2 bodies; heavy wall penetration | 1.45 s bolt, 0.85 move (0.4 scoped), inaccurate from the hip |
+| **Deadeye** (Operator) | One headshot kills; 2 bodies; heavy wall penetration | 1.45 s bolt, 0.92 move (0.5 scoped; 0.85 / 0.4 until 2026-11-29, owner: "moving around in the operator feels bad"), 0.32 s to aim, inaccurate from the hip |
 | **Classic** | Round 1's tank: 50 shield (150 total); right click fires a 3-pellet burst | The weakest shots (16) |
 | **Sheriff** | The hardest-hitting sidearm: 3 bodies at 100, 4 at 150, ADS like the rifles | No shield in round 1 (100 total), heavy kick, 6 rounds |
 | **Shorty** | Two shells that kill anything close (0.33 s) | Useless past 25 studs, 2 rounds |
@@ -84,7 +84,7 @@ Each cell: body shots · time / head shots · time.
 | **Scout** (Marshal) | Sniper | 55 / 120 | 1.7/s | 5 | 1.05 | 3 · 1.16s / 2 · 0.58s | 3 · 1.16s / 2 · 0.58s | 3 · 1.16s / 2 · 0.58s | 3 · 1.16s / 2 · 0.58s | 3 · 1.16s / 2 · 0.58s |
 | **Spirit** (Phantom) | Rifle | 16 / 26 | 11.0/s | 30 | 0.97 | 10 · 0.82s / 6 · 0.45s | 10 · 0.82s / 6 · 0.45s | 10 · 0.82s / 6 · 0.45s | 11 · 0.91s / 7 · 0.55s | 11 · 0.91s / 7 · 0.55s |
 | **Mauler** (Odin) | MachineGun | 14 / 22 | 9.5–13.3/s | 75 | 0.85 | 11 · 0.93s / 7 · 0.58s | 11 · 0.93s / 7 · 0.58s | 11 · 0.93s / 7 · 0.58s | 11 · 0.93s / 7 · 0.58s | 14 · 1.17s / 9 · 0.76s |
-| **Deadeye** (Operator) | Sniper | 95 / 155 | 0.7/s | 5 | 0.85 | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s |
+| **Deadeye** (Operator) | Sniper | 95 / 155 | 0.7/s | 5 | 0.92 | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s | 2 · 1.45s / 1 · 0.00s |
 
 ### Secondaries
 Round 1 is sidearms only, each with its own shield. Same cell format.
