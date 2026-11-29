@@ -129,7 +129,7 @@ return table.freeze({
 	-- hold, that put it back; `settle`: seconds that check runs; `resendAt` / `respawnAt`: seconds into
 	-- BODY_READY_WAIT when a player whose screen still isn't ready is put on the spot again / given a new body.
 	ARENA_SPAWN = table.freeze({
-		ownWait = 4,
+		ownWait = 2.5, -- 4 until 2026-11-29: longer than a new player's hidden first pick + 3-2-1, so a slow avatar covered it
 		drift = 25,
 		settle = 20,
 		check = 0.15,

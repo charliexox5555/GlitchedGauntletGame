@@ -115,6 +115,7 @@ local PHONE = table.freeze({
 	hintH = 40,
 	pad = 12, -- a picked card lifts this far
 	besideCols = 3, -- with this many columns the hint fits beside LOCK IN
+	scoreBar = 0.145, -- share of the screen's height the score bar takes at the top (Util/Device BAR_SIZE)
 })
 -- Text sizes [desktop, phone] (design px): a phone draws the canvas at under half size.
 local TEXT = table.freeze({
@@ -296,6 +297,7 @@ local function fitCanvas(s: State)
 	local right = s.gui.AbsoluteSize.X - math.max(0, full.Max.X - safe.Max.X) - 8
 	local topbar = GuiService.TopbarInset
 	local top = math.max(safe.Min.Y - full.Min.Y, if topbar.Height > 0 then topbar.Max.Y else 0) + 6
+	top = math.max(top, s.gui.AbsoluteSize.Y * PHONE.scoreBar)
 	local bottom = s.gui.AbsoluteSize.Y - math.max(0, full.Max.Y - safe.Max.Y) - 8
 	if right <= left or bottom <= top then
 		return
