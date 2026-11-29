@@ -707,9 +707,9 @@ local function syncVisibility()
 	local phase = MatchState.phase()
 	if phase ~= "Draft" and os.clock() - offerAt > EARLY then
 		offer = nil -- that pick is over
-	end
-	if phase == "Vote" or phase == "Waiting" or phase == "MatchEnd" then
-		offerRound = nil -- the next match counts its rounds from 1 again
+		if phase == "Vote" or phase == "Waiting" or phase == "MatchEnd" then
+			offerRound = nil -- the next match counts its rounds from 1 again
+		end
 	end
 	local o = offer
 	if not o or StateValues.get(player, "DraftLocked") == true then
@@ -756,6 +756,9 @@ function DraftController.start()
 	Net.event("DraftOffer").OnClientEvent:Connect(function(o: MatchState.DraftOffer)
 		-- Queued while this client was starting up: that draft is already over.
 		local round = MatchState.get("Round")
+		if offerRound == o.round and (offer ~= nil or locked) then
+			return -- these cards again (asked for while they were on their way): the pick goes on as it is
+		end
 		if
 			o.endsAt > workspace:GetServerTimeNow()
 			or (MatchState.phase() == "Draft" and o.round == round)

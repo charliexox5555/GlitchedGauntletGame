@@ -8,6 +8,7 @@
 -- the buttons only ask.
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -347,6 +348,27 @@ local function begin()
 	local data: Results = results
 	summary = data.lines
 	local winner = data.winner
+	-- The winners' bodies (a streamed-out one arrives a moment later) and the clips, waited for briefly with the match
+	-- still on screen: hiding it first left an empty arena for up to 2 s, and a late winner never made the pose.
+	local team = 0
+	for _, line in data.lines do
+		if line.team == winner then
+			team += 1
+		end
+	end
+	local winners = winnersOf(winner)
+	local holdUntil = os.clock() + 2
+	while
+		(#winners < math.max(team, 1) or not WinCutscene.isPreloaded())
+		and os.clock() < holdUntil
+		and active
+	do
+		task.wait(0.1)
+		winners = winnersOf(winner)
+	end
+	if not active then
+		return -- the match end was over (or a new body came) meanwhile
+	end
 	SpectateController.stop()
 	DeathFxController.clearGrade()
 	WeaponController.setSpectating(true)
@@ -382,13 +404,6 @@ local function begin()
 	end
 	-- one positive ending song for everyone, winner or not (owner
 	-- 2026-11-20): the cutscene starts it and runs on its clock
-	-- the winners' bodies (a streamed-out body arrives a moment later) and the clips, each waited for briefly
-	local winners = winnersOf(winner)
-	local holdUntil = os.clock() + 2
-	while (#winners == 0 or not WinCutscene.isPreloaded()) and os.clock() < holdUntil do
-		task.wait(0.1)
-		winners = winnersOf(winner)
-	end
 	local guns: { [number]: string } = {}
 	for i, body in winners do
 		local line = lineOf(body)
@@ -408,6 +423,31 @@ local function begin()
 	if not played then
 		UiSound.play("MatchEnd")
 		screen()
+	end
+end
+
+-- Every fighter's look (its own included: first person hides it all round) is loaded before the first death or win
+-- shows it: hair and clothes used to pop in on the death and victory copies on a phone.
+local preloaded: { [string]: boolean } = {} -- by name: once a match, not at every round's new body
+local function preloadFighters()
+	local phase = MatchState.phase()
+	if phase == "MatchEnd" then
+		table.clear(preloaded)
+	end
+	if phase ~= "Live" then
+		return
+	end
+	local list: { Instance } = {}
+	for _, body in Fighters.bodies() do
+		if not preloaded[body.Name] then
+			preloaded[body.Name] = true
+			table.insert(list, body)
+		end
+	end
+	if #list > 0 then
+		task.spawn(function()
+			pcall(ContentProvider.PreloadAsync, ContentProvider, list)
+		end)
 	end
 end
 
@@ -627,6 +667,7 @@ function MatchEndController.start()
 		end)
 	end
 	MatchState.changed("Phase"):Connect(onPhase)
+	MatchState.changed("Phase"):Connect(preloadFighters)
 	MatchState.changed("Results"):Connect(onPhase)
 	player.CharacterAdded:Connect(MatchEndController.stop)
 	task.spawn(function()

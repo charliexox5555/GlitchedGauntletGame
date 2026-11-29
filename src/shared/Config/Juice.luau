@@ -449,8 +449,10 @@ return table.freeze({
 		buckle = 0.28, -- seconds the knees buckle (the Death clip) before it tips
 		fall = 0.45, -- seconds to hit the floor
 		tilt = 82, -- degrees it tips over
-		rest = 1.4, -- seconds it lies there
-		fade = 0.5, -- seconds to fade out
+		-- buckle + fall + rest + fade = 1.95 s, inside the 2.0 s round end (Config/Match ROUND_END_TIME): at 2.63 s the
+		-- body was cut off before it had faded (2026-11-29).
+		rest = 0.8, -- seconds it lies there
+		fade = 0.42, -- seconds to fade out
 		dust = 18, -- particles in the puff
 		saturation = -0.85, -- your screen while downed
 		brightness = -0.08,
