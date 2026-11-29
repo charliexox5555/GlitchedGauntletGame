@@ -267,7 +267,7 @@ Every handler uses `Util/Validate` (types, finite numbers) and `Util/RateLimit` 
 | `client/Util/LobbyLook` | runs first in the lobby client: which cells get `Util/Cards` per screen, template marks, the 12 px text floor, `Util/TextFit.watch` |
 | `client/Util/Plates`, `Cards`, `TextFit` | one-piece slanted plates (sliced art, `art-source/ui/plates/`), one-piece chunky cells (skin + bevel; bevel-only on text buttons), self-sizing text re-measured when its font lands |
 | `client/Controllers/MatchFoundController` + `src/first/LoadingScreen.client` + `src/first/LoadingLayout` (loading screen v2, 2026-11-22) | `ReplicatedFirst.DuelsLoading` (Studio, `tools/studio/BuildDuelsLoading.luau`) on every join and teleport: reveal + sting + bed (`SoundService.SettingsMusic`), real stages (local attrs `LobbyClientReady`, `MatchScreensReady`; sets `LoadingScreen`), watchdog; MATCH FOUND and a match's end hand a fitted copy to `TeleportService:SetTeleportGui`; numbers and words in `Config/Loading` |
-| `client/Controllers/DuelLoadingController` (lobby, 2026-11-22) | the pad-duel short version of the loading screen on PlayZone → Match, gone when `MatchScreensReady` = the MatchId (`Config/Loading.duelMin` / `duelMax`) |
+| `client/Controllers/DuelLoadingController` (lobby, 2026-11-22) | the pad-duel short version of the loading screen on PlayZone → Match, gone when `MatchScreensReady` = the MatchId (`Config/Loading.duelMin` / `duelMax`); also covers Countdown / Live until the fighter is on screen (`watchArrival`, 2026-11-28) |
 
 ### Soft-launch ownership
 

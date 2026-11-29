@@ -97,3 +97,37 @@ Real teleports, phone bandwidth and phone memory can't run in Studio. After the 
 | **2026-11-26 "load hangs after the body is in"** (re-measure after MatchHost #1) | Suspected: the trip home ran on the destroyed runner's thread (fixed by code audit #1). | - | Studio hosted 1v1 Foundry4 to the end (5 rounds): MatchEnd → `pad duel ended` → lobby `body ok` 19 s after the last round start; back in `Lobby`, no loading overlay left, body on the floor (Y 3.6) and not anchored. No hang. |
 
 LihFolk used: `roblox-performance-audit` (measure first, budgets, one change per measurement), `roblox-debugging` (repro with a rate, cause in one sentence), Instance Streaming / Fast Join and Deferred Loading (persistent models are sent as a unit; preload only what the screen needs).
+
+## No more void: the body, not the map (2026-11-28)
+Owner, live: "I queued a duel and I loaded in, but I was just in the void."
+
+**Evidence (the owner's own Roblox client log, v1490, reserved server `b06008a0`, 01:46:05-01:46:31 UTC).** Everything the old guards watched was fine: Arena here, screens ready, loading screen done at +3.7 s, `map here Snowpeak4 0.2s ... 2149 instances`, all 97 assets in 0.1 s. The select opened at 01:46:18.8 and lasts 11 s; they quit at 01:46:30.8, as it closed. So **the map was there and the fighter wasn't** (none, or somewhere else). Server lines of that match aren't readable from here, so which of the causes below it was is not proven; each was a hole and all are closed.
+
+| Hole | Fix |
+|---|---|
+| The spawn waited for Roblox's load call to **return** before moving the body to the arena. Live it can sit or never return (seen 2026-11-26), leaving the body at the lobby spawn 800 studs below, and that player out of every respawn for 45 s (`SPAWN_STALE`). | `MatchService.loadBody`: uses the body 0.5 s after it **arrives**, gives each try 6 / 5 / 5 / 8 s (`Config/Match ARENA_SPAWN`), then a new load takes over. The second try on uses the plain standard body (fewer assets). |
+| Before loading a body, the spawn waited up to 6 s for `RequestStreamAroundAsync`. | It runs beside the load. |
+| A fresh reserved server fetched every body asset on the first spawn. | `CharacterService.warm` builds and drops the body once as the player arrives (behind the loading screen / vote). Studio: 1.1-2.9 s on the PC, off the spawn. |
+| A body moved or left elsewhere after being placed stayed there. | `place` also runs on every body that arrives (`onMatchBody`); `settle` puts it back through the whole spawn hold; the client puts itself on its spot when the server's move didn't take (`FloorHoldController`). |
+| The floor hold let go after 15 s over nothing, and told the server it was **ready**. | In a match it holds up to 60 s, re-asks every 5 s, and reports only with floor under it on the right spot; `BodyReady` is repeated until `BodySeen`, and the server checks the body is there. |
+| The round started after 12 s whoever was missing. | Stuck players are put back at 2 s and given a new body at 7 s; 15 s wait, or 40 s when no real player can see theirs (a lone player against bots). |
+| Nothing covered the world between the select closing and the body arriving. | `DuelLoadingController.watchArrival`: the loading screen ("GETTING YOUR FIGHTER READY") goes back up in Countdown / Live until the fighter is there. |
+| A fighter auto-loaded before `CharacterAutoLoads` went off kept its nowhere spawn. | Everyone gets a real lobby spawn. |
+| The trip home never streamed the lobby in: it looked for `LobbyV5Spawn` in Workspace (it is in `LobbyV5`). | Fixed; the old body is anchored while it streams, so it can't fall as the map goes. |
+
+It likely got more common with the shorter gaps (vote 10 → 7 s, round 1 select 16 → 11, countdown 3 → 2): less time for a slow body to hide behind.
+
+**Studio tests (2026-11-28), hosted 1v1 and pad duel; all recovered with no void on screen:**
+| Test | Result |
+|---|---|
+| Normal hosted start (Snowpeak4), and the next rounds | body on its spot, seen at once; later rounds' spawn 0.2 s |
+| `LoadTest` `late:30` (body in, call hangs), OldTown4 | spawn 1.7 s, round 1 normal |
+| `LoadTest` `none:30` (no body at all) | second try: in the arena 6.8 s after the spawn began, during the select |
+| Map taken off the client for 16 s | held still, cover up at Countdown, round waited, live 0.1 s after the map came back |
+| Body thrown 790 studs down, twice, after it was ready | back on its spot in 0.3-0.4 s |
+| Pad duel, Rooftops4 (5,522), 1 s replication lag, hung load | body on its spot 0.1 s after the select opened |
+| Match end → lobby | lobby body 0.4 s after the zone change, on the floor, not anchored |
+
+**Switch:** Workspace attribute `LoadTest` = `late:<s>` or `none:<s>` (Studio only; clear before saving). **New log lines:** S `arena spawn <match> try <n>, <s>`, `body warm`, `body off its spawn`, `new body for a stuck screen`; C `floor hold`, `fighter not here yet, covering`. **The owner's client log** (`%LOCALAPPDATA%\Roblox\logs\*_Player_*.log`) keeps the C lines of every live session: read it first for a live report.
+
+**Not tested:** real teleports, a phone, two real players.

@@ -213,8 +213,15 @@ local function sendHome(entry: Running, player: Player)
 	onHostThread(function()
 		-- stream the lobby around its spawn in first (the duel arena is far above it), so the client doesn't
 		-- freeze on Roblox's "waiting for your device" pause when the new character lands there
-		local spawnPart = workspace:FindFirstChild("LobbyV5Spawn")
+		-- (LobbySpawnService parents it to the lobby, not to Workspace: looked for there until 2026-11-28, so the
+		-- stream-in never ran). The old body stands still meanwhile: its map goes a second after the match ends.
+		local lobby = workspace:FindFirstChild("LobbyV5")
+		local spawnPart = lobby and lobby:FindFirstChild("LobbyV5Spawn")
 		if spawnPart and spawnPart:IsA("BasePart") and player.Parent == Players then
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				root.Anchored = true
+			end
 			pcall(
 				player.RequestStreamAroundAsync,
 				player,

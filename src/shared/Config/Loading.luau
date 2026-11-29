@@ -45,6 +45,10 @@ return table.freeze({
 	groundProbe = 40,
 	duelMin = 0.6, -- the pad-duel short version
 	duelMax = 8,
+	-- In a match, a fighter that isn't on this screen when the round needs it: the cover goes up after this long and
+	-- stays until it is there, at most arrivalMax (Controllers/DuelLoadingController).
+	arrivalAfter = 0.2,
+	arrivalMax = 60,
 	homeMin = 1, -- back from a match to this server's lobby: at least this long...
 	homeMax = 10, -- ...and at most this (it waits for the body animations and floor under the lobby character)
 	fadeOut = 0.8, -- the close: words drop out, the title zooms through, the backdrop fades as the blur clears

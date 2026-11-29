@@ -10,6 +10,7 @@ local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Animations = require(ReplicatedStorage.Shared.Config.Animations)
 local Collision = require(ReplicatedStorage.Shared.Config.Collision)
@@ -76,17 +77,45 @@ function CharacterService.standardDescription(player: Player): HumanoidDescripti
 	return MatchBody.description(if own then own else nil)
 end
 
+-- Studio test switch (Workspace attribute LoadTest): a stand-in for Roblox's load call being slow or never
+-- returning live. "late:8" = the body arrives but the call returns 8 s later; "none:8" = no body at all and the
+-- call sits for 8 s. The plain second try is never slowed, so the recovery shows. Returns true when it ate the load.
+local function loadTest(kind: string, plain: boolean?): boolean
+	if plain or not RunService:IsStudio() then
+		return false
+	end
+	local raw = workspace:GetAttribute("LoadTest")
+	local name, seconds = string.match(if typeof(raw) == "string" then raw else "", "^(%a+):(%d+)$")
+	if name ~= kind then
+		return false
+	end
+	task.wait(tonumber(seconds))
+	return true
+end
+
 -- Spawns `player` already wearing the standard body (no flash of their own
 -- avatar). Errors like LoadCharacterAsync does, for the caller's retry loop.
-function CharacterService.loadCharacter(player: Player, fallback: boolean?)
+-- `plain`: the standard body with nothing of the player's own (fewer assets to fetch): a spawn's second try.
+-- `takeOver`: don't wait for a load still running (a spawn that gave up on it starts a new one).
+function CharacterService.loadCharacter(
+	player: Player,
+	fallback: boolean?,
+	plain: boolean?,
+	takeOver: boolean?
+)
 	local waitDeadline = os.clock() + 8
-	while loadBusy(player) and player.Parent == Players and os.clock() < waitDeadline do
+	while
+		not takeOver
+		and loadBusy(player)
+		and player.Parent == Players
+		and os.clock() < waitDeadline
+	do
 		task.wait(0.1)
 	end
 	if player.Parent ~= Players then
 		return nil
 	end
-	if loadBusy(player) then
+	if not takeOver and loadBusy(player) then
 		error("LoadCharacter already in progress")
 	end
 	local stale = loadingPlayers[player]
@@ -109,7 +138,9 @@ function CharacterService.loadCharacter(player: Player, fallback: boolean?)
 			loadingPlayers[player] = nil
 		end
 	end
-	local desc = CharacterService.standardDescription(player)
+	local desc = if plain
+		then MatchBody.description(nil)
+		else CharacterService.standardDescription(player)
 	if player.Parent ~= Players then
 		done()
 		return nil
@@ -125,11 +156,15 @@ function CharacterService.loadCharacter(player: Player, fallback: boolean?)
 		end
 	end)
 	local ok, err = pcall(function()
+		if loadTest("none", plain) then
+			return
+		end
 		if api.LoadCharacterWithHumanoidDescriptionAsync then
 			api:LoadCharacterWithHumanoidDescriptionAsync(desc)
 		else
 			api:LoadCharacterWithHumanoidDescription(desc)
 		end
+		loadTest("late", plain)
 	end)
 	connection:Disconnect()
 	if not ok and fallback == true and player.Parent == Players then
@@ -465,6 +500,29 @@ function CharacterService.init()
 	end)
 end
 
+-- Fetches this player's match body assets ahead of their first spawn (a fresh reserved server has none cached, so
+-- the first load waited on all of them): builds the body once and throws it away. The log says what it cost.
+function CharacterService.warm(player: Player)
+	local started = os.clock()
+	local desc = CharacterService.standardDescription(player)
+	if player.Parent ~= Players then
+		return
+	end
+	local ok, result = pcall(function(): Model
+		local api = Players :: any
+		if api.CreateHumanoidModelFromDescriptionAsync then
+			return api:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
+		end
+		return api:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if ok and typeof(result) == "Instance" then
+		result:Destroy()
+		HealthLog.stage("body warm", player, string.format("%.1fs", os.clock() - started))
+	else
+		HealthLog.problem("body warm failed", player, tostring(result))
+	end
+end
+
 local function abortedLobbySpawn(player: Player): boolean
 	return player.Parent ~= Players or PlayZone.get(player) == "Match"
 end
@@ -515,10 +573,13 @@ function CharacterService.start()
 	end
 	local function joined(player: Player)
 		onPlayer(player)
-		if lobby and not player.Character then
+		-- A character here already was auto-loaded before CharacterAutoLoads went off: spawned with no
+		-- SpawnLocation in the world, so it's nowhere. It gets a real spawn like everyone else.
+		if lobby then
+			local early = player.Character
 			if hosted then
 				task.delay(0.25, function()
-					if not abortedLobbySpawn(player) and not player.Character then
+					if not abortedLobbySpawn(player) and player.Character == early then
 						CharacterService.spawn(player)
 					end
 				end)

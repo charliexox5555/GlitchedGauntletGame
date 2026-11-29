@@ -11,7 +11,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local LoadingConfig = require(ReplicatedStorage.Shared.Config.Loading)
+local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local LoadingLayout =
@@ -226,7 +228,67 @@ local function showHome()
 	end, LoadingConfig.homeMax)
 end
 
+-- The fighter isn't in the arena on this screen although the round needs it: no body, a body that is somewhere else,
+-- or one held still over floor that hasn't arrived. (A seat a bot is playing until the next round spectates instead.)
+local function notArrived(): boolean
+	local id = PlayZone.matchId(player)
+	if PlayZone.get(player) ~= "Match" or not id then
+		return false
+	end
+	local phase = MatchState.phase()
+	local counting = phase == "Countdown"
+	if not counting and phase ~= "Live" and phase ~= "SuddenDeath" then
+		return false
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (character and root and root:IsA("BasePart")) then
+		local camera = workspace.CurrentCamera
+		return counting or (camera ~= nil and camera.CameraType ~= Enum.CameraType.Scriptable)
+	end
+	if root:GetAttribute("FloorHeld") == true then
+		return true
+	end
+	local spot = character:GetAttribute("ArenaSpawn")
+	return counting
+		and (
+			typeof(spot) ~= "Vector3"
+			or (root.Position - spot).Magnitude > MatchConfig.FLOOR_HOLD.drift
+		)
+end
+
+-- Nobody ever looks at the void (owner 2026-11-28): the loading screen stays over the match until the fighter is
+-- there, whichever stage is late.
+local function watchArrival()
+	local since: number? = nil
+	while true do
+		task.wait(0.05)
+		if not notArrived() then
+			since = nil
+			continue
+		end
+		local from = since or os.clock()
+		since = from
+		if
+			os.clock() - from >= LoadingConfig.arrivalAfter
+			and not showing
+			and player:GetAttribute("LoadingScreen") ~= true
+		then
+			HealthLog.problem(
+				"fighter not here yet, covering",
+				player,
+				tostring(MatchState.phase())
+			)
+			show(LoadingConfig.stages.body, function(): boolean
+				return not notArrived()
+			end, LoadingConfig.arrivalMax)
+			since = nil
+		end
+	end
+end
+
 function DuelLoadingController.start()
+	task.spawn(watchArrival)
 	local shownFor: string? = nil
 	local function refresh()
 		local id = PlayZone.matchId(player)

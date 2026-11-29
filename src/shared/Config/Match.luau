@@ -121,7 +121,24 @@ return table.freeze({
 	-- the void, spectate the other bots for a second, and then finally load in"). The server can have the body while
 	-- a slow device hasn't got it yet; the client says so (BodyReady, Controllers/FloorHoldController) once its own
 	-- fighter is there with floor under it, and the fight waits for that. The select also won't skip early for it.
-	BODY_READY_WAIT = 12,
+	BODY_READY_WAIT = 15,
+	-- ...and when no real player can see theirs yet (a lone player against bots), this long: nobody is kept waiting.
+	BODY_READY_ALONE_WAIT = 40,
+	-- A spawn into the arena (owner 2026-11-28, "queued a duel and I was just in the void"; live log: the map was
+	-- there, the body wasn't). `bodyWait`: seconds each try waits for a body before a new load takes over (Roblox's
+	-- load call can sit for a long time or never return); `bodyGrace`: a body that is here is used this long after
+	-- it arrives even if the call hasn't returned; `drift`: studs from its spawn spot, during the spawn hold, that
+	-- put it back; `settle`: seconds that check runs; `resendAt` / `respawnAt`: seconds into BODY_READY_WAIT when a
+	-- player whose screen still isn't ready is put on the spot again / given a new body.
+	ARENA_SPAWN = table.freeze({
+		bodyWait = table.freeze({ 6, 5, 5, 8 }),
+		bodyGrace = 0.5,
+		drift = 25,
+		settle = 20,
+		check = 0.15,
+		resendAt = 2,
+		respawnAt = 7,
+	}),
 	-- Seconds a live waiting match may stall before cancelling & requeueing everyone. 22 until 2026-11-25: a phone
 	-- still loading was cancelled (Config/Bots ALL_LOADING_TIMEOUT); a missing seat is filled by a bot long before.
 	LOAD_CANCEL_TIMEOUT = 45,
@@ -129,7 +146,20 @@ return table.freeze({
 	-- Floor hold (Controllers/FloorHoldController, owner 2026-11-22: "in a void ... every round ends right
 	-- away in a draw"): a fighter spawned before the map reached their screen is held still (root anchored on
 	-- their client) until floor shows up under them, for at most `max` seconds; `probe` studs down.
-	FLOOR_HOLD = table.freeze({ probe = 60, max = 15, check = 0.1 }),
+	FLOOR_HOLD = table.freeze({
+		probe = 60,
+		max = 15,
+		check = 0.1,
+		-- In a match the hold never drops a fighter into the void while the floor is missing (`matchMax`), asks for
+		-- the spot again every `ask` seconds, puts the body on its spawn spot itself when it is more than `drift`
+		-- studs off for `driftFor` seconds (the client owns its movement, so a server move can be lost), and repeats
+		-- BodyReady every `resend` seconds until the server has it.
+		matchMax = 60,
+		ask = 5,
+		drift = 25,
+		driftFor = 0.4,
+		resend = 0.5,
+	}),
 	MAX_EMPTY_ROUNDS = 3, -- rounds in a row with a side nobody could spawn on: the match ends
 	MAX_ROUND_ERRORS = 3, -- rounds in a row that stopped on a script error: the match ends on the score (MatchService)
 	KILL_DEPTH = 40, -- studs below a map's pivot that count as falling off (a map can set KillDepth)
