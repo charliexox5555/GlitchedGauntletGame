@@ -1,47 +1,131 @@
-# Arena Mode Plan (PROPOSED 2026-11-30, not built, not locked)
+# Arena Mode Plan (2026-11-30)
 
-Owner's idea: a drop-in main game reached by a portal where the Duels area is; modes (free-for-all first, team deathmatch later) and maps chosen at the match's start; bots keep it full; your own gun and skins; a new power every round, building up; duels stay (queue lower in the PLAY menu, and click a player to challenge them); tasks and the name change later ("Draft Arena"). Why: [Deep Dive 2026-11-30](../05%20Production/Deep%20Dive%202026-11-30.md).
+The new main game: a drop-in free-for-all where you grow a power build as you go. Status: **plan, waiting for the owner's go. Nothing built, nothing locked in Home yet.** Why: [Deep Dive 2026-11-30](../05%20Production/Deep%20Dive%202026-11-30.md).
 
-## The match (free-for-all)
-- **10 fighters**, bots give up their seat to each person who joins. Everyone in the server plays the same match. Join and leave at any time; leaving costs nothing.
-- **Six rounds of 60 s, no stop between them** (the fight never freezes: 65% of mid-match quits came while nobody was fighting).
-- **POWER UP at each round's start:** three cards slide in at the bottom for 6 s while you play; a key or tap takes one. Dead: the same cards are the respawn screen (2.5 s). No pick: the first card.
+**D** = the owner decided (2026-11-30). **P** = proposed here, the owner can change it.
 
-| Round | Everyone gets |
+## 1. In one line
+Drop in, fight, die, come back with a new power, get silly, see who wins. Six minutes, then again.
+
+## 2. Where it runs
+| | Where |
 |---|---|
-| 1, 2, 3 | a new power (Q, E, T) |
-| 4, 5 | an upgrade (level 2, then 3, A or B) |
-| 6 GLITCH ROUND | one power Glitched, eliminations count double |
+| Arena (the main game) | **The public servers (D).** Same server as the lobby, its own match instance, so joining is instant: no queue, no teleport |
+| Duels (1v1, 2v2, 3v3) | **Private reserved servers (D)**, by teleport, the queue as it is today |
+| Duel a player you clicked | Private reserved server for the two (D) |
+| Arcade (gun game, rotating guns) | Its own server type, later (D) |
 
-- Powers by **round, not by kills**: a losing player builds as fast as a winning one. Bottom third: one Glitched card early (round 4).
-- Score = eliminations + half for assists. Most points at the end wins; first place wears a crown everyone sees. Respawn 2.5 s, away from enemies, 1.5 s spawn shield that ends when you shoot.
-- 8 s results, the next map, straight on. About 7 minutes a match.
+- Public server size 25 → **16 (P)**, so each server is one lively arena. Owner's Creator Hub setting, at release.
+- The lobby's Duels bays and pads go. **A portal stands there (D).** Walk in = join the arena.
 
-## Guns
-Your own: the Locker's primary, sidearm and knife, with skins. Shop, skins and gun levels keep their worth. Rotating weapons and gun game are later modes.
+## 3. A match
+- **Free-for-all (D).** Up to 16 fighters. Bots fill it to 10 and one gives up its seat for each person who joins (D). Bots are never shown as bots (locked).
+- **Six stages of 60 s (P), one after another, no stop.** A small "STAGE 3" on the clock, a short sound; the fight goes on.
+- Score: 100 an elimination, 50 an assist (P). Falling off the map: −50. Most points at 6:00 wins. A tie: whoever reached the score first wins.
+- The leader wears a crown everyone sees (P). Eliminating the leader: +50.
+- Respawn 3 s, or as long as the power pick takes, 8 s at most. Spawn away from enemies and out of their sight; 1.5 s shield that ends when you shoot.
+- Join any time, leave any time, no penalty. 45 s without input: back to the lobby.
 
-## Getting in
-- **PLAY:** a big JOIN ARENA first; duels below it (scroll), as the owner says. **Portal** in place of the Duels bays: walk in. Both start at once, in this server: no queue, no teleport, no vote before the first fight.
-- **Mode and map:** voted in the 8 s results screen (two choices), never while someone waits to play.
-- **Duels:** queue tiles, and click a player (body or profile card) → DUEL → accept → a pad duel in this server.
-- **New players:** the training stays. **Half of them go straight into the arena** with the same cues there, half get the practice first (by UserId), and the funnel decides.
+## 4. Powers come when you die (the owner's rule, D)
+- **Nothing pops up while you play.** Each stage that starts owes you one pick. You get it on your **next death**, on the respawn screen.
+- **Start:** one power, picked on the way in (P: so nobody plays the first minute without the game's hook).
+- **The picks:** stages 1-3 a new power each (Q, E, T); stage 4 on, upgrades (level 2 A or B, level 3).
+- **Owed picks wait.** Not died yet? They add up, one per death, never lost. The HUD shows a quiet "POWER READY · ON RESPAWN" (P).
+- Why it is good: dying is never only bad, and the player who never dies is the one without the new power. The leader is kept in check without a rule anyone has to read.
+- **Glitched powers turn up in normal picks (D), no Glitch Round (D).** A level-1 power has the usual chance of a Glitched card from stage 3. The bottom third of the table gets one for certain at stage 4 (P, the underdog rule duels have).
+- **Late joiners** pick two at once on the way in, and are owed the rest (P).
+- The respawn screen: your killer's name and what they used, three cards, LOCK IN, 8 s, then the first card is taken. Nothing owed: just the 3 s count.
+- Everyone starts a match with no powers. Nothing carries over.
 
-## Maps
-Start on what is the right size: BigArena (282 x 236), Dockyard (204 x 234), Canyon Outpost (234 x 286), Foundry4 (191 x 260). Too small: Arena, Pier. Needs about 12 spread spawns per map (they have 5 a side at two ends). Bigger new maps only after the mode is fun; concept first.
+## 5. Guns
+**Your own (D): Locker primary, sidearm, knife, with skins.** Ammo refills on respawn. Shop, skins, gun levels and the pass keep their worth. Rotating guns: later.
 
-## How it is built
-- `ArenaService`, a new MatchKit service with its own loop, the way `LessonService` runs without MatchService: own service list in MatchHost, players added and removed while it runs (`Context.addPlayer` / `removePlayer`).
-- One TeamId per fighter (`Mods/Teams` already treats different ids as enemies). Two-team code to check: BotService, highlights, spectate, score bar, ModService's team by join order.
-- DraftService deals everybody at once: needs one player at a time (`deal` exists inside it).
-- Spawn picking, the round clock, the scoreboard and the card strip are new. Progress: one report per arena match (`ProgressionService.report`), gun kills as now.
-- Server load: 10 fighters with up to 9 bots, beside duels. Measure before more.
+## 6. Between matches (D: a slow intermission)
+25 s: the top three on a stage and your own line (6 s) → **vote: two mode + map pairs** (10 s) → the next map loads behind it (9 s). LOCKER and LEAVE are on it, so it is also the time to look at skins. Stay = you are in the next match. With one mode, the vote is maps only.
 
-## Order
-1. **First playable** (Studio switch, duels untouched): free-for-all on BigArena, bots, respawn, rounds, card strip, score, results, again. Done when a match runs start to end with two clients joining and leaving, on PC and phone size, and the owner has played it. Owner decides: one more match, or stop.
-2. Portal, JOIN ARENA, the new-player split, funnel events, three more maps. Publish.
-3. Team deathmatch, the vote, click to duel.
-4. Tasks, name and tile together, bigger maps, arcade server.
+## 7. Modes
+1. **Free-for-all** (first playable).
+2. **Team deathmatch** (step 3): two teams, same powers, same clock, teams evened out by joins.
+3. Later, arcade server: gun game, rotating guns.
 
-## Open
-- The name: working title Draft Arena. Change it with the tile in step 4, one change judged at a time on Home PTR.
-- 3v3 queue: hide while few play?
+## 8. Menus
+- **PLAY:** JOIN ARENA large at the top with the map and how many are playing; scroll down for the duel queues. Nothing to queue for the arena.
+- **Click a player** (body in the lobby, or their row in the player list) → profile card → **DUEL** → they get ACCEPT / DECLINE (10 s) → both to a private server. Not while either is in a fight; one open invite at a time; can be switched off in Settings.
+- Parties join the arena together; in team modes on one team.
+
+## 9. New players
+- **The training stays, as an A/B test (D).** By UserId: half get the practice, then the arena; half go straight into the arena with the same cues on the real fight.
+- Judged on: played 5 minutes, second match started, D1. Decided when each half has 300 players.
+- Beginner 2v2 leaves the first session. The first-gun offer and the pack stay after the first match. **Shop open from the first visit (P)** (today only 15-26% ever see it).
+
+## 10. Maps
+The owner picks which fit: they are built for two sides, and here there are none. What to look for:
+1. Can you run in a loop, with no dead ends?
+2. Cover from every direction, not only facing the other end?
+3. Any place one person can hold everyone from?
+4. Room for 10: roughly 200 x 200 studs up to 300 x 300.
+
+| Map | Studs | First thought |
+|---|---|---|
+| BigArena | 282 x 236 | first playable |
+| Dockyard | 204 x 234 | likely |
+| CanyonOutpost | 234 x 286 | likely |
+| Foundry4 | 191 x 260 | likely |
+| Wharf, Rooftops4 | 306 x 320, 306 x 352 | look at sightlines |
+| OldTown4 | 451 x 387 | 12+ players |
+| Metro4, Greenhouse4, Snowpeak4 | long and thin | doubtful |
+| Arena, Pier | about 100 x 150 | too small |
+
+(Sizes are the colliders' bounds; some include backdrop.) Each chosen map gets 12 or more spawns spread round it (today 5 at each end). New big maps only after the mode is fun, concept first.
+
+## 11. Progress and money
+- XP and coins per match at its end, by time played and eliminations, so joining late or leaving is fair (P: finish 20, top three 30/20/10, 2 an elimination up to 30; bots-only half, as now). Leaving early keeps what you earned.
+- Gun XP per elimination as now. A "win" = top three (P): First Win badge, streak.
+- **Tasks change later (D).** Until then those that can't be done in the arena stay for duels.
+
+## 12. Name
+Top search results show no game called Draft Arena; Power Arena exists (a fighting game, few players). **Draft Arena (P)**. Until the mode is proven it stays **Draft Duels (D: fine for now)**. Name, icon, thumbnails and page text change together on one day, judged on Home PTR (0.83% now, the band is 1.4-3.6%).
+
+## 13. How it is built
+**New**
+- `ArenaService` (MatchKit, its own loop, like LessonService): stages, score, spawns, owed picks, bots in and out, results, next map. Pure rules in `Shared/ArenaRules` (owed picks, score, places), tested on their own. Numbers: `Config/Arena`.
+- `MatchHost.ARENA_SERVICES` and one always-on arena per public lobby server; players added and removed while it runs (`Context.addPlayer` / `removePlayer`, as the Range does).
+- `ArenaSpawns`: scores each spawn by distance and line of sight to enemies.
+- Client: `ArenaHudController` (clock, stage, top three and you, POWER READY), the respawn screen (the draft screen's cards), results and vote, the crown. The portal (`ArenaPortal` tag). PLAY menu's JOIN ARENA.
+- `DuelInviteService`: validated, rate-limited remotes (security review).
+
+**Changed**
+- DraftService: deal one player at a time (today it deals everyone and keeps one shared round). Its card choice, checks and remote stay.
+- One TeamId per fighter; `Teams` already treats different ids as enemies. Seven places assume two sides (`ScoreboardController`, `TopBarController`, `MatchEndController`, `MatchService`, `DevModService`), all duel screens: the arena has its own, duels keep theirs. Still to read: BotService targeting and spawn, highlights, spectate, `ModService` team-by-join-order.
+- Telemetry: `Arena` funnel (joined, first elimination, first pick, 1 / 3 / 5 minutes, match end, next match), events for quits with stage, place and dead or alive, and the A/B side.
+
+**Untouched:** guns, hits, powers, viewmodels, Locker, Shop, pass, saves, queue, duels.
+
+**Limits to measure in step 1:** server frame under 12 ms with 10 fighters (9 bots) and with 16; phone frame rate on BigArena no worse than a 3v3; every remote through the existing validation and rate limits.
+
+## 14. Steps
+| Step | What | Done when |
+|---|---|---|
+| **1. First playable** (guess 2-4 days) | ArenaService, owed picks on death, respawn screen, spawns, score, bots, results, next match, on BigArena. Studio switch `ArenaTest`; duels untouched | a full match with two clients joining late and leaving, PC and iPhone 7 size, no errors; **the owner plays it and wants another, or we stop** |
+| **2. Release build** (3-5 days) | Portal, JOIN ARENA, the owner's maps with spawns, first session and A/B, progress, telemetry, results and vote, reserved servers for all duels, pads out | checklist on a phone and a live private server; publish |
+| **3. Social** (2-4 days) | Click to duel, team deathmatch, party join | two people can duel from the lobby in under 15 s |
+| **4. Relaunch** | Name, icon, thumbnails, page, tasks, Shop pass | Home PTR measured a week before and after |
+| **5. Later** | Bigger maps, arcade server, ranked duels | only past the stop line |
+
+No ads before step 4.
+
+## 15. Keep going or stop
+After step 2, two weeks or 300 Home players, whichever is later. Three of four: Home bounce under 60 s at most 15% (27%), PTR at least 1.4% (0.83%), D1 at least 7% (4.3%), playtime at least 10 min (5.8).
+
+## 16. Risks
+- **Nobody dies, nobody powers up:** strong players go long without a pick. Watch the share of owed picks never taken; if it is high, give two picks on one death.
+- **Dying on purpose** for a power: a fall costs 50 points; deaths otherwise cost nothing. Watch falls per match.
+- **Spawn kills:** the spawn rule and shield; measure deaths within 3 s of spawning (aim under 3%).
+- **Bots feel empty:** one server, one arena, so 13 people meet; bots only fill.
+- **Two games to keep up:** duels get fixes only until the arena is judged.
+
+## 17. For the owner to answer (defaults are used otherwise)
+1. Start with one power, or none? (default: one)
+2. Match length? (default: six stages of 60 s, 6 minutes)
+3. 3v3 queue: keep, or hide while few play? (default: keep)
+4. Which maps (§10)?

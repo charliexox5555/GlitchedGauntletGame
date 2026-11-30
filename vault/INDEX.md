@@ -33,7 +33,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `01 Design/Battle Pass Season 1 Contents.md` (3): DRAFT Season 1 pass list for owner review: 30 tiers free/premium, 2 skin lines, charms, 2 powers, coins/tickets/cases, titles, flags (2026-11-26)
 - `01 Design/Match Flow.md` (10): rounds, select/draft, timers, weapon phases, as built
 - `01 Design/First Session.md` (5): **what a new player meets, as built 2026-11-29**: practice lane, PLAY, human-first Beginner 2v2, first gun, mode choice, chosen gun from round 1
-- `01 Design/Arena Mode Plan.md` (4): PROPOSED drop-in free-for-all (rounds of powers, portal, duels kept), build order
+- `01 Design/Arena Mode Plan.md` (8): drop-in free-for-all plan (powers on death, portal, duels on private servers), build steps, stop line
 - `01 Design/First Ten Minutes.md` (11): new-player plan, minute by minute: fight first, one new thing per round, hints without words, what unlocks when, build order, targets, owner decisions
 - `01 Design/Loadout and Power Deck.md` (17): direction 2026-11-26 (**step 1 power deck built**: starter deck, deck of 10, draft from the deck, keys in draft order, powers from cases; **Locker v3 mockup**: RIVALS-style 3D stage, draggable power card): coins unlock guns, gun loadout before the match, round 1 secondary, powers drafted from your own deck, keys in draft order, fewer guns, economy rules, build order
 - `01 Design/Gunplay.md` (55): movement, slide, spread, recoil, aim assist, feedback, health/downed (§3), viewmodel (§6), feel roadmap (§5)
