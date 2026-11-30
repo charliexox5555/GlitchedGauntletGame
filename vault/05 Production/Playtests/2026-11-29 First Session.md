@@ -80,3 +80,9 @@ Keep the closing line from the current description.
 - **Spotlight:** Locker, unlock card, loadout, X, PLAY, Backpack, pack, OPEN on iPhone 7 size; Locker, unlock card and KEEP on desktop. Found and fixed: the Locker switches every other screen off each frame (words never redrew; the notification tray was hidden there too).
 - **Map vote** on small phones: grid right under the score bar, whole names.
 - **Badges:** new full-bleed art in `art-source/badges/final/` (`make_badges.py`). **All five created** (free, enabled), ids in `Config/Badges`. Awarding one needs a live server.
+
+## Fourth pass (2026-11-29, last before publishing; Studio)
+- **LOCK IN is needed again** (cards only select), practice too: tapping a card on iPhone 7 size selects and does not lock, LOCK IN locks (practice and a Beginner three-card draft).
+- **Beginner 2v2 on the Arena, no vote.** Rooftops out of every mode's pool.
+- **Four brand-new clients on one server:** four practice lanes at once (slots 1-4), all back to the lobby, all queued, matched as 4 players with no bots, Arena, 2 v 2 live. No script errors in any client. Studio plays the match in the same server; **live** it is a teleport to a reserved server, not tested.
+- **Bots:** first matches may climb to Easy (2, was 1.5). Aim for the player is a little better than even; not yet measured on real players.

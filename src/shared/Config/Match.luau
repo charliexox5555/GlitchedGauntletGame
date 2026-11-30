@@ -17,6 +17,9 @@ return table.freeze({
 	MAP = "Arena", -- the default map: a Model in ServerStorage.Maps (or still in Workspace)
 	-- The merged lobby and range are below the arenas. Leave enough horizontal
 	-- room for two neighboring copies of the 6144-stud map backdrops.
+	-- A mode that always plays one map, with no vote: Beginner stays on the Arena (owner 2026-11-29: the easiest to
+	-- read, and the one the practice lane looks like); every other map is in 1v1, 2v2 and 3v3.
+	MAP_BY_MODE = table.freeze({ beginner = "Arena" }) :: { [string]: string },
 	ARENA_Y = 800,
 	-- Back to the lobby from a pad duel: the lobby around its spawn is streamed in for that player first, up to this
 	-- many seconds (owner 2026-11-28: the return showed Roblox's "waiting for your device" pause; MatchHost.sendHome).
@@ -45,13 +48,8 @@ return table.freeze({
 			maxTeam = 2,
 			image = "rbxassetid://120626848953348",
 		}, -- 2026-11-21, vault/01 Design/Maps/Snowpeak4.md
-		{
-			id = "Rooftops4",
-			name = "Rooftops",
-			minTeam = 1,
-			maxTeam = 2,
-			image = "rbxassetid://85741001633716",
-		}, -- 2026-11-21, vault/01 Design/Maps/Rooftops4.md
+		-- Rooftops4 is out of the pool until it's reworked (owner 2026-11-29: hard, "more of a pro map"). To bring it
+		-- back: { id = "Rooftops4", name = "Rooftops", minTeam = 1, maxTeam = 2, image = "rbxassetid://85741001633716" }
 		{
 			id = "Greenhouse4",
 			name = "Greenhouse",
@@ -111,7 +109,7 @@ return table.freeze({
 	}),
 
 	ROUNDS_TO_WIN = 5,
-	-- Beginner is a regular match (owner 2026-11-29): first to 5, the normal draft and the map vote.
+	-- Beginner is a regular match (owner 2026-11-29): first to 5 and the normal draft, always on the Arena (below).
 	ROUNDS_TO_WIN_BY_MODE = table.freeze({}) :: { [string]: number },
 	-- Onboarding matches (owner 2026-11-25, vault/05 Production/Fantasy and Retention Plan 2026-11-25.md): a Beginner
 	-- match where every real player has fewer saved matches than this. Its length and draft come from

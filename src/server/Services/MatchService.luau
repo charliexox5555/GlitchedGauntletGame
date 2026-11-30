@@ -2245,6 +2245,10 @@ local function pickMap(): string?
 	if RunService:IsStudio() and typeof(forced) == "string" and MapService.has(forced) then
 		return forced
 	end
+	local fixed = Config.MAP_BY_MODE[matchMode()]
+	if fixed and MapService.has(fixed) then
+		return fixed
+	end
 	local size = math.max(sideCount(1), sideCount(2), 1)
 	local fits: { string } = {}
 	for _, entry in Config.MAPS do

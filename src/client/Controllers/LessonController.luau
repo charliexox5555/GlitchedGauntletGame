@@ -246,13 +246,9 @@ end
 -- The control to point at and the word on the chip.
 local function pointAt(s: Lesson): (GuiObject?, string)
 	if PICKS[s.step] then
-		-- one card: point at it. Several: the choice is theirs, and the cards pulse enough by themselves
-		local only = if s.step == "pick1"
-			then Config.FIRST
-			elseif s.step == "pick3" then Config.SECOND
-			else nil
-		return if only and DraftController.isOpen() then DraftScreen.button(only) else nil,
-			if InputGlyphs.mode() == "Touch" then "TAP" else "PICK"
+		-- a card is always up already: the one thing to learn is that LOCK IN confirms it
+		return if DraftController.isOpen() then DraftScreen.lockButton() else nil,
+			if InputGlyphs.mode() == "Touch" then "TAP" else "LOCK IN"
 	end
 	if not TouchHud.active() then
 		return nil, "" -- keyboard and controller: the band names the button and the HUD slot pulses

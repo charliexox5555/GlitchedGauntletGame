@@ -539,6 +539,12 @@ function DraftScreen.hint(): TextLabel?
 	return if s then s.hint else nil
 end
 
+-- The LOCK IN button (the practice lane points at it).
+function DraftScreen.lockButton(): GuiObject?
+	local s = state
+	return if s and s.open then s.lockButton else nil
+end
+
 -- The hit area for a gun or card id (gamepad selection starts there).
 function DraftScreen.button(id: string): GuiObject?
 	local s = state

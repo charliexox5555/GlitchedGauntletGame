@@ -222,8 +222,8 @@ end
 
 local function gunsHint(): string
 	return if Device.isPhone()
-		then "Tap a card to lock in. Guns are on the left."
-		else "Tap a card to lock in. Guns are above."
+		then "Pick a card, then LOCK IN. Guns are on the left."
+		else "Pick a card, then LOCK IN. Guns are above."
 end
 
 local function hintText(): (string, Color3)
@@ -257,14 +257,21 @@ local function hintText(): (string, Color3)
 	if canLock() then
 		local oGlitch = o.glitchReason
 		if oGlitch == "underdog" then
-			return "COMEBACK GLITCH CARD! Tap a card or press Enter to LOCK IN.",
+			return if touch
+				then "COMEBACK GLITCH CARD! Pick a card, then LOCK IN."
+				else "COMEBACK GLITCH CARD! Pick a card, then LOCK IN (Enter).",
 				Color3.fromHex("FF8BE0")
 		elseif oGlitch == "glitchRound" then
-			return "GLITCH ROUND! Tap a card or press Enter to LOCK IN.", Color3.fromHex("FF8BE0")
+			return if touch
+				then "GLITCH ROUND! Pick a card, then LOCK IN."
+				else "GLITCH ROUND! Pick a card, then LOCK IN (Enter).",
+				Color3.fromHex("FF8BE0")
 		end
 		return if touch
-			then (if o.ownedGuns and #o.ownedGuns >= 2 then gunsHint() else "Tap a card to lock in.")
-			else "Click a card to lock in (or Q / E / T + Enter).",
+			then (if o.ownedGuns and #o.ownedGuns >= 2
+				then gunsHint()
+				else "Pick a card, then LOCK IN.")
+			else "Pick a card (or Q / E / T), then LOCK IN (Enter).",
 			C.textSecondary
 	end
 	local left = MatchState.timeLeft()
@@ -290,9 +297,9 @@ local function hintText(): (string, Color3)
 			C.gold
 	end
 	if o.glitchReason == "underdog" then
-		return "COMEBACK GLITCH CARD! Tap it to turn the match around.", Color3.fromHex("FF8BE0")
+		return "COMEBACK GLITCH CARD! Pick it to turn the match around.", Color3.fromHex("FF8BE0")
 	elseif o.glitchReason == "glitchRound" then
-		return "GLITCH ROUND! Tap your Glitched upgrade to lock in.", Color3.fromHex("FF8BE0")
+		return "GLITCH ROUND! Pick your Glitched upgrade, then LOCK IN.", Color3.fromHex("FF8BE0")
 	end
 	if not selectedGun and #o.guns > 0 then
 		return if touch
@@ -302,11 +309,13 @@ local function hintText(): (string, Color3)
 	end
 	if not nothingToPick(o) then
 		return if touch
-			then (if o.ownedGuns and #o.ownedGuns >= 2 then gunsHint() else "Tap a card to lock in.")
+			then (if o.ownedGuns and #o.ownedGuns >= 2
+				then gunsHint()
+				else "Pick a card, then LOCK IN.")
 			elseif
 				o.ownedGuns and #o.ownedGuns >= 2
-			then "Click a card to lock in, or Q / E / T (swap gun above first)."
-			else "Click a card to lock in (or pick with Q, E, T).",
+			then "Pick a card (or Q / E / T), then LOCK IN. Guns are above."
+			else "Pick a card (or Q / E / T), then LOCK IN (Enter).",
 			C.textSecondary
 	end
 	return "", C.textSecondary
@@ -628,10 +637,7 @@ local function showScreen(o: MatchState.DraftOffer)
 			end
 			for _, c in abilityCards do
 				if c.id == key then
-					c.pick()
-					if #o.guns == 0 and canLock() then
-						lock()
-					end
+					c.pick() -- LOCK IN confirms it (owner 2026-11-29: a click alone used to lock)
 					return
 				end
 			end

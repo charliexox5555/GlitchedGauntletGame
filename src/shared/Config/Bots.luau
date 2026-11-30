@@ -315,8 +315,9 @@ return table.freeze({
 		mobileCeiling = 4, -- mostly phones and tablets: never above Hard
 		mobileShare = 0.5,
 		beginnerMax = 2, -- Beginner 2v2 never goes above Easy
-		-- a new player's onboarding matches (Config/Match ONBOARDING_MATCHES): around Rookie
-		onboarding = table.freeze({ start = 1, min = 0, max = 1.5 }),
+		-- a new player's first matches (Config/Match ONBOARDING_MATCHES): from Rookie, up to Easy for one who is winning
+		-- everything (owner 2026-11-29: "competitive ... they gotta also die a couple times"; was 1.5)
+		onboarding = table.freeze({ start = 1, min = 0, max = 2 }),
 		-- The starting guess, until the player has a saved skill: account level, device, record.
 		prior = table.freeze({
 			levels = table.freeze({

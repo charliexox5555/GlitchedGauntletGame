@@ -34,7 +34,7 @@ One cue: the PLAY bubble "Play Beginner 2v2". The player presses it; nothing que
 
 - The same cross-server queue as every mode. Four start at once; two solos go one a side; a party stays together (two solos and a party of two are a full 2 v 2: `Matchmaker.packFull`); three are 2 v 1 + a bot; a lone player starts with bots once the oldest ticket has waited **10 s** (`Lobby/Config` beginner `fillAfter`, was 5).
 - **Nothing ever says who is a bot** (owner 2026-11-29, again: "you should never know that you're playing a bot"): plain names, LV, a face on the score bar, no countdown. The practice lane's rival is the one exception, it may look like a training dummy.
-- **A regular match** (owner 2026-11-29): first to 5, map vote, the normal draft and timings. No script any more (`Config/Onboarding SCRIPT` is empty). Enemies stay outlined red and bots stay easy.
+- **A regular match** (owner 2026-11-29): first to 5, the normal draft and timings, **always on the Arena, no map vote** (`Config/Match MAP_BY_MODE`). Picks need **LOCK IN** everywhere, practice too (a card click only selects; the pointer moves from the card to the button). Bots start at Rookie and climb with the player, up to Easy (2) in the first matches. No script any more (`Config/Onboarding SCRIPT` is empty). Enemies stay outlined red and bots stay easy.
 - A round counts as human-opposed only if a real player on the other side has their fighter on their own screen when it goes live (`MatchHumans` event, "1v1" = one human each side).
 
 ## 4. After the first match
