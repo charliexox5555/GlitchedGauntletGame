@@ -39,6 +39,10 @@ return table.freeze({
 	STUCK_AFTER = 4,
 	-- The last step: another canister this long after the slow ends.
 	AGAIN_AFTER = 0.6,
+	-- No step keeps anyone: a throw or movement step passes by itself after this long (10% left at Frost, 6% at Dash).
+	THROW_MAX = 16,
+	MOVE_MAX = 14,
+	READY_WARN = 10, -- the first step this long with no "their screen shows it" is logged (Health)
 	PICK_TIME = 600, -- seconds the card stays up (dealt again past that)
 	PICK_BEAT = 0.8, -- between the first hit and the card, so the hit's own feedback is seen
 	WON_TIME = 1.5, -- "ROUND WON" between rounds (the rival's fall)

@@ -25,6 +25,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"):WaitForChild("SettingsApply") :: ModuleScript)
+local HealthLog = require(Shared:WaitForChild("HealthLog") :: ModuleScript)
 local Settings = require(Shared:WaitForChild("Config"):WaitForChild("Settings") :: ModuleScript)
 local PlayerSettings = require(Shared:WaitForChild("PlayerSettings") :: ModuleScript)
 local UiSfx = require(Shared:WaitForChild("UiSfx") :: ModuleScript)
@@ -207,13 +208,16 @@ end
 
 -- VFX ------------------------------------------------------------------------------
 
+-- Automatic quality (below): 0 as set, 1 + OPTIMIZED LIGHTING, 2 + OPTIMIZED VFX, on this device until it leaves.
+local autoLevel = 0
+
 function SettingsApply.lowVfx(): boolean
-	return on("optimizedVfx")
+	return autoLevel >= 2 or on("optimizedVfx")
 end
 
 -- A decorative particle count (dust, chips, embers, smoke) under Optimized VFX.
 function SettingsApply.vfxCount(n: number): number
-	if not on("optimizedVfx") then
+	if not SettingsApply.lowVfx() then
 		return n
 	end
 	return math.floor(n * Config.VFX_EMIT_SCALE)
@@ -609,7 +613,7 @@ end
 -- VALUES ---------------------------------------------------------------------------
 
 local function applyAll()
-	setLowLight(on("optimizedLighting"))
+	setLowLight(autoLevel >= 1 or on("optimizedLighting"))
 	setLowTex(on("optimizedTextures"))
 	applyGuis()
 	applyAudio()
@@ -621,6 +625,55 @@ local function applyAll()
 		character:SetAttribute("AutoSprint", SettingsApply.get("autoSprint") ~= false)
 	end
 	changedEvent:Fire()
+end
+
+-- AUTOMATIC QUALITY ----------------------------------------------------------------
+-- A device that really runs slow gets the Settings screen's own OPTIMIZED LIGHTING, then OPTIMIZED VFX, by itself
+-- (owner 2026-11-30: phones; live P50 about 45). Measured frame rate only, so a strong phone keeps its looks; it never
+-- goes back up in a session (no flicker), and never touches the saved settings.
+local function governor()
+	local A = Config.AUTO
+	local frames, from = 0, os.clock()
+	local strikes = 0
+	local quietUntil = os.clock() + A.grace
+	local function restart()
+		frames, from, strikes = 0, os.clock(), 0
+		quietUntil = os.clock() + A.grace
+	end
+	UserInputService.WindowFocused:Connect(restart)
+	UserInputService.WindowFocusReleased:Connect(function()
+		quietUntil = math.huge -- in the background the frame rate means nothing
+	end)
+	player:GetAttributeChangedSignal("PlayZone"):Connect(restart)
+	local connection: RBXScriptConnection? = nil
+	connection = RunService.RenderStepped:Connect(function()
+		local now = os.clock()
+		if
+			now < quietUntil
+			or player:GetAttribute("LoadingScreen") == true
+			or player:GetAttribute("DuelLoading") == true
+		then
+			frames, from = 0, now
+			return
+		end
+		frames += 1
+		if now - from < A.window then
+			return
+		end
+		local fps = frames / (now - from)
+		frames, from = 0, now
+		strikes = if fps < A.low then strikes + 1 else 0
+		if strikes < A.strikes then
+			return
+		end
+		strikes = 0
+		autoLevel += 1
+		HealthLog.stage("auto quality", player, string.format("%d (%.0f fps)", autoLevel, fps))
+		applyAll()
+		if autoLevel >= 2 and connection then
+			connection:Disconnect()
+		end
+	end)
 end
 
 -- The lobby Settings screen's live edit (before the server's publish lands).
@@ -709,6 +762,7 @@ function SettingsApply.start()
 			fromReplica(sv)
 		end
 		applyAll()
+		governor()
 	end)
 end
 

@@ -615,10 +615,12 @@ local function close(bed: Sound?)
 			bed:Destroy()
 		end)
 	end
-	task.wait(out * 1.35 + 0.05)
-	frame:Disconnect()
-	gui:Destroy()
-	task.delay(out, function()
+	task.wait(out * 0.8) -- the backdrop is nearly gone: they can act from here
+	task.delay(out * 0.55 + 0.05, function()
+		frame:Disconnect()
+		gui:Destroy()
+	end)
+	task.delay(out * 1.5, function()
 		blur:Destroy()
 	end)
 	-- Onboarding_v3 "Loading screen closed" (the player can act). Sent before the attribute flips, so it always
@@ -876,8 +878,9 @@ else
 	end
 	-- Their own look (clothes, face, hair) is on this device before the screen opens, so nobody sees a bare body
 	-- dressing itself (owner 2026-11-29); capped, and it keeps loading after.
+	-- Not on the way into the practice lane: first person, and the lane makes its own body (it held new phones 4 s).
 	character = player.Character
-	if character then
+	if character and player:GetAttribute("PlayZone") ~= "Match" then
 		local dressed = false
 		task.spawn(function()
 			pcall(ContentProvider.PreloadAsync, ContentProvider, { character :: Instance })
@@ -907,14 +910,15 @@ end
 
 countLabel.Text = ""
 setWorking(0)
+local READY_HOLD = 0.35 -- READY is seen; the title's shine finishes under the fade
 stage("ready", "READY")
 sweepShine()
 local hold = (cfg.minHold or FALLBACK.minHold) - (os.clock() - revealAt)
 if not revealed then
-	hold = math.max(hold, motion("shine") + 0.2)
+	hold = math.max(hold, READY_HOLD)
 	task.wait(hold)
 else
-	task.wait(motion("shine") + 0.2)
+	task.wait(READY_HOLD)
 end
 if not done then
 	warn(

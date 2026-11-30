@@ -145,12 +145,20 @@ local function matchIdOf(who: Instance?): string?
 	return if typeof(id) == "string" and id ~= "" then id else nil
 end
 
+-- The match folder found last, while it is still there.
+local knownId: string? = nil
+local knownFolder: Instance? = nil
+local knownMatches: Instance? = nil
+
 -- The folder holding `who`'s match (see the top of this file).
 function MatchState.folderFor(who: Instance?, waitForReplication: boolean?): Instance?
 	if bound and who == nil then
 		return bound
 	end
 	local id = matchIdOf(who)
+	if id and id == knownId and knownFolder and knownFolder.Parent == knownMatches then
+		return knownFolder -- (read hundreds of times a frame)
+	end
 	if id then
 		local matches = if waitForReplication
 			then ReplicatedStorage:WaitForChild(MatchState.MATCHES)
@@ -158,7 +166,13 @@ function MatchState.folderFor(who: Instance?, waitForReplication: boolean?): Ins
 		if not matches then
 			return nil
 		end
-		return if waitForReplication then matches:WaitForChild(id) else matches:FindFirstChild(id)
+		local found = if waitForReplication
+			then matches:WaitForChild(id)
+			else matches:FindFirstChild(id)
+		if found then
+			knownId, knownFolder, knownMatches = id, found, matches
+		end
+		return found
 	end
 	if bound then
 		return bound

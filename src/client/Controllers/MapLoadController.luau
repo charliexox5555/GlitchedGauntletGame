@@ -15,6 +15,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
+local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 
@@ -26,7 +28,21 @@ local seen: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local picturesDone = false
 
+-- This match votes for its map (not the practice lane, not a mode with one fixed map: Config/Match MAP_BY_MODE).
+local function votes(): boolean
+	local mode = MatchState.get("Mode")
+	return mode ~= LessonConfig.MODE
+		and (typeof(mode) ~= "string" or MatchConfig.MAP_BY_MODE[mode] == nil)
+end
+
 local function preloadVotePictures()
+	local by = os.clock() + 2
+	while MatchState.get("Mode") == nil and os.clock() < by do
+		task.wait(0.05)
+	end
+	if not votes() then
+		return -- the bandwidth is the fighter's and the map's
+	end
 	local images: { string } = {}
 	for _, entry in MatchConfig.MAPS do
 		local image = (entry :: any).image
@@ -42,6 +58,9 @@ end
 
 -- The vote's pictures are here (or `limit` seconds passed).
 function MapLoadController.waitForPictures(limit: number)
+	if not votes() then
+		return -- (live 2026-11-30: every new player's practice and Beginner match waited for 12 map pictures, up to 4 s)
+	end
 	local by = os.clock() + limit
 	while not picturesDone and os.clock() < by do
 		task.wait(0.05)

@@ -28,7 +28,7 @@ local gui: ScreenGui? = nil
 local shownAt = 0
 local matchId: string? = nil
 local waitingFor = false -- the fighter of this match's next round 1 hasn't stood in the arena yet
-local oldBody: Model? = nil -- the body there was when the wait began (a lobby body, the last match's)
+local oldBody: Model? = nil -- a rematch: the last match's body, still there when the wait began
 
 local function show()
 	if gui then
@@ -75,11 +75,17 @@ local function hide(fade: boolean)
 	task.delay(CONF.fadeOut + 0.05, old.Destroy, old)
 end
 
+-- The fight is on: whatever body is theirs now is this game's (no cover may outlive the fight's start).
+local function fighting(): boolean
+	local phase = MatchState.phase()
+	return phase ~= nil and CONF.watching[phase] == true
+end
+
 -- This round's fighter is in the arena on this screen, over floor.
 local function standing(): boolean
 	local body = player.Character
 	local root = body and body:FindFirstChild("HumanoidRootPart")
-	if not (body and body ~= oldBody and root and root:IsA("BasePart")) then
+	if not (body and (body ~= oldBody or fighting()) and root and root:IsA("BasePart")) then
 		return false
 	end
 	local spot = body:GetAttribute("ArenaSpawn")
@@ -90,9 +96,12 @@ local function standing(): boolean
 		and body:GetAttribute("BodySeen") == true
 end
 
-local function wait_()
+-- `rematch`: the same match id again, so the body standing there now is the last game's and doesn't count. On the way
+-- into a match it is never excluded: a client that starts late finds its fighter already made (live 2026-11-30: 31% of
+-- new players sat behind this cover for good in the practice lane, 195 of 618).
+local function wait_(rematch: boolean)
 	waitingFor = true
-	oldBody = player.Character
+	oldBody = if rematch then player.Character else nil
 end
 
 local function step()
@@ -101,7 +110,7 @@ local function step()
 		matchId = id
 		waitingFor = false
 		if id then
-			wait_()
+			wait_(false)
 		else
 			hide(false)
 		end
@@ -111,7 +120,7 @@ local function step()
 	end
 	local phase = MatchState.phase()
 	if phase == "Vote" and not waitingFor then
-		wait_() -- a rematch: the map is about to change under the last body
+		wait_(true) -- a rematch: the map is about to change under the last body
 	end
 	if not waitingFor then
 		hide(true)
@@ -151,7 +160,8 @@ function MatchBackdropController.start()
 			if not ok then
 				warn("[MatchBackdrop]", err)
 			end
-			task.wait()
+			-- every frame only around a match's start: it ran all through every fight (2% of the client's script time)
+			task.wait(if matchId and not waitingFor then 0.1 else 0)
 		end
 	end)
 end

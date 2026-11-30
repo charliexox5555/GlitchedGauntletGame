@@ -46,7 +46,9 @@ local MODES: { ModeInfo } = {
 	},
 	-- New players (vault/01 Design/First Session.md): 2v2 where real beginners go first (four start at once) and
 	-- bots fill the empty seats once the oldest group has waited `fillAfter`; only below
-	-- Config/Onboarding.BEGINNER_MAX_LEVEL. Was 5 s (2026-11-29).
+	-- Config/Onboarding.BEGINNER_MAX_LEVEL. Was 5 s,
+	-- then 10 s for a day (live 2026-11-30: 88% of those matches met nobody anyway, waits averaged 9 s, the people who
+	-- gave up did it at 4.6 s, 12.5% were lost here). Raise it again when far more people play at once.
 	{
 		id = "beginner",
 		teamSize = 2,
@@ -54,8 +56,8 @@ local MODES: { ModeInfo } = {
 		blurb = "Your first fights. Learn the ropes.",
 		enabled = true,
 		tile = "Beginner2v2",
-		fillAfter = 10,
-		fillAfterStudio = 10,
+		fillAfter = 4,
+		fillAfterStudio = 4,
 		maxLevel = Onboarding.BEGINNER_MAX_LEVEL,
 	},
 }
@@ -75,9 +77,10 @@ return table.freeze({
 	MODE_BY_TILE = BY_TILE, -- Play menu tile name → mode
 
 	-- Seconds the oldest player in a mode waits before the match starts with
-	-- bots in the empty slots. Short wait (6 s) keeps players from quitting in dead queues while CCU grows.
-	botFillAfter = 6,
-	botFillAfterStudio = 5,
+	-- bots in the empty slots. Short (was 6): cancelled searches average 4.2 s, 15.6% of
+	-- every mode's searches were lost before a match was found (Matchmaking funnel 2026-11-30).
+	botFillAfter = 4,
+	botFillAfterStudio = 4,
 
 	-- The "match found" beat before the teleport (no cancel once found).
 	matchFoundDelay = 1.2,

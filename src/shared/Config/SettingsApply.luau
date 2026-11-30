@@ -62,6 +62,9 @@ SettingsApply.COMBAT_GROUP = "Combat"
 -- multiplied by this and rounded down, so single puffs go and bursts thin out.
 -- Flashes, tracers and hit markers (gameplay cues) are never scaled.
 SettingsApply.VFX_EMIT_SCALE = 0.4
+-- Automatic quality: `strikes` windows of `window` s in a row under `low` fps take one step; the first `grace` s after
+-- a join, a zone change or a return to the window don't count.
+SettingsApply.AUTO = { window = 3, low = 40, strikes = 2, grace = 6 }
 -- Optimized lighting: post effects switched off on this client (Bloom and
 -- ColorCorrection stay: they set the look and cost little).
 SettingsApply.LOW_LIGHT_FX = {

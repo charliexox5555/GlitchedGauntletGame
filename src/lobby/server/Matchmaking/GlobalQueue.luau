@@ -55,8 +55,12 @@ local HEARTBEAT = 15
 local MATCHED_TTL = 60 -- s a matched ticket lives (the home server removes it sooner)
 local LEASE_TTL = 15
 local LEASE_RENEW = 5
-local CYCLE = 2 -- s between matchmaker passes
-local POLL = 1.5 -- s between checks of our own tickets
+-- Was 2 / 1.5: up to 3.5 s on top of every bot-fill wait (measured 2026-11-30: 7.5 s with a 4 s fill). Only the leader
+-- passes this often; everyone else reads the counts every FOLLOW_CYCLE. Well inside 1,000 + 120 a player requests a minute.
+local CYCLE = 1 -- s between matchmaker passes
+local FOLLOW_CYCLE = 4
+local COUNTS_EVERY = 4 -- s between the leader's writes of the counts
+local POLL = 0.6 -- s between checks of our own tickets (at once when our own pass matched one)
 local COUNTS_TTL = 10
 local MAX_READ = 200
 local REPROBE_EVERY = 60 -- seconds between MemoryStore probes while it's off
@@ -186,6 +190,9 @@ end
 
 type GEntry = { players: { number }, since: number, ticket: string }
 
+local countsAt = 0
+local pollNow = false -- our own pass matched something: look at our tickets at once
+
 local function matchPass()
 	local map = tickets :: MemoryStoreSortedMap
 	local ok, items = tryCall("read", function()
@@ -245,6 +252,7 @@ local function matchPass()
 					`[GlobalQueue] matched {rule.id}: {users} player(s) from {#ids} group(s), bots {match.bots}`
 				)
 				waiting[rule.id] = math.max((waiting[rule.id] or 0) - users, 0)
+				pollNow = true
 			end
 			-- Picked groups leave this pass either way (a failed claim retries next pass).
 			for _, e in pick.entries :: { any } do
@@ -255,12 +263,16 @@ local function matchPass()
 			end
 		end
 	end
+	counts = waiting
+	if os.clock() < countsAt then
+		return
+	end
+	countsAt = os.clock() + COUNTS_EVERY
 	tryCall("counts", function()
 		local store = lease :: MemoryStoreSortedMap
 		-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
 		store:SetAsync("counts", waiting, COUNTS_TTL)
 	end)
-	counts = waiting
 end
 
 local function holdLease(): boolean
@@ -297,7 +309,7 @@ local function leaderLoop()
 				counts = value
 			end
 		end
-		task.wait(CYCLE)
+		task.wait(if leading then CYCLE else FOLLOW_CYCLE)
 	end
 end
 
@@ -305,7 +317,11 @@ end
 
 local function pollLoop()
 	while true do
-		task.wait(POLL)
+		local by = os.clock() + POLL
+		while os.clock() < by and not pollNow do
+			task.wait(0.1)
+		end
+		pollNow = false
 		local ids: { string } = {}
 		for id in mine do
 			table.insert(ids, id)

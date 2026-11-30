@@ -364,7 +364,13 @@ local function runHit(player: Player): boolean
 	setStep("hit")
 	setPhase("Live", 3600)
 	setLocked(player, false)
+	local from = os.clock()
+	local warned = false
 	return waitUntil(player, function()
+		if not saidReady and not warned and os.clock() - from >= Config.READY_WARN then
+			warned = true
+			HealthLog.problem("lesson not on their screen", player, Context.id)
+		end
 		return gunHit
 	end)
 end
@@ -430,8 +436,9 @@ local function runThrow(player: Player, name: string, landed: () -> boolean): bo
 	setPhase("Live", 3600)
 	setLocked(player, false)
 	local emptySince: number? = nil
+	local from = os.clock()
 	return waitUntil(player, function()
-		if landed() then
+		if landed() or os.clock() - from >= Config.THROW_MAX then
 			thrownAt = nil
 			return true
 		end
@@ -514,7 +521,8 @@ local function runMove(player: Player): boolean
 		not waitUntil(player, function()
 			local slots = ModService.snapshot(player)
 			local left = if slots[powerSlot] then slots[powerSlot].charges else 0
-			if usedAt[power] or (left < 1 and os.clock() - charged > 0.5) then
+			local waited = os.clock() - charged
+			if usedAt[power] or (left < 1 and waited > 0.5) or waited >= Config.MOVE_MAX then
 				return true
 			end
 			return false

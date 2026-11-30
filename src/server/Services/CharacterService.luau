@@ -21,6 +21,7 @@ local Avatar = require(ReplicatedStorage.Shared.Config.Avatar)
 local Movement = require(ReplicatedStorage.Shared.Config.Movement)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
+local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local SimulationFields = require(ReplicatedStorage.Shared.Simulation.Fields)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local HitboxHistory = require(script.Parent.HitboxHistory)
@@ -712,6 +713,23 @@ function CharacterService.spawn(player: Player)
 	end
 end
 
+-- A join: the save first (at most FIRST_SPAWN_WAIT), because a brand-new one goes straight into the practice lane, which
+-- makes its own body (Services/FirstSessionService). Both loading at once made every new player's fighter twice, and
+-- streamed them the whole lobby first (live 2026-11-30, 614 of 625).
+local FIRST_SPAWN_WAIT = 2.5
+local function firstSpawn(player: Player)
+	local by = os.clock() + FIRST_SPAWN_WAIT
+	while
+		StateValues.get(player, "DataReady") ~= true
+		and os.clock() < by
+		and not abortedLobbySpawn(player)
+	do
+		task.wait()
+	end
+	task.wait() -- the lane's start, on the same signal
+	CharacterService.spawn(player)
+end
+
 function CharacterService.start()
 	task.spawn(keepPlainBody)
 	-- A lobby server spawns everyone itself, already in the match body (no
@@ -734,7 +752,7 @@ function CharacterService.start()
 					end
 				end)
 			else
-				task.spawn(CharacterService.spawn, player)
+				task.spawn(firstSpawn, player)
 			end
 		end
 	end
