@@ -27,6 +27,8 @@ local Telemetry = require(game:GetService("ServerScriptService").LobbyServer.Tel
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 
 local BotsConfig = require(ReplicatedStorage.Shared.Config.Bots)
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
+local Pawns = require(ReplicatedStorage.Shared.Simulation.Pawns)
 local CharacterService = require(script.Parent.CharacterService)
 local WeaponService = require(script.Parent.WeaponService)
 local Spectated = require(script.Parent.Parent.Bots.Spectated)
@@ -38,6 +40,7 @@ MatchHost.KIT_SERVICES = {
 	"BotService",
 	"DevModService",
 	"DraftService",
+	"LessonService",
 	"MapService",
 	"MapVoteService",
 	"MatchEndService",
@@ -56,6 +59,19 @@ MatchHost.KIT_SERVICES = {
 -- panel's backend, no match loop. Range players join it on the way in.
 MatchHost.PRACTICE_ID = "range"
 MatchHost.PRACTICE_SERVICES = { "DevModService", "ModRecall", "ModService", "ModSim", "ModWalls" }
+
+-- The practice lane (startLesson): a private instance with the real guns, Frost and draft, and none of the match
+-- loop, stats, results or saves.
+MatchHost.LESSON_SERVICES = {
+	"BotService",
+	"DraftService",
+	"LessonService",
+	"MapService",
+	"ModRecall",
+	"ModService",
+	"ModSim",
+	"ModWalls",
+}
 
 -- Work a match asks for that must outlive its runner (teardown, the trip home, a requeue). A thread
 -- the runner starts dies when teardown destroys the runner, so these run on MatchHost's own thread:
@@ -97,6 +113,7 @@ type Running = {
 	ending: boolean,
 	emptySince: number?,
 	practice: boolean?,
+	lesson: ((outcome: string) -> ())?, -- the practice lane: told once how it ended
 	hosted: boolean?,
 	plan: Plan?,
 }
@@ -249,6 +266,11 @@ local function teardown(entry: Running)
 			sendHome(entry, player)
 		end
 	end
+	local lesson = entry.lesson
+	if lesson then
+		entry.lesson = nil
+		task.spawn(lesson, "left") -- ended with no outcome of its own
+	end
 	-- Stops every thread and connection the match started.
 	entry.runner:Destroy()
 	Spectated.forget(entry.id)
@@ -262,6 +284,9 @@ local function teardown(entry: Running)
 		if holder then
 			for _, child in holder:GetChildren() do
 				if child:GetAttribute("MatchId") == entry.id then
+					if child:IsA("Model") then
+						Pawns.remove(child) -- the shared simulation steps it until it is told
+					end
 					child:Destroy()
 				end
 			end
@@ -287,7 +312,8 @@ local function launchInstance(
 	plan: Plan,
 	players: { Player },
 	hosted: boolean,
-	noRematch: boolean?
+	noRematch: boolean?,
+	lesson: { step: (name: string) -> (), ended: (outcome: string) -> () }?
 ): Running
 	local id = plan.matchId
 	local mode = plan.mode
@@ -306,10 +332,12 @@ local function launchInstance(
 		ending = false,
 		hosted = hosted,
 		plan = plan,
+		lesson = if lesson then lesson.ended else nil,
 	}
 	running[id] = entry
 	specs[id] = {
 		stateFolder = stateFolder,
+		only = if lesson then MatchHost.LESSON_SERVICES else nil,
 		context = {
 			id = id,
 			ownsServer = false,
@@ -330,6 +358,21 @@ local function launchInstance(
 			end,
 			hosted = hosted,
 			noRematch = noRematch == true,
+			lesson = if lesson
+				then {
+					step = lesson.step,
+					finish = function(outcome: string)
+						onHostThread(function()
+							local ended = entry.lesson
+							entry.lesson = nil
+							if ended then
+								task.spawn(ended, outcome)
+							end
+							teardown(entry)
+						end)
+					end,
+				}
+				else nil,
 			requeue = function(player: Player, requeueMode: string)
 				onHostThread(function()
 					for _, fn in requeueHooks do
@@ -372,6 +415,34 @@ function MatchHost.startDuel(
 	local plan: Plan =
 		{ matchId = id, mode = mode, size = teamSize, teams = ids, bots = bots == true }
 	launchInstance(plan, players, false, noRematch)
+	return id
+end
+
+-- One learner's practice lane (LessonService), in this lobby server: nil when it can't start here. `step` hears each
+-- step it reaches; `ended` is told once how it ended ("done", "skip", "failed", or "left" for anything else).
+function MatchHost.startLesson(
+	player: Player,
+	step: (name: string) -> (),
+	ended: (outcome: string) -> ()
+): string?
+	if
+		not ServerRole.isLobby()
+		or ServerRole.isHosted()
+		or PlayZone.get(player) == "Match"
+		or player.Parent ~= Players
+		or not folder(ServerStorage, "Maps"):FindFirstChild(LessonConfig.MAP)
+	then
+		return nil
+	end
+	local id = string.sub(HttpService:GenerateGUID(false), 1, 8)
+	local plan: Plan = {
+		matchId = id,
+		mode = LessonConfig.MODE,
+		size = 1,
+		teams = { { player.UserId }, {} },
+		bots = true,
+	}
+	launchInstance(plan, { player }, false, true, { step = step, ended = ended })
 	return id
 end
 
@@ -462,6 +533,20 @@ local function listed(plan: Plan, userId: number): boolean
 	return table.find(plan.teams[1], userId) ~= nil or table.find(plan.teams[2], userId) ~= nil
 end
 
+-- A listed player joins a hosted match that is already here (late arrivals take their seat back from a bot).
+local function seatArrival(entry: Running, player: Player, how: string)
+	if table.find(entry.players, player) then
+		return
+	end
+	table.insert(entry.players, player)
+	Telemetry.onboardingV3(player, Telemetry.V3.M1_ARRIVED, how)
+	Telemetry.firstSession(player, "arrived")
+	PlayZone.set(player, "Match", entry.id)
+	if entry.context then
+		entry.context.addPlayer(player)
+	end
+end
+
 -- A player arriving in a hosted server: the first one with a plan starts the match; a listed player joins it
 -- (late arrivals take their seat back from a bot); anyone else just walks the lobby.
 local function hostedArrival(player: Player)
@@ -492,6 +577,7 @@ local function hostedArrival(player: Player)
 		-- before match 1)
 		for _, p in players do
 			Telemetry.onboardingV3(p, Telemetry.V3.M1_ARRIVED, "teleport")
+			Telemetry.firstSession(p, "arrived")
 		end
 		hostedEntry = launchInstance(plan, players, true)
 		return
@@ -504,15 +590,28 @@ local function hostedArrival(player: Player)
 		)
 		return
 	end
-	if table.find(entry.players, player) then
+	seatArrival(entry, player, "teleport")
+end
+
+-- Studio's stand-in for a matched group's reserved server (no teleports there): the same plan and the same arrival
+-- path as a hosted server, as one instance per match. Groups of one match arrive separately, as they do live.
+local studioHosted: { [string]: Running } = {}
+function MatchHost.studioArrive(plan: Plan, players: { Player })
+	if not RunService:IsStudio() then
 		return
 	end
-	table.insert(entry.players, player)
-	Telemetry.onboardingV3(player, Telemetry.V3.M1_ARRIVED, "teleport")
-	PlayZone.set(player, "Match", entry.id)
-	if entry.context then
-		entry.context.addPlayer(player)
+	local entry = studioHosted[plan.matchId]
+	if entry and not entry.ending then
+		for _, p in players do
+			seatArrival(entry, p, "studio")
+		end
+		return
 	end
+	for _, p in players do
+		Telemetry.onboardingV3(p, Telemetry.V3.M1_ARRIVED, "studio")
+		Telemetry.firstSession(p, "arrived")
+	end
+	studioHosted[plan.matchId] = launchInstance(plan, players, true)
 end
 
 local function startPractice()
@@ -576,7 +675,7 @@ end
 function MatchHost.activeDuels(): number
 	local n = 0
 	for _, r in running do
-		if not r.practice and not r.ending and not r.ownsServer then
+		if not r.practice and not r.ending and not r.ownsServer and not r.lesson then
 			n += 1
 		end
 	end

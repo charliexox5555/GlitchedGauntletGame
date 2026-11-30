@@ -287,7 +287,8 @@ local function onHit(
 	victim: Model,
 	dealt: number,
 	killed: boolean,
-	headshot: boolean?
+	headshot: boolean?,
+	sourceId: string?
 ): { number }?
 	local a = entryOf(attacker)
 	local v = entryOf(victim)
@@ -334,14 +335,16 @@ local function onHit(
 			roundKills[a.id] = rk
 		end
 		rk.kills += 1
-		local gun = heldGun(attacker)
+		-- The gun that made the kill (it can be put away by the time the shot lands); a Mod's kill is no gun's, but
+		-- keeps its XP on the gun in hand as before.
+		local by = if sourceId then Weapons.get(sourceId) else nil
+		local gun = if by and sourceId then sourceId else heldGun(attacker)
 		if gun then
 			a.gunKills[gun] = (a.gunKills[gun] or 0) + 1
-			local config = Weapons.get(gun)
-			local slot = config and config.slot
-			if slot == "Primary" or slot == "Secondary" then
-				a.slotElims[slot] += 1
-			end
+		end
+		local slot = by and by.slot
+		if slot == "Primary" or slot == "Secondary" then
+			a.slotElims[slot] += 1
 		end
 		if headshot then
 			a.headshotElims += 1

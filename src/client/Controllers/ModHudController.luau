@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 
@@ -291,6 +292,10 @@ local function nudges(view: ModController.SlotView): boolean
 	end
 	if view.charges < view.max or view.held then
 		usedIds[id] = true
+	end
+	if MatchState.get("Mode") == LessonConfig.MODE then
+		-- the practice lane: the power pulses whenever there is one to throw
+		return view.charges > 0 and not view.held and MatchState.phase() == "Live"
 	end
 	if typeof(onboarding) ~= "number" or onboarding < 1 or usedIds[id] then
 		return false

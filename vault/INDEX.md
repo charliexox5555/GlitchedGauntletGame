@@ -17,6 +17,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `04 Tech/Code Map.md` (70): every Service/Controller, its remotes and attributes; pick code files from here
 - [Vault Map](04%20Tech/Vault%20Map.md) (4): `tools/vault_map.py`: section search, note outlines, link graph and vault health; why not an LLM knowledge graph (Graphify)
 - `04 Tech/Architecture.md` (18): repo layout, shot validation walkthrough, match system, test range, Rojo/Studio gotchas, code rules
+- [Onboarding Funnel v4](04%20Tech/Onboarding%20Funnel%20v4.md) (3): the First Session funnel: 18 steps, fields, actual-outcome events, how to read it
 - [Onboarding Funnel v3](04%20Tech/Onboarding%20Funnel%20v3.md) (6): the owner's guide to the new-player funnel `Onboarding_v3`: where each funnel is in Creator Dashboard, all 27 steps and what a drop at each one points to, how it's built, the Studio check
 - `04 Tech/Loading and Performance 2026-11-27.md` (12): how a match map reaches a player (lobby → reserved server → map), the five failure causes found and fixed, 21 Studio match starts, cost per map (instances, meshes, server clone ms), client/server costs (boot, PlayerGui, streaming), phone test steps, findings routed to other workstreams
 - `04 Tech/Place Merge Plan.md` (24): the Lobby + match merge (2026-11-21): owner decisions, server roles, global queue, pad duels as in-server matches, range, Studio move, results
@@ -30,6 +31,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `01 Design/Tasks and Rewards.md` (5): the task Path, owner-picked 2026-11-26: rules, rewards per set, every task, what the tracker must count, open items (data in `Config/Tasks.luau`, not wired)
 - `01 Design/Battle Pass Season 1 Contents.md` (3): DRAFT Season 1 pass list for owner review: 30 tiers free/premium, 2 skin lines, charms, 2 powers, coins/tickets/cases, titles, flags (2026-11-26)
 - `01 Design/Match Flow.md` (10): rounds, select/draft, timers, weapon phases, as built
+- `01 Design/First Session.md` (5): **what a new player meets, as built 2026-11-29**: practice lane, PLAY, human-first Beginner 2v2, first gun, mode choice, chosen gun from round 1
 - `01 Design/First Ten Minutes.md` (11): new-player plan, minute by minute: fight first, one new thing per round, hints without words, what unlocks when, build order, targets, owner decisions
 - `01 Design/Loadout and Power Deck.md` (17): direction 2026-11-26 (**step 1 power deck built**: starter deck, deck of 10, draft from the deck, keys in draft order, powers from cases; **Locker v3 mockup**: RIVALS-style 3D stage, draggable power card): coins unlock guns, gun loadout before the match, round 1 secondary, powers drafted from your own deck, keys in draft order, fewer guns, economy rules, build order
 - `01 Design/Gunplay.md` (55): movement, slide, spread, recoil, aim assist, feedback, health/downed (§3), viewmodel (§6), feel roadmap (§5)
@@ -255,6 +257,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - [2026-11-21 Tempest-Strike Vandal Hold](05%20Production/Playtests/2026-11-21%20Tempest-Strike%20Vandal%20Hold.md): first-person hold, ADS and inspect check of the installed hero; AssetData row fix
 - [2026-11-21 Slipframe Guardian](05%20Production/Playtests/2026-11-21%20Slipframe%20Guardian.md): Match Studio hold, ADS, inspect reveal, firing, reload seat and interruption checks
 - `05 Production/Performance and Loading Audit 2026-11-26.md` (4): phone lag root cause (TopBar Fit fight with UiLayout), fixes, ranked loading and per-frame backlog
+- `05 Production/Playtests/2026-11-29 First Session.md` (5): what was tested (lane on a phone size, two solos meeting, purchase, tasks), what needs a phone or live servers, release copy
 - `05 Production/Playtests/2026-11-29 Mobile and Loading Pass.md` (6): no hands / no gun after a death: cause, repro, fix and runs; draft on phones, task panel, touch movement and Deadeye numbers
 - `05 Production/Funnel Readout 2026-11-29.md` (9): Onboarding_v3 with 1,678 players: QPTR is lost on the page (16+ only, untrue description), players leave when the fight stops, the thumbnail's sniper isn't in the first session; ranked plan, page copy, targets
 - `05 Production/Fantasy and Retention Plan 2026-11-25.md` (12): live funnel break points (R1 fight, match 1 end, match 2, ad click→play), why the fantasy doesn't land, name options, ranked fixes and targets, sources

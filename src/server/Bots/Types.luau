@@ -139,6 +139,19 @@ export type Bot = {
 	lastHealth: number,
 	nav: Nav,
 	connections: { RBXScriptConnection },
+	passive: Passive?, -- the practice lane's rival: it never fights (BotService.setPassive)
+}
+
+-- Walks `sway` studs either side of `home` along `axis` (0: stands), facing `look()`.
+export type Passive = {
+	home: Vector3,
+	axis: Vector3,
+	sway: number,
+	speed: number, -- share of full walking speed
+	rest: number, -- seconds at each end
+	look: () -> Vector3?,
+	dir: number?,
+	restUntil: number?,
 }
 
 return nil

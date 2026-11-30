@@ -49,6 +49,7 @@ local RELIABLE = {
 	"BodyReady", -- client: its own fighter is on its screen with floor under it (MatchService waits for it)
 	"MapVote",
 	"Device",
+	"Lesson", -- the practice lane: "Skip" (client -> server, LessonService)
 }
 -- Look: a fighter's aim timeline (client -> server); LookRelay: relayed only
 -- to that fighter's spectators (server -> client). Services/LookStream.

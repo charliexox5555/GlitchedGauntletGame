@@ -37,6 +37,7 @@ local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
 local Tasks = require(ReplicatedStorage.Shared.Config.Tasks)
 
 local LockerService = require(script.Parent.LockerService)
+local FirstSessionService = require(script.Parent.FirstSessionService)
 local OnboardingService = require(script.Parent.OnboardingService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local QueueService = require(script.Parent.QueueService)
@@ -830,6 +831,7 @@ local function onRequest(
 			LockerService.reset(target)
 			QueueService.resetOnboarding(target)
 			OnboardingService.reset(target)
+			FirstSessionService.reset(target) -- a brand-new save again: the practice lane
 			local seq = StateValues.get(target, "OnbResetSeq")
 			StateValues.set(target, "OnbResetSeq", (if typeof(seq) == "number" then seq else 0) + 1)
 		end

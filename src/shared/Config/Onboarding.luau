@@ -8,30 +8,21 @@ export type Round = {
 	select: string?, -- "none" hides the pick screen
 	kit: { string }?, -- powers already on when the round starts
 	offer: any?, -- { ids } or "glitch"
+	any: boolean?, -- the named powers are dealt whatever is in the player's deck (the practice lane)
 }
 export type Script = { roundsToWin: number, rounds: { [number]: Round } }
 
 return table.freeze({
-	-- The mode new players go to (Lobby Config.MODES id).
+	-- The mode new players go to (Lobby Config.MODES id). Their first match goes through the same cross-server queue
+	-- as everyone's (owner 2026-11-29: real people first; it used to skip the queue for a match against bots).
 	BEGINNER_MODE = "beginner",
-	-- A solo new player's first this-many Beginner matches skip the queue wait: a reserved match server with bots
-	-- at once, like every match (QueueService). Owner 2026-11-27: onboarding matches no longer run inside the
-	-- lobby (hub) server ("it's just going to cause lag ... overusage of matches in the server"). Studio has no
-	-- teleports, so there the match runs in the Studio server as a stand-in.
-	LAUNCH_AT_ONCE = 1,
 	-- Beginner 2v2 is offered (Play menu tile, the server accepts it) below this level.
 	BEGINNER_MAX_LEVEL = 5,
 
-	-- On arrival, after the loading screen: queued for Beginner 2v2 straight away
-	-- while matches played is below this (the very first match).
-	AUTO_QUEUE_BELOW = 1,
-	-- PLAY goes straight into the Beginner queue (no menu) while matches played is below this: matches 1 and 2
-	-- only. Owner 2026-11-28: "the first 2 will be auto beginner 2v2s"; the 3rd match is the player's choice (the
-	-- mode menu, which unlocks after match 2). Was 3 (2026-11-26).
-	PLAY_SHORTCUT_BELOW = 2,
-	-- Seconds after the loading screen closes before the auto-queue fires (lets the
-	-- lobby HUD and phone frame settle first).
-	AUTO_QUEUE_DELAY = 1.2,
+	-- PLAY goes straight into the Beginner queue (no menu) while matches played is below this: the first match only.
+	-- The player presses it themselves (owner 2026-11-29: no auto-queue on arrival, so they learn where PLAY is);
+	-- from the second match on it opens the full mode menu. Was 2 (2026-11-28).
+	PLAY_SHORTCUT_BELOW = 1,
 
 	-- HUD unlocks by matches played. Items not listed are always shown (Locker =
 	-- "Weapons", Settings, PLAY). Each unlock gets one NEW pop (bit in `seen`).
@@ -49,10 +40,17 @@ return table.freeze({
 	NEW_WINDOW = 3,
 	NEW_TEXT = "NEW",
 
-	-- The first gun unlock (First Ten Minutes §13, replaces the old free case and its OPEN / EQUIP steps): back in
-	-- the lobby after `fromMatches` matches, owning only the starter guns and with coins for the cheapest locked one,
-	-- the Locker icon pulses with `text`; it opens on that gun. Once (its `bit` in `seen`), never once a gun is bought.
-	FIRST_UNLOCK = table.freeze({ fromMatches = 1, bit = 8, text = "UNLOCK" }),
+	-- The first gun unlock (vault/01 Design/First Session.md): back in the lobby after `fromMatches` matches, owning
+	-- only the starter guns and with coins for the cheapest locked one, the Locker icon pulses with `text` and opens
+	-- on that gun with its price, the player's coins, UNLOCK and KEEP HAVOC. It stays until one of those is picked
+	-- (KEEP sets its `bit` in `seen`, a bought gun ends it by itself) or `untilMatches` matches are played.
+	FIRST_UNLOCK = table.freeze({
+		fromMatches = 1,
+		untilMatches = 2,
+		bit = 8,
+		text = "NEW GUN",
+		keep = "KEEP HAVOC",
+	}),
 
 	-- Free SURGE Power Pack granted after completing Match 2 (owner 2026-11-28: unlocks Backpack at Match 2 so new
 	-- players experience a 3D pack opening and expand beyond the 4 starter powers).
@@ -67,6 +65,7 @@ return table.freeze({
 	-- idle in the lobby with fewer matches played than this (RIVALS: ≤ 3 duels).
 	BUBBLE_BELOW = 4,
 	BUBBLE_TEXT = "Join the queue to start playing!",
+	BUBBLE_TEXT_FIRST = "Play Beginner 2v2", -- before the first match: the one thing to do
 	PLAY_SUB_NEW = "BEGINNER 2V2", -- PLAY's sub-line while it goes straight to Beginner
 
 	-- Favorite prompts (AvatarEditorService:PromptSetFavorite): at most this many asks
@@ -91,10 +90,11 @@ return table.freeze({
 		scan = 0.25, -- seconds between passes that pick up spawns, respawns and the watched view
 	}),
 
-	-- The first two matches, round by round (vault/01 Design/First Ten Minutes.md §13, the loadout update
-	-- 2026-11-27): the real loadout and rules (Classic in round 1, Havoc from round 2), one new thing per round, only
-	-- the draft scripted. Index = the onboarding match (1 = the very first). DraftService deals from it,
-	-- MatchService hides a `select = "none"` round's pick screen and reads `roundsToWin`.
+	-- A Beginner match with a new player in it, round by round (vault/01 Design/First Session.md): the real loadout
+	-- and rules from round 1, only the draft scripted, and the same script for everyone in the match (mixed groups
+	-- play one sequence; MatchService sets the index from its least experienced player). Index 1 = someone's very
+	-- first match, 2 = someone's second. DraftService deals from it, MatchService hides a `select = "none"` round's
+	-- pick screen and reads `roundsToWin`. A named power not in a player's deck is left out of their cards.
 	--   roundsToWin: first to this (keep 4 so Onboarding_v3 funnel step indices stay unchanged).
 	--   select = "none": no pick screen; the round starts with `kit` already on (just the 3-2-1).
 	--   offer = { ids }: only these new powers; "glitch": only the Glitched card (on the first level-1 power).
@@ -103,9 +103,9 @@ return table.freeze({
 		table.freeze({
 			roundsToWin = 4,
 			rounds = table.freeze({
-				[1] = table.freeze({ select = "none", kit = table.freeze({ "Dash" }) }), -- sidearm + Dash immediately
-				[2] = table.freeze({ offer = table.freeze({ "Updraft", "Frost" }) }), -- pick 2nd power + Full loadout
-				[3] = table.freeze({ offer = "glitch" }), -- Dash turns Glitched in round 3
+				[1] = table.freeze({ offer = table.freeze({ "Frost", "Dash" }) }), -- Frost first: the practice lane taught it
+				[2] = table.freeze({ offer = table.freeze({ "Dash", "Updraft", "Frost" }) }), -- the second power (a held one drops out)
+				[3] = table.freeze({ offer = "glitch" }), -- the first power turns Glitched in round 3
 			}),
 		}),
 		-- match 2: the real draft from round 1 (three cards), A/B upgrades from round 2

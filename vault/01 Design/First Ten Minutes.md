@@ -1,5 +1,7 @@
 # First Ten Minutes (plan, 2026-11-26)
 
+> **2026-11-29: the flow is now [First Session](First%20Session.md)** (practice lane, the player presses PLAY, real people first, first-gun offer). Superseded here: the auto-queue, the at-once bot match, the hidden round 1, sidearms-only round 1 and NEXT MATCH.
+
 The owner's brief: plan the first ten minutes so new players get hooked and learn the game **by playing**: one new thing at a time, nobody talking at them, no menus they can't understand yet ("okay, I pick one of these 3 guns. What gun do I pick?"). This note is the plan; §8 says what was built (2026-11-26). **The match flow of §3-§5 and §8 is replaced by [§13, onboarding for the loadout update](#13-onboarding-for-the-loadout-update-2026-11-27)** (2026-11-27: owned guns, round 1 sidearms, no tiers, no free case). The rules (§1), the learn-by-playing call (§2) and the readouts stay.
 
 Inputs:

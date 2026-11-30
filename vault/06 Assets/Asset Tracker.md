@@ -5,6 +5,8 @@ Status of every asset from model to in-game. Update it whenever something moves 
 **Legend:** ✅ done · 🟡 in progress · ⬜ not started · ❌ needs rework
 
 Pipeline: [Art Direction](../02%20Art/Art%20Direction.md) → *Import pipeline*.
+**Practice lane (2026-11-29).** `ServerStorage.Maps.PracticeLane`, 16 plain parts cloned from the Arena (5-stud module, two greys, grid tile), 0 overlaps; `UI.Match.Lesson`; the Range's PRACTICE console (`LobbyV5.Range.LessonConsole`, a Loadout terminal clone). Built by `tools/studio/BuildPracticeLane.luau` / `BuildLessonUi.luau`; **the place must be saved**. [First Session](../01%20Design/First%20Session.md)
+
 
 **Power Duels v14 Gold Flash thumbnail (2026-11-28).** The text-free 1920 × 1080 PNG passed full-size and 256 × 144 review. A single cyan loop and four-point flare frame the faceted Flash canister, with the pistol visible at the gold avatar’s torso. [Export and prompts](../02%20Art/Draft%20Duels%20Launch%20Art.md#v14-gold-flash-canister-export)
 

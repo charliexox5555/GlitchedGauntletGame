@@ -274,6 +274,16 @@ function WeaponService.getLoadout(player: Player): { [Slot]: string }
 	return l
 end
 
+-- No reserve limit for this player until they are disarmed (the practice lane).
+local endlessFor: { [Player]: boolean } = {}
+function WeaponService.setEndless(player: Player, on: boolean)
+	endlessFor[player] = if on then true else nil
+end
+
+local function isEndless(player: Player): boolean
+	return endlessFor[player] == true or PlayZone.get(player) == "Range"
+end
+
 -- Gives the player a fresh set of weapons (full ammo) and equips the primary.
 function WeaponService.giveLoadout(player: Player)
 	-- A new life: a fire-rate boost doesn't carry over.
@@ -283,7 +293,7 @@ function WeaponService.giveLoadout(player: Player)
 	local slots: { [Slot]: SlotState } = {}
 	for _, slot in SLOTS do
 		local id = loadout[slot]
-		local s = if id then newSlot(player, id, PlayZone.get(player) == "Range") else nil
+		local s = if id then newSlot(player, id, isEndless(player)) else nil
 		if s then
 			slots[slot] = s
 		end
@@ -321,6 +331,7 @@ function WeaponService.disarm(player: Player)
 		seedBase = if old then old.seedBase else seedRng:NextInteger(1, 2 ^ 30),
 		shotIndex = if old then old.shotIndex else 0,
 	}
+	endlessFor[player] = nil
 	holsteredPlayers[player] = nil
 	busyUntil[player] = nil
 	Motion.forget(player)
@@ -349,7 +360,7 @@ function WeaponService.setWeapon(player: Player, slot: Slot, id: string)
 	if not state then
 		return
 	end
-	local s = newSlot(player, id, PlayZone.get(player) == "Range")
+	local s = newSlot(player, id, isEndless(player))
 	if not s then
 		return
 	end
@@ -1161,6 +1172,7 @@ function WeaponService.start()
 			skinWatch[player] = nil
 		end
 		states[player] = nil
+		endlessFor[player] = nil
 		loadouts[player] = nil
 		limiter:forget(player)
 		holsteredPlayers[player] = nil

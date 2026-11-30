@@ -5,10 +5,12 @@
 --
 -- OnboardingRequest (client -> server):
 --   ("favAsked", favorited: boolean)  the client showed the favorite prompt (and its result)
---   ("seen", bit: number)             the client showed a HUD unlock's NEW pop (or the first-unlock callout)
+--   ("seen", bit: number)             the client showed a HUD unlock's NEW pop
+--   ("keepGun")                       the first gun offer turned down (the Locker's KEEP HAVOC; only while it's due)
 --   ("step", key: string)             an Onboarding_v3 funnel step only the client sees: "loaded" (the loading
---                                     screen closed), "moved" (first move in the lobby, after "loaded") or
---                                     "callout" (the first-unlock callout is up; only when the save says it's due)
+--                                     screen closed), "moved" (first move in the lobby, after "loaded"), "callout"
+--                                     (the first gun offer is up) or "opened" (the Locker opened from it); the last
+--                                     two only when the save says it's due
 -- Both only ever move the saved state forward (asks count up to the cap, bits only
 -- set, favDone only turns on), so a lying client can at most skip its own prompts.
 -- An ask is only counted when the rules say one was due (Shared/Onboarding.favAsk).
@@ -98,9 +100,6 @@ local function onSeen(player: Player, bit: unknown)
 	end)
 	if saved then
 		Telemetry.event(player, "Onboarding unlock viewed", 1, tostring(b))
-		if b == OnbConfig.FIRST_UNLOCK.bit then
-			Telemetry.onboardingV3(player, Telemetry.V3.LOCKER_OPENED)
-		end
 	end
 end
 
@@ -111,6 +110,7 @@ local CLIENT_STEPS: { [string]: number } = {
 	loaded = Telemetry.V3.LOADING_CLOSED,
 	moved = Telemetry.V3.FIRST_MOVE,
 	callout = Telemetry.V3.LOCKER_SHOWN,
+	opened = Telemetry.V3.LOCKER_OPENED,
 }
 
 local function onStep(player: Player, key: unknown)
@@ -130,7 +130,7 @@ local function onStep(player: Player, key: unknown)
 		reject("stepOrder")
 		return
 	end
-	if step == Telemetry.V3.LOCKER_SHOWN then
+	if step == Telemetry.V3.LOCKER_SHOWN or step == Telemetry.V3.LOCKER_OPENED then
 		local cached = PlayerDataService.get(player)
 		if
 			not cached
@@ -145,8 +145,41 @@ local function onStep(player: Player, key: unknown)
 			reject("calloutNotDue")
 			return
 		end
+		if step == Telemetry.V3.LOCKER_SHOWN then
+			Telemetry.firstSession(player, "offer")
+		end
 	end
 	Telemetry.onboardingV3(player, step)
+end
+
+-- The first gun offer turned down ("KEEP HAVOC" in the Locker): the offer ends for good, nothing is bought.
+local function onKeep(player: Player)
+	local cached = PlayerDataService.get(player)
+	local bit = OnbConfig.FIRST_UNLOCK.bit
+	if
+		not cached
+		or Onboarding.firstUnlock(
+				cached.prog.matches,
+				cached.onb.seen,
+				cached.guns.owned,
+				cached.coins
+			)
+			== nil
+	then
+		reject("keepNotDue")
+		return
+	end
+	local saved = write(player, "keep", function(data: PlayerData.Data)
+		if Onboarding.hasBit(data.onb.seen, bit) then
+			return false, "nothing"
+		end
+		data.onb.seen = bit32.bor(data.onb.seen, bit)
+		return true
+	end)
+	if saved then
+		Telemetry.firstSession(player, "gun", "keep")
+		Telemetry.firstSession(player, "keep")
+	end
 end
 
 local function onBackpackOpened(player: Player)
@@ -184,6 +217,8 @@ local function onRequest(player: Player, action: unknown, arg: unknown)
 		onBackpackOpened(player)
 	elseif action == "step" then
 		onStep(player, arg)
+	elseif action == "keepGun" then
+		onKeep(player)
 	else
 		reject("badAction")
 	end
@@ -202,6 +237,7 @@ function OnboardingService.start()
 		if data and data.prog.matches >= 1 and PlayZone.get(player) == "Lobby" then
 			Telemetry.onboarding(player, 13)
 			Telemetry.onboardingV3(player, Telemetry.V3.LOBBY_AFTER_M1, nil, data.prog.matches)
+			Telemetry.firstSession(player, "back", nil, data.prog.matches)
 			if data.prog.matches >= 2 then
 				Telemetry.onboardingV2(player, Telemetry.V2.LOBBY_AFTER_MATCH_2)
 			end

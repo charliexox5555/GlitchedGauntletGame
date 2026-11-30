@@ -21,7 +21,12 @@ export type Onb = {
 	caseGift: boolean?,
 	caseOpened: boolean?,
 	skinEquipped: boolean?,
+	-- the first-join practice lane (Config/Lesson): "new" = a brand-new save that hasn't been through it, "done",
+	-- "skip"; nil = a save from before it existed (never sent there on its own)
+	lesson: string?,
 }
+
+local LESSONS: { [string]: boolean } = { new = true, done = true, skip = true }
 
 local Onboarding = {}
 
@@ -50,6 +55,7 @@ function Onboarding.clean(raw: unknown): Onb
 	o.caseGift = if t.caseGift == true then true else nil
 	o.caseOpened = if t.caseOpened == true then true else nil
 	o.skinEquipped = if t.skinEquipped == true then true else nil
+	o.lesson = if typeof(t.lesson) == "string" and LESSONS[t.lesson] then t.lesson else nil
 	return o
 end
 
@@ -61,6 +67,7 @@ function Onboarding.valid(o: Onb): boolean
 		and (o.caseGift == nil or typeof(o.caseGift) == "boolean")
 		and (o.caseOpened == nil or typeof(o.caseOpened) == "boolean")
 		and (o.skinEquipped == nil or typeof(o.skinEquipped) == "boolean")
+		and (o.lesson == nil or LESSONS[o.lesson] == true)
 end
 
 -- Rules ---------------------------------------------------------------------------
@@ -70,9 +77,9 @@ function Onboarding.beginnerOpen(level: number): boolean
 	return level < Config.BEGINNER_MAX_LEVEL
 end
 
--- Queue for Beginner 2v2 on arrival.
-function Onboarding.autoQueue(matches: number, level: number): boolean
-	return matches < Config.AUTO_QUEUE_BELOW and Onboarding.beginnerOpen(level)
+-- This save goes through the practice lane on joining (Config/Lesson): brand new, not done or skipped, no match yet.
+function Onboarding.lessonDue(o: Onb, matches: number): boolean
+	return o.lesson == "new" and matches == 0
 end
 
 -- PLAY skips the menu and queues Beginner 2v2.
@@ -136,7 +143,7 @@ function Onboarding.firstUnlock(
 	coins: number
 ): string?
 	local f = Config.FIRST_UNLOCK
-	if matches < f.fromMatches or bit32.band(seen, f.bit) ~= 0 then
+	if matches < f.fromMatches or matches >= f.untilMatches or bit32.band(seen, f.bit) ~= 0 then
 		return nil
 	end
 	local best: string? = nil

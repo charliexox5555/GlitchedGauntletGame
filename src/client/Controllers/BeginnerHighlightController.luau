@@ -17,7 +17,9 @@ local Fighters = require(ReplicatedStorage.Shared.Util.Fighters)
 local Health = require(ReplicatedStorage.Shared.Health)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local Net = require(ReplicatedStorage.Shared.Net)
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
+local Status = require(ReplicatedStorage.Shared.Mods.Status)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local LimbHold = require(script.Parent.Parent.Util.LimbHold)
@@ -123,7 +125,9 @@ local function light(body: Model)
 end
 
 local function pass()
-	local on = MatchState.get("Mode") == OnbConfig.BEGINNER_MODE
+	local mode = MatchState.get("Mode")
+	local lesson = mode == LessonConfig.MODE -- the practice rival stays outlined the whole time
+	local on = lesson or mode == OnbConfig.BEGINNER_MODE
 	-- every round starts red again (owner 2026-11-23): your own hits clear with the round
 	local round = MatchState.get("Round")
 	if round ~= matchSeen then
@@ -140,7 +144,7 @@ local function pass()
 				key
 				and theirs ~= nil
 				and theirs ~= team
-				and not hits[key]
+				and (lesson or not hits[key])
 				and Health.isAlive(body)
 			then
 				want[body] = true
@@ -164,8 +168,16 @@ local function pulse()
 	end
 	local k = 0.5 + 0.5 * math.sin(os.clock() * math.pi * 2 / RED.pulseTime)
 	local t = RED.fillLow + (RED.fillHigh - RED.fillLow) * k
-	for _, h in lit do
+	local lesson = MatchState.get("Mode") == LessonConfig.MODE
+	local now = workspace:GetServerTimeNow()
+	for body, h in lit do
 		h.FillTransparency = t
+		if lesson then
+			-- the practice rival turns ice blue while Frost slows it, so the effect reads at a glance
+			local cold = Status.active(body, "Hinder", now)
+			h.FillColor = if cold then LessonConfig.SLOWED.fill else RED.fill
+			h.OutlineColor = if cold then LessonConfig.SLOWED.outline else RED.outline
+		end
 	end
 end
 

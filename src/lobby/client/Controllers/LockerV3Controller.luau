@@ -179,6 +179,10 @@ local Ui = {
 		return nil
 	end,
 	fitRight = function() end,
+	-- the first gun offer (Controllers/OnboardingController, vault/01 Design/First Session.md): the gun it opened on
+	offerGun = "",
+	OnbHighlight = require(script.Parent.Parent.Util.OnbHighlight),
+	refreshOffer = function(_id: string, _owned: boolean) end,
 }
 
 local function find(parent: Instance, path: string): Instance
@@ -864,6 +868,7 @@ local function refreshGunPanel()
 				else `You need {commas(price - coins())} more coins`
 		)
 	end
+	Ui.refreshOffer(id, owned)
 	fillOverview(id)
 	refreshLevelCard(id)
 	-- a skin or charm being previewed in the open strip stays on the gun (a coin or save change refreshes this panel)
@@ -1982,6 +1987,11 @@ local function reveal(arg: any?)
 	selectedGun = if typeof(focusGun) == "string" and rows[focusGun]
 		then focusGun
 		else guns().primary
+	Ui.offerGun = if typeof(arg) == "table"
+			and (arg :: any).offer == true
+			and typeof(focusGun) == "string"
+		then focusGun
+		else ""
 	refreshCoins()
 	setMode(if arg == "powers" then "powers" else "guns")
 	entrance()
@@ -1993,6 +2003,8 @@ local function conceal()
 		c:Disconnect()
 	end
 	table.clear(openConnections)
+	Ui.offerGun = ""
+	Ui.OnbHighlight.clear("Locker")
 	for _, g in hiddenGuis do
 		if g.Parent then
 			g.Enabled = true
@@ -2641,6 +2653,29 @@ function LockerV3Controller.start()
 	set(lockedPanel, "Unlock.Try", "Visible", false)
 	local unlockCard = find(lockedPanel, "Unlock") :: Frame
 	unlockCard.Size = UDim2.fromOffset(unlockCard.Size.X.Offset, 88)
+	-- The first gun offer: the gun's own UNLOCK row (its price, the coins top right) with a gold pulse, and the
+	-- second row (the retired free trial) as KEEP <the gun they have>. Another locked gun has its UNLOCK only.
+	Ui.refreshOffer = function(id: string, owned: boolean)
+		if owned and id == Ui.offerGun then
+			Ui.offerGun = "" -- bought
+		end
+		local on = not owned and Ui.offerGun ~= "" and id == Ui.offerGun
+		set(lockedPanel, "Unlock.Try", "Visible", on)
+		unlockCard.Size = UDim2.fromOffset(unlockCard.Size.X.Offset, if on then 160 else 88)
+		if on then
+			local mine = gunName(guns().primary)
+			set(lockedPanel, "Unlock.Try.Title", "Text", `Keep {mine}`)
+			set(lockedPanel, "Unlock.Try.Sub", "Text", "Save your coins for later")
+			set(lockedPanel, "Unlock.Try.Button.Label", "Text", "KEEP")
+			Ui.OnbHighlight.focus(
+				"Locker",
+				find(lockedPanel, "Unlock.Buy.Button") :: GuiObject,
+				{ stroke = false, scale = 1.05 }
+			)
+		else
+			Ui.OnbHighlight.clear("Locker")
+		end
+	end
 	local lockedDetails = find(lockedPanel, "Details") :: Frame
 	local lockedBlurb = label(lockedDetails, "Blurb")
 	lockedBlurb.TextWrapped = true
@@ -2790,6 +2825,13 @@ function LockerV3Controller.start()
 		end)
 	end
 	onPress(lockedPanel, "Unlock.Try.Button", function()
+		if Ui.offerGun ~= "" then
+			-- the first gun offer turned down: the gun they have stays, and PLAY is next
+			Ui.offerGun = ""
+			LobbyNet.event("OnboardingRequest"):FireServer("keepGun")
+			Router.close()
+			return
+		end
 		-- straight to the Range behind its loading card (LobbyServer RangeService checks the zone)
 		Router.close()
 		RangeTransition.travel()

@@ -123,7 +123,43 @@ Telemetry.V3 = table.freeze({
 	M2_SAVED = V3_M2_SAVED,
 	M3_STARTED = V3_M3_STARTED,
 })
+-- Onboarding_v4 (2026-11-29, vault/04 Tech/Onboarding Funnel v4.md): the practice lane, the player's own first
+-- queue, the first gun and the second match. The same cohort as v3 (a brand-new save under 3 matches), each step
+-- once per player per server, forward only, at its saved-match count. Roblox shows a skipped step as passed, so
+-- every step that really happened is ALSO a custom event "FS4 <step>" (value = seconds since join): count those for
+-- actual outcomes, and the branches (skip, keep, cancelled) which are events only.
+-- Fields: 1 the step's own label, 2 device, 3 place version.
+local FUNNEL_V4 = "Onboarding_v4"
+type StepV4 = { id: string, title: string, min: number, max: number }
+local stepsV4: { StepV4 } = {}
+local indexV4: { [string]: number } = {}
+local function addV4(id: string, title: string, min: number, max: number)
+	table.insert(stepsV4, { id = id, title = title, min = min, max = max })
+	indexV4[id] = #stepsV4
+end
+addV4("join", "Save ready", 0, 0)
+addV4("lane", "Practice started", 0, 0)
+addV4("control", "Ready to fire", 0, 0)
+addV4("hit", "First hit", 0, 0)
+addV4("pick", "Card picked", 0, 0)
+addV4("power", "Frost slowed the rival", 0, 0)
+addV4("lesson", "Practice over", 0, 0) -- label done / skip / failed
+addV4("play", "Play pressed", 0, 0)
+addV4("found", "Match found", 0, 0)
+addV4("arrived", "Match server reached", 0, 0)
+addV4("live", "First real round live", 0, 0) -- label: humans on the other side / own side ("1v1", "0v1", ...)
+addV4("saved", "First match saved", 1, 1)
+addV4("back", "Back in lobby", 1, 1)
+addV4("offer", "First gun offered", 1, math.huge)
+addV4("gun", "First gun choice", 1, math.huge) -- label unlock / keep
+addV4("equip", "New gun equipped", 1, math.huge)
+addV4("live2", "Second match live", 1, 1)
+addV4("saved2", "Second match saved", 2, 2)
+
 type V3State = { sent: { [number]: boolean }, furthest: number, loadMatches: number }
+local cohortV4: { [Player]: V3State } = {}
+local pendingV4: { [Player]: { { id: string, label: string? } } } = {}
+local joinedAt: { [Player]: number } = {}
 local cohortV3: { [Player]: V3State } = {}
 local decidedV3: { [Player]: boolean } = {}
 local pendingV3: { [Player]: { { step: number, label: string? } } } = {}
@@ -227,7 +263,90 @@ function Telemetry.cohort(player: Player, enrolled: boolean, matches: number?)
 		for _, p in waiting or {} do
 			sendV3(player, state, p.step, p.label)
 		end
+		local waitingV4 = pendingV4[player]
+		cohortV4[player] = { sent = {}, furthest = 0, loadMatches = m }
+		for _, p in waitingV4 or {} do
+			Telemetry.firstSession(player, p.id, p.label)
+		end
 	end
+	pendingV4[player] = nil
+end
+
+-- A step or branch of a new player's first session. `id` is a funnel step (above), or a branch that is only an event
+-- ("cancelled", "failed", "keep", "skip"). `matches`: a fresher saved-match count than the published one.
+function Telemetry.firstSession(player: Player, id: string, label: string?, matches: number?)
+	local state = cohortV4[player]
+	if not state then
+		if not decidedV3[player] and player.Parent == Players then
+			local waiting = pendingV4[player] or {}
+			pendingV4[player] = waiting
+			if #waiting < PENDING_MAX then
+				table.insert(waiting, { id = id, label = label })
+			end
+		end
+		return
+	end
+	local step = indexV4[id]
+	if step then
+		local def = stepsV4[step]
+		local published = StateValues.get(player, "Matches")
+		local m = math.max(
+			state.loadMatches,
+			if typeof(published) == "number" then published else 0,
+			matches or 0
+		)
+		if state.sent[step] or m < def.min or m > def.max then
+			return
+		end
+		state.sent[step] = true
+	end
+	local device = StateValues.get(player, "Device")
+	local where = if typeof(device) == "string" then device else "?"
+	local build = `v{game.PlaceVersion}`
+	local since = math.round((os.clock() - (joinedAt[player] or os.clock())) * 10) / 10
+	if studioLog() then
+		print(
+			`[Telemetry] {FUNNEL_V4} {if step then step else "-"}. {id}{if label
+				then " (" .. label .. ")"
+				else ""} +{since}s`
+		)
+	end
+	emit(function()
+		Analytics:LogCustomEvent(player, "FS4 " .. id, since, fields(label, where, build))
+	end)
+	if step and step > state.furthest then
+		state.furthest = step
+		local title = stepsV4[step].title
+		emit(function()
+			Analytics:LogFunnelStepEvent(
+				player,
+				FUNNEL_V4,
+				tostring(player.UserId),
+				step,
+				title,
+				fields(label, where, build)
+			)
+		end)
+	end
+end
+
+-- Where a join came from, in a small fixed set: a friend's game, a link with launch data, a teleport, or plain.
+function Telemetry.source(player: Player): string
+	local ok, data = pcall(function()
+		return player:GetJoinData()
+	end)
+	if not ok or typeof(data) ~= "table" then
+		return "?"
+	end
+	local d = data :: any
+	if typeof(d.ReferredByPlayerId) == "number" and d.ReferredByPlayerId > 0 then
+		return "friend"
+	elseif typeof(d.SourceGameId) == "number" and d.SourceGameId > 0 then
+		return "teleport"
+	elseif typeof(d.LaunchData) == "string" and d.LaunchData ~= "" then
+		return "link"
+	end
+	return "direct"
 end
 
 -- One Onboarding_v3 step (Telemetry.V3). `label`: custom field 1 (a small fixed set only). `matches`: the saved
@@ -466,7 +585,18 @@ function Telemetry.levelReward(
 	end
 end
 
+local function noteJoin(player: Player)
+	joinedAt[player] = joinedAt[player] or os.clock()
+end
+Players.PlayerAdded:Connect(noteJoin)
+for _, p in Players:GetPlayers() do
+	noteJoin(p)
+end
+
 Players.PlayerRemoving:Connect(function(player)
+	cohortV4[player] = nil
+	pendingV4[player] = nil
+	joinedAt[player] = nil
 	seasonSent[player] = nil
 	cohort[player] = nil
 	cohortV2[player] = nil

@@ -50,6 +50,10 @@ Context.sendHome = nil :: ((player: Player) -> ())?
 Context.hosted = false
 Context.noRematch = false
 Context.requeue = nil :: ((player: Player, mode: string) -> ())?
+-- The practice lane (MatchHost.startLesson): nil in every real match. `step` / `finish` tell the lobby's
+-- FirstSessionService how it goes.
+export type Lesson = { step: (name: string) -> (), finish: (outcome: string) -> () }
+Context.lesson = nil :: Lesson?
 
 local members: { [Player]: boolean } = {}
 local addedEvent = Instance.new("BindableEvent")
@@ -256,6 +260,7 @@ export type Spec = {
 	hosted: boolean?,
 	noRematch: boolean?,
 	requeue: ((player: Player, mode: string) -> ())?,
+	lesson: Lesson?,
 }
 
 function Context.setup(spec: Spec)
@@ -270,6 +275,7 @@ function Context.setup(spec: Spec)
 	Context.hosted = spec.hosted == true
 	Context.noRematch = spec.noRematch == true
 	Context.requeue = spec.requeue
+	Context.lesson = spec.lesson
 	for _, p in spec.players do
 		members[p] = true
 	end

@@ -16,6 +16,7 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiLayout = require(ReplicatedStorage.Shared.UiLayout)
@@ -547,7 +548,10 @@ function TopBarController.start()
 	local lastTick = -1
 	local function refresh()
 		local phase = MatchState.phase()
-		root.Visible = phase ~= nil and phase ~= "Waiting" and not TestMode.isOn()
+		root.Visible = phase ~= nil
+			and phase ~= "Waiting"
+			and not TestMode.isOn()
+			and MatchState.get("Mode") ~= LessonConfig.MODE -- the practice lane has no score or clock
 		-- Over the map vote's screen (it covers every other HUD).
 		gui.DisplayOrder = if phase == "Vote" then VOTE_ORDER else baseOrder
 		if not root.Visible then

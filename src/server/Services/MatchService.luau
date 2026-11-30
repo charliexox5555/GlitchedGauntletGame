@@ -60,6 +60,7 @@ local PlayerDataService = require(
 		:WaitForChild("PlayerDataService") :: ModuleScript
 ) :: any
 local Telemetry = require(game:GetService("ServerScriptService").LobbyServer.Telemetry)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 
 local MatchService = {}
 
@@ -77,8 +78,10 @@ local function spawnBusy(player: Player): boolean
 	local since = spawning[player]
 	return since ~= nil and os.clock() - since < SPAWN_STALE
 end
-local firstMatch = false -- this match is a new player's first (isFirstMatch, set in runMatch)
-local onboardingMatch = false -- every real player is under Config.ONBOARDING_MATCHES (set in runMatch)
+local firstMatch = false -- a Beginner match with someone's very first match in it (scriptIndex, set in runMatch)
+local onboardingMatch = false -- ...or someone's second: the match-wide script (Config/Onboarding SCRIPT) is on
+-- Players for whom this is the very first match (no match saved when it started, or when they arrived).
+local firstTimers: { [number]: boolean } = {}
 -- The body each player's own client last said is on its screen with floor under it (BodyReady).
 local bodyReady: { [Player]: Model } = {}
 -- The body each player fights this round in. Only this one counts as "in the arena": a survivor's body from the
@@ -1255,9 +1258,7 @@ local function roundsToWin(): number
 	return Config.ROUNDS_TO_WIN_BY_MODE[matchMode()] or Config.ROUNDS_TO_WIN
 end
 
--- A Beginner match where every real player here has fewer than `below` matches saved (1: a new player's very
--- first match; Config.ONBOARDING_MATCHES: an onboarding match). Read once at the match's start (runMatch) so a
--- late joiner can't change the match.
+-- A Beginner match where every real player here has fewer than `below` matches saved (the bots' starting level).
 local function allPlayersBelow(below: number): boolean
 	if matchMode() ~= "beginner" then
 		return false
@@ -1273,8 +1274,34 @@ local function allPlayersBelow(below: number): boolean
 	return any
 end
 
-local function isFirstMatch(): boolean
-	return allPlayersBelow(1)
+-- Which script a Beginner match runs (Config/Onboarding SCRIPT), from its least experienced real player: 1 with
+-- someone's very first match, 2 with someone's second, 0 for none. Read once at the match's start (runMatch), so
+-- everyone plays the same rounds and draft and a late joiner can't change them.
+local function scriptIndex(): number
+	if matchMode() ~= "beginner" then
+		return 0
+	end
+	local least = math.huge
+	for _, player in Players:GetPlayers() do
+		local matches = StateValues.get(player, "Matches")
+		-- (0 is also what a save that hasn't loaded shows)
+		if typeof(matches) == "number" and PlayerData.ready(player) then
+			least = math.min(least, matches)
+		end
+	end
+	local index = least + 1
+	return if index <= math.min(Config.ONBOARDING_MATCHES, #OnbConfig.SCRIPT) then index else 0
+end
+
+local firstChecked: { [number]: boolean } = {} -- decided once per match, as soon as their save is there
+local function noteFirstTimer(player: Player)
+	if firstChecked[player.UserId] or not PlayerData.ready(player) then
+		return
+	end
+	firstChecked[player.UserId] = true
+	if StateValues.get(player, "Matches") == 0 then
+		firstTimers[player.UserId] = true
+	end
 end
 
 -- The bots' dynamic difficulty from this match's real players (Bots/AutoDifficulty, Bots/SkillTrack): at the fill
@@ -1283,7 +1310,7 @@ local function updateBotDifficulty()
 	trackSkills()
 	local skills: { { number } } = { {}, {} }
 	local mobile, players = 0, 0
-	local onboarding = onboardingMatch or allPlayersBelow(Config.ONBOARDING_MATCHES)
+	local onboarding = allPlayersBelow(Config.ONBOARDING_MATCHES)
 	local notes: { string } = {}
 	for _, player in Players:GetPlayers() do
 		local team = Teams.of(player)
@@ -1475,7 +1502,10 @@ local function onLeave(player: Player)
 			-- "kind:device" (owner 2026-11-25): only three custom fields, and the funnel needs the phone split
 			string.format(
 				"%s:%s",
-				if firstMatch then "first" elseif onboardingMatch then "onboarding" else matchMode(),
+				if firstTimers[player.UserId]
+					then "first"
+					elseif onboardingMatch then "onboarding"
+					else matchMode(),
 				tostring(StateValues.get(player, "Device") or "?")
 			)
 		)
@@ -1582,14 +1612,38 @@ end
 -- each once, at the player's saved-match count).
 local function reportOnboardingRound(round: number, done: boolean)
 	local mode = matchMode()
+	-- real people whose own screen has their fighter, per side, as the round goes live
+	local humans = { 0, 0 }
+	for team = 1, 2 do
+		for _, player in playersOn(team) do
+			if inView(player) then
+				humans[team] += 1
+			end
+		end
+	end
 	for _, player in Players:GetPlayers() do
-		if firstMatch then
+		if firstTimers[player.UserId] then
 			Telemetry.onboardingV3Round(player, round, done)
 		end
 		if round == 1 and not done then
 			Telemetry.onboardingV3(player, Telemetry.V3.M2_STARTED)
 			Telemetry.onboardingV3(player, Telemetry.V3.M3_STARTED, mode)
+			local team = Teams.of(player)
+			if team == 1 or team == 2 then
+				-- "my side v the other side", real people only: "1v1" is a human opponent, "1v0" is bots
+				local sides = string.format("%dv%d", humans[team], humans[3 - team])
+				Telemetry.event(player, "MatchHumans", humans[1] + humans[2], `{mode} {sides}`)
+				Telemetry.firstSession(player, "live", sides)
+				Telemetry.firstSession(player, "live2", sides)
+			end
 		end
+	end
+	if round == 1 and not done then
+		HealthLog.stage(
+			"humans live",
+			nil,
+			string.format("%s %s %d v %d", Context.id, mode, humans[1], humans[2])
+		)
 	end
 end
 
@@ -1673,13 +1727,13 @@ local function runMatch(): boolean
 	if MatchPlan.current() then
 		fillSlots()
 	end
-	firstMatch = isFirstMatch()
-	onboardingMatch = allPlayersBelow(Config.ONBOARDING_MATCHES)
-	-- which of a new player's first matches this is (Config/Onboarding SCRIPT: DraftService deals from it)
-	MatchState.set(
-		"OnboardingMatch",
-		if firstMatch then 1 elseif onboardingMatch then math.min(2, #OnbConfig.SCRIPT) else 0
-	)
+	-- which script this match runs, for everyone in it (Config/Onboarding SCRIPT: DraftService deals from it)
+	local script = scriptIndex()
+	firstMatch = script == 1
+	onboardingMatch = script >= 1
+	MatchState.set("OnboardingMatch", script)
+	table.clear(firstTimers)
+	table.clear(firstChecked)
 	inMatch = true
 	StatsService.reset()
 	humanSides = { false, false }
@@ -1742,6 +1796,9 @@ local function runMatch(): boolean
 		StatsService.newRound()
 		clearRedHits() -- Beginner red enemies light up again every round (owner 2026-11-23)
 		updateBotDifficulty()
+		for _, player in Players:GetPlayers() do
+			noteFirstTimer(player) -- (each round: a late arrival, a save that was slow)
+		end
 		setAllLocked(true)
 		MapService.resetGlass()
 		MapService.setBarriers(true)
@@ -2030,10 +2087,10 @@ local function runMatch(): boolean
 	BotService.setFighting(false)
 	local matchWinner = forfeitBy or (if scores[1] > scores[2] then 1 else 2)
 	MatchState.set("MatchWinner", matchWinner)
-	if firstMatch then
-		-- A first match is first to 3, so it can end before round 4: its funnel steps 10-11 ("M1 R4 ... or won")
-		-- fire for everyone still here (Telemetry.onboarding sends each step once).
-		for _, player in Players:GetPlayers() do
+	-- A first match can end before round 4: its funnel steps 10-11 ("M1 R4 ... or won") fire for every first-timer
+	-- still here (Telemetry.onboarding sends each step once).
+	for _, player in Players:GetPlayers() do
+		if firstTimers[player.UserId] then
 			Telemetry.onboarding(player, 10)
 			Telemetry.onboarding(player, 11)
 		end
@@ -2047,8 +2104,8 @@ local function runMatch(): boolean
 			Telemetry.mapFunnel(player, matchKey, 3, "Match completed", currentMapName, matchMode())
 		end
 	end
-	-- a new player's first match: the results screen shows NEXT MATCH / LOBBY instead of a rematch
-	return MatchEndService.run(matchWinner, matchMode(), firstMatch)
+	-- someone's first match: their results screen goes to the lobby (the first gun offer), not to another match
+	return MatchEndService.run(matchWinner, matchMode(), firstTimers)
 end
 
 local function waitForPlayers(): boolean

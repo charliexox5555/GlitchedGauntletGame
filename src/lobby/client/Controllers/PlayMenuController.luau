@@ -488,12 +488,18 @@ local function updateBar()
 	barTimer.Text = clock(elapsed)
 	-- No bot countdown (owner 2026-11-22: players shouldn't be told who is a bot): the mode and a plain
 	-- "finding players" line, its dots stepping while it searches.
-	local mode = QueueState.label(QueueState.mode())
-	barSub.Text = string.format(
-		"%s  ·  FINDING PLAYERS%s",
-		mode,
-		string.rep(".", math.floor(elapsed * 2) % 4)
-	)
+	local id = QueueState.mode()
+	local mode = QueueState.label(id)
+	local dots = string.rep(".", math.floor(elapsed * 2) % 4)
+	local left = math.ceil(QueueState.botFillAfter() - elapsed)
+	if id and Config.SHOW_BOT_FILL[id] then
+		-- Beginner says it straight: real players first, then bots in the empty seats (owner's handoff 2026-11-29)
+		barSub.Text = if left > 0
+			then string.format("%s  ·  FINDING PLAYERS  ·  BOTS FILL IN %d", mode, left)
+			else string.format("%s  ·  STARTING%s", mode, dots)
+	else
+		barSub.Text = string.format("%s  ·  FINDING PLAYERS%s", mode, dots)
+	end
 	barSpin.Rotation = (os.clock() * 220) % 360
 end
 

@@ -66,9 +66,7 @@ local function levelOk(members: { Player }, info: Config.ModeInfo): boolean
 end
 
 local states: { [Player]: State } = {}
--- Onboarding matches launched from this server this session (OnboardingConfig.LAUNCH_AT_ONCE), so a save that
--- hasn't counted a match yet can't loop a player through them.
-local onbLaunched: { [Player]: number } = {}
+
 local writingTickets: { [Matchmaker.Entry]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 -- Groups the global matchmaker didn't place in time (MemoryStore down, a stuck leader): they
 -- match inside this server from then on and never write a ticket again.
@@ -187,8 +185,42 @@ local function backToLobby(player: Player, matchId: string, text: string?)
 	setState(player, "idle")
 	if text then
 		Telemetry.queueStop(player, "Queue launch failed")
+		Telemetry.firstSession(player, "failed", "launch")
 		send(player, { kind = "failed", text = text })
 	end
+end
+
+-- Studio has no teleports: a matched group plays in this Studio server, as a stand-in for its reserved server (the
+-- same plan, seats and bots). Players of another Studio server can't join it.
+local function studioMatch(
+	host: any,
+	info: Config.ModeInfo,
+	players: { Player },
+	teams: { { number } },
+	matchId: string,
+	startsAt: number
+)
+	task.wait(math.max(startsAt - os.clock(), 0))
+	local here: { Player } = {}
+	for _, p in players do
+		local s = states[p]
+		if s and s.matchId == matchId and p.Parent == Players and PlayZone.get(p) == "Lobby" then
+			setState(p, "idle")
+			table.insert(here, p)
+		end
+	end
+	updateCounts()
+	if #here == 0 then
+		return
+	end
+	task.wait(0.8) -- the MATCH FOUND overlay closes first: the lobby screens it is hidden with come back as they were
+	print(
+		`[Queue] STUDIO: {info.id} {matchId} plays here, {#here} of its {#teams[1]} v {#teams[2]} real players arriving`
+	)
+	host.studioArrive(
+		{ matchId = matchId, mode = info.id, size = info.teamSize, teams = teams, bots = true },
+		here
+	)
 end
 
 -- Starts the match-found beat and the teleport for this server's `players`.
@@ -209,6 +241,7 @@ local function startLaunch(
 	for _, p in players do
 		setState(p, "found", info.id, matchId)
 		Telemetry.queueStep(p, 2, "Match found")
+		Telemetry.firstSession(p, "found")
 		StateValues.set(p, "QueueStartsAt", startsAtServer)
 		send(p, {
 			kind = "found",
@@ -289,6 +322,11 @@ local function startLaunch(
 			end
 		end
 	end)
+	local host = if IS_STUDIO then getMatchHost() else nil
+	if host then
+		task.spawn(studioMatch, host, info, players, teams, matchId, startsAt)
+		return
+	end
 	local ok, err = pcall(function()
 		-- Once found, new Mod changes are blocked. Let a choice already being
 		-- saved commit before the destination server reads the player's data.
@@ -450,8 +488,7 @@ local function tick()
 	end
 end
 
--- Onboarding_v3 "Match 1 queued" field 1: did they move in the lobby first ("moved") or get queued standing
--- still ("still": the auto-queue fires 1.2 s after the loading screen closes).
+-- Onboarding_v3 "Match 1 queued" field 1: did they move in the lobby before pressing PLAY ("moved") or not ("still").
 local function movedLabel(player: Player): string
 	return if Telemetry.onboardingV3Sent(player, Telemetry.V3.FIRST_MOVE) then "moved" else "still"
 end
@@ -466,11 +503,11 @@ local function enqueue(members: { Player }, info: Config.ModeInfo, since: number
 		setState(m, "searching", info.id)
 		Telemetry.queueStart(m, info.id)
 		local matches = StateValues.get(m, "Matches")
-		local used = onbLaunched[m] or 0
-		if info.id == "beginner" and matches == 0 and used == 0 then
+		if info.id == OnboardingConfig.BEGINNER_MODE and matches == 0 then
 			Telemetry.onboarding(m, 2)
 			Telemetry.onboardingV3(m, Telemetry.V3.M1_QUEUED, movedLabel(m))
-		elseif matches == 1 or (matches == 0 and used > 0) then
+			Telemetry.firstSession(m, "play")
+		elseif matches == 1 then
 			Telemetry.onboarding(m, 17)
 		end
 		StateValues.set(m, "QueueSince", sinceServer)
@@ -530,45 +567,6 @@ join = function(player: Player, info: Config.ModeInfo)
 	for _, m in members do
 		removeFromQueue(m) -- switching modes restarts the wait
 	end
-	-- A solo new player's onboarding matches (OnboardingConfig.LAUNCH_AT_ONCE) skip the wait: a reserved match
-	-- server with bots at once, like every match (owner 2026-11-27: no onboarding matches in the hub). The saved
-	-- count or this session's, whichever is further, so a slow save can't repeat one.
-	local matches = StateValues.get(player, "Matches")
-	local used = onbLaunched[player] or 0
-	local onboardingMatch = if typeof(matches) == "number" then math.max(matches, used) else nil
-	if
-		info.id == OnboardingConfig.BEGINNER_MODE
-		and #members == 1
-		and onboardingMatch ~= nil
-		and onboardingMatch < OnboardingConfig.LAUNCH_AT_ONCE
-	then
-		onbLaunched[player] = used + 1
-		Telemetry.queueStop(player, "Queue switched")
-		Telemetry.onboarding(player, if onboardingMatch == 0 then 2 else 17)
-		if onboardingMatch == 0 then
-			Telemetry.onboardingV3(player, Telemetry.V3.M1_QUEUED, movedLabel(player))
-		end
-		local host = getMatchHost()
-		if IS_STUDIO and host then
-			-- Studio has no teleports: the match runs in this server as a stand-in for its reserved server
-			if onboardingMatch == 0 then
-				Telemetry.onboardingV3(player, Telemetry.V3.M1_ARRIVED, "studio")
-			end
-			setState(player, "idle")
-			updateCounts()
-			host.startDuel(info.id, info.teamSize, { { player }, {} }, true, true)
-			return
-		end
-		startLaunch(
-			info,
-			{ player },
-			{ { player.UserId }, {} },
-			HttpService:GenerateGUID(false),
-			nil,
-			true
-		)
-		return
-	end
 	enqueue(members, info, os.clock())
 	for i, m in members do
 		if i > 1 then
@@ -593,6 +591,7 @@ local function leave(player: Player)
 		if m.Parent == Players and states[m] then
 			setState(m, "idle")
 			Telemetry.queueStop(m, "Queue cancelled")
+			Telemetry.firstSession(m, "cancelled")
 			if m ~= player then
 				send(m, {
 					kind = "info",
@@ -753,7 +752,6 @@ local function onPlayerAdded(player: Player)
 end
 
 function QueueService.resetOnboarding(player: Player)
-	onbLaunched[player] = nil
 	player:SetAttribute("OnbNextMatch", nil)
 	local state = states[player]
 	if state and state.status == "searching" then
@@ -810,7 +808,6 @@ function QueueService.start()
 			updateCounts()
 		end
 		states[player] = nil
-		onbLaunched[player] = nil
 		autoRetried[player] = nil
 		limiter:forget(player)
 	end)

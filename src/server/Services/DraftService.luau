@@ -4,7 +4,7 @@
 --
 -- Guns (vault/01 Design/Loadout and Power Deck.md, step 2): no gun row any more. Each seat takes its gun
 -- loadout (Shared/GunLoadout: a player's saved primary + secondary, a bot's random pair) when the draft
--- closes; Config/Loadout SECONDARY_ROUNDS rounds hand out only the secondary. Onboarding matches play the same
+-- closes: primary and secondary every round (Config/Loadout SECONDARY_ROUNDS = 0). Onboarding matches play the same
 -- loadout (vault/01 Design/First Ten Minutes.md §13): only their draft is scripted (Config/Onboarding SCRIPT).
 -- The server rolls and stores every offer, and a pick is only ever checked
 -- against that stored list, so a client can't ask for anything it wasn't dealt.
@@ -354,9 +354,18 @@ local function sendOffer(player: Player, s: Seat)
 	Net.event("DraftOffer"):FireClient(player, offer)
 end
 
+-- The practice lane's own script (LessonService), instead of the onboarding matches'.
+local ownScript: OnbConfig.Script? = nil
+function DraftService.setScript(plan: OnbConfig.Script?)
+	ownScript = plan
+end
+
 -- This match's onboarding script (Config/Onboarding SCRIPT; MatchService sets "OnboardingMatch"), nil in
 -- any other match.
 function DraftService.script(): OnbConfig.Script?
+	if ownScript then
+		return ownScript
+	end
 	local index = MatchState.get("OnboardingMatch")
 	return if typeof(index) == "number" then OnbConfig.SCRIPT[index] else nil
 end
@@ -416,7 +425,7 @@ local function dealScripted(s: Seat, step: OnbConfig.Round, deck: { string }): b
 				and firstFree(s.kit)
 				and not table.find(s.kit, def.id)
 				and not table.find(s.abilities, def.id)
-				and table.find(deck, def.id)
+				and (step.any or table.find(deck, def.id))
 			then
 				table.insert(s.abilities, def.id)
 			end
@@ -437,6 +446,7 @@ local function deal(key: any)
 	if human then
 		pruneKit(s, loadout)
 	end
+	local plan = if human then DraftService.script() else nil
 	s.guns = {}
 	s.ownedGuns = {}
 	s.gunSlot = nil
@@ -454,7 +464,7 @@ local function deal(key: any)
 			else "Primary"
 		local owned = ownedForSlot(gunLoadout, slotName)
 		s.gunSlot = slotName
-		s.ownedGuns = if #owned >= 2 then owned else {}
+		s.ownedGuns = if #owned >= 2 and not ownScript then owned else {}
 		local picked = if slotName == "Secondary" then s.pickedSecondary else s.pickedPrimary
 		if
 			picked
@@ -468,7 +478,6 @@ local function deal(key: any)
 	end
 	-- Onboarding: a new player's first matches follow Config/Onboarding SCRIPT (focused pick screen; scripted
 	-- rounds deal only what they name). Guns are their own loadout, as in any match.
-	local plan = if human then DraftService.script() else nil
 	if plan then
 		s.focus = true
 		local step = plan.rounds[dealt.round]

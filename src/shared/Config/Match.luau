@@ -5,7 +5,7 @@
 -- A weapon phase: which guns a round hands out (Shared/GunLoadout.forRound) and its shield.
 export type Phase = {
 	name: string,
-	label: string, -- the 3-2-1 banner's line ("Sidearms only")
+	label: string, -- the 3-2-1 banner's line ("Full loadout")
 	tier: number,
 	fromRound: number,
 	flatShield: number?,
@@ -249,13 +249,11 @@ return table.freeze({
 		recentKill = 1, -- seconds: the losing side's last down must be this recent (elimination ends the round within 0.1 s)
 	},
 
-	-- The gun loadout (vault/01 Design/Loadout and Power Deck.md, step 2; was four tiers with a gun row in the
-	-- draft): round 1 hands out only your secondary (its own shield, Config/Weapons), later rounds your primary
-	-- and secondary with a flat 50 shield. Config/Loadout SECONDARY_ROUNDS says how many rounds are sidearm only;
-	-- keep it in step with Loadout's fromRound.
+	-- The gun loadout (vault/01 Design/Loadout and Power Deck.md, step 2): every round hands out your primary and
+	-- secondary with a flat 50 shield (owner 2026-11-29: the chosen gun from round 1; round 1 was sidearms only with
+	-- each sidearm's own shield). Config/Loadout SECONDARY_ROUNDS is the rule itself: keep the two in step.
 	PHASES = {
-		{ name = "Sidearm", label = "Sidearms only", tier = 1, fromRound = 1 },
-		{ name = "Loadout", label = "Full loadout", tier = 2, fromRound = 2, flatShield = 50 },
+		{ name = "Loadout", label = "Full loadout", tier = 1, fromRound = 1, flatShield = 50 },
 	} :: { Phase },
 	ABILITY_LEVEL = "L1", -- a newly drafted ability's level
 	-- Upgrades (vault/01 Design/Abilities/Upgrade Paths.md): every filled slot's

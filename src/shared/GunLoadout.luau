@@ -87,7 +87,7 @@ function GunLoadout.clean(raw: unknown): Loadout
 	return out
 end
 
--- The guns a round hands out: rounds 1..SECONDARY_ROUNDS only the secondary (primary nil).
+-- The guns a round hands out: both, unless Config/Loadout SECONDARY_ROUNDS keeps the first rounds secondary only.
 function GunLoadout.forRound(loadout: Loadout, round: number): (string?, string)
 	if round <= Config.SECONDARY_ROUNDS then
 		return nil, loadout.secondary

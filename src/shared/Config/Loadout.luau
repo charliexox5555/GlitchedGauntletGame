@@ -1,6 +1,7 @@
 --!strict
 -- The gun loadout (vault/01 Design/Loadout and Power Deck.md → "Step 2 plan"): guns are owned (coins unlock
--- them) and a primary + secondary is picked in the Locker before the match; round 1 is secondary only.
+-- them) and a primary + secondary is picked in the Locker before the match; both are there in every round, the
+-- primary in hand (owner 2026-11-29; round 1 was secondary only).
 -- Only these guns are offered, sold and listed; the rest of Config/Weapons is parked (data kept).
 
 return table.freeze({
@@ -45,8 +46,9 @@ return table.freeze({
 		Operator = 6000,
 	} :: { [string]: number }),
 
-	-- Rounds 1..N give only the secondary; later rounds give primary + secondary.
-	SECONDARY_ROUNDS = 1,
+	-- Rounds 1..N give only the secondary; later rounds give primary + secondary. 0: your chosen gun from round 1
+	-- (owner 2026-11-29). Keep Config/Match PHASES in step.
+	SECONDARY_ROUNDS = 0,
 
 	-- One-line role under the gun's name in the Locker (Locker v3 mockup wording; the 2026-11-27 balance pass,
 	-- vault/01 Design/Gun Balance.md, says what each gun is for).

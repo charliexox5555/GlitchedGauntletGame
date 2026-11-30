@@ -13,6 +13,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
@@ -41,6 +42,9 @@ local function wanted(): boolean
 		return false
 	end
 	local phase = MatchState.phase()
+	if MatchState.get("Mode") == LessonConfig.MODE then
+		return false -- practice counts for no task
+	end
 	return (phase == "RoundEnd" and moved and MatchState.get("MatchWinner") == nil)
 		or (phase == "Countdown" and MatchState.get("Round") == 1)
 end

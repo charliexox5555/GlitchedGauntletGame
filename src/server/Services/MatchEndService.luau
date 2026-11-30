@@ -49,7 +49,7 @@ local attempts: { [Player]: number } = {}
 local sentAt: { [Player]: number } = {} -- os.clock() of each player's last teleport try
 local IN_FLIGHT = 20 -- seconds a teleport may take before a resend
 local rematchBroken = false
-local isGift = false
+local firstTimers: { [number]: boolean } = {} -- players whose very first match this was: back to the lobby next
 local soloPlayAgain = false
 local botSeats = 0
 local botVoteAt: { number } = {}
@@ -175,16 +175,13 @@ local function onChoice(player: Player, choice: unknown)
 	if current == "PlayAgain" or current == "Leave" or current == choice then
 		return -- already on the way out, or already picked this choice
 	end
+	if firstTimers[player.UserId] then
+		choice = "Leave" -- the lobby, whatever the client asked for: the first gun offer is there
+	end
 	if choice == "Rematch" and (rematchBroken or not voters[player]) then
 		return
 	end
-	if
-		choice == "PlayAgain"
-		and not isGift
-		and not Context.padDuel
-		and not rematchBroken
-		and voters[player]
-	then
+	if choice == "PlayAgain" and not Context.padDuel and not rematchBroken and voters[player] then
 		local _, needed = countVotes()
 		if needed == 1 then
 			choices[player] = choice
@@ -205,9 +202,13 @@ local function onChoice(player: Player, choice: unknown)
 	publish()
 end
 
--- Runs the MatchEnd phase. Returns true for a rematch on this server. `gift`: a new player's first match (the
--- results screen shows NEXT MATCH / LOBBY, no rematch: Util/MatchEndScreen). The name is from the old free case.
-function MatchEndService.run(winner: number, matchMode: string?, gift: boolean?): boolean
+-- Runs the MatchEnd phase. Returns true for a rematch on this server. `first`: the players (UserIds) whose very first
+-- match this was: their screen only goes to the lobby (Util/MatchEndScreen), and with one here there is no rematch.
+function MatchEndService.run(
+	winner: number,
+	matchMode: string?,
+	first: { [number]: boolean }?
+): boolean
 	table.clear(choices)
 	table.clear(voters)
 	table.clear(present)
@@ -215,12 +216,17 @@ function MatchEndService.run(winner: number, matchMode: string?, gift: boolean?)
 	table.clear(attempts)
 	table.clear(sentAt)
 	rematchBroken = Context.noRematch == true
-	isGift = gift == true
+	firstTimers = first or {}
 	soloPlayAgain = false
 	mode = matchMode
+	local firstIds: { number } = {}
 	for _, player in Players:GetPlayers() do
 		voters[player] = true
 		present[player] = true
+		if firstTimers[player.UserId] then
+			table.insert(firstIds, player.UserId)
+			rematchBroken = true -- they go to the lobby
+		end
 	end
 	botSeats = #MatchState.botSeats()
 	table.clear(botVoteAt)
@@ -241,7 +247,7 @@ function MatchEndService.run(winner: number, matchMode: string?, gift: boolean?)
 		score1 = MatchState.get("Score1") or 0,
 		score2 = MatchState.get("Score2") or 0,
 		rounds = MatchState.getList("RoundHistory"),
-		gift = gift == true,
+		firstTimers = firstIds,
 	})
 	-- No rematch (a match hosted with noRematch, e.g. a Studio onboarding match): a shorter screen, back to the lobby.
 	local screenTime = if rematchBroken then E.timeNoRematch else E.time

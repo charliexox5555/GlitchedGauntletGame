@@ -5,6 +5,7 @@
 ## Health and shield
 - **Health:** always 100. No regen; heals come from abilities and only restore health.
 - **Shield:** sits on top of health and takes damage first. It lasts the round and doesn't come back.
+- **2026-11-29 (owner): every round is the full loadout with a flat 50 shield** ([First Session](First%20Session.md) §5). The two lines below are how it was until then.
 - **Round 1 (sidearms only):** your secondary decides your shield (`shield` in `Config/Weapons`): Classic 50 (150 total), Hush and Shorty 25 (125), Sheriff 0 (100).
 - **Rounds 2+ (full loadout):** everyone gets a flat 50 (`Config/Match` PHASES), so every primary fights at **150**. The `shield` field on primaries is unused now.
 - **Damage order:** every source goes through one function (`WeaponService.hurt`), so guns, abilities and the test opponent can't skip the shield.

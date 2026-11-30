@@ -8,7 +8,7 @@
 return table.freeze({
 	tips = table.freeze({
 		"PICK A NEW POWER EVERY ROUND", -- powers stay powers (owner 2026-11-26), back under the Draft Duels name
-		"ROUND 1 IS SIDEARMS ONLY, THEN YOUR FULL LOADOUT", -- the gun loadout (2026-11-26; weapon tiers are gone)
+		"YOUR GUN AND YOUR SIDEARM ARE READY FROM ROUND 1", -- the gun loadout (owner 2026-11-29)
 		"YOUR PARTY QUEUES TOGETHER, ON ONE TEAM",
 		"THE SKINS YOU EQUIP IN THE LOCKER COME WITH YOU",
 	}),

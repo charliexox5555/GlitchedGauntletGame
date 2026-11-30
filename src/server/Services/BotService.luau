@@ -252,10 +252,21 @@ end
 
 local nextBotId = 0
 
-local function newBot(team: number): Bot
-	local name = Identity.name(usedNames)
+-- A bot that isn't a stand-in for a player (the practice lane's rival): its own name, no skins, the bundled body.
+export type BotOptions = { name: string, level: number, plain: boolean? }
+
+local function newBot(team: number, options: BotOptions?): Bot
+	local name = if options then options.name else Identity.name(usedNames)
 	usedNames[name] = true
+	local plan = Context.plan
+	if not options and plan and BotsConfig.TAG_MODES[plan.mode] then
+		name = BotsConfig.TAG .. name
+		usedNames[name] = true
+	end
 	local level, skins, starterSkin, device = Identity.profile()
+	if options then
+		level, skins, starterSkin = options.level, {}, false
+	end
 	local owner = Instance.new("Configuration")
 	owner.Name = name
 	nextBotId += 1
@@ -407,6 +418,9 @@ local function removeBot(bot: Bot)
 		bot.avatar:Destroy()
 	end
 	usedNames[bot.name] = nil
+	if string.sub(bot.name, 1, #BotsConfig.TAG) == BotsConfig.TAG then
+		usedNames[string.sub(bot.name, #BotsConfig.TAG + 1)] = nil
+	end
 	byKey[bot.key] = nil
 	aligns[bot] = nil
 	bot.seat:Destroy()
@@ -417,10 +431,15 @@ local function removeBot(bot: Bot)
 	end
 end
 
-local function prepareAvatar(bot: Bot)
-	local base, appearance, portraitUserId = Identity.avatar(bot.name, function()
-		return byKey[bot.key] == bot
-	end)
+local function prepareAvatar(bot: Bot, plain: boolean?)
+	local base, appearance, portraitUserId
+	if plain then
+		base, appearance = Identity.plain(), "Plain"
+	else
+		base, appearance, portraitUserId = Identity.avatar(bot.name, function()
+			return byKey[bot.key] == bot
+		end)
+	end
 	bot.avatarPending = false
 	if not byKey[bot.key] then
 		if base then
@@ -1230,17 +1249,26 @@ function BotService.setAuto(levels: { number })
 	end
 end
 
-function BotService.add(team: number, count: number): { any }
+function BotService.add(team: number, count: number, options: BotOptions?): { any }
 	local keys = {}
 	for _ = 1, count do
-		local bot = newBot(team)
+		local bot = newBot(team, options)
 		table.insert(bots, bot)
 		byKey[bot.key] = bot
 		watchAdmin(bot)
 		table.insert(keys, bot.key)
-		task.spawn(prepareAvatar, bot)
+		task.spawn(prepareAvatar, bot, options ~= nil and options.plain == true)
 	end
 	return keys
+end
+
+-- A bot that only stands or walks its line (Bots/Types Passive); it stays out of fights.
+function BotService.setPassive(key: any, passive: BotTypes.Passive?)
+	local bot = byKey[key]
+	if bot then
+		bot.passive = passive
+		bot.fighting = false
+	end
 end
 
 -- Spawns one bot at `at` (a bot that took a leaver's seat mid-select).
@@ -1563,11 +1591,13 @@ function BotService.init()
 end
 
 function BotService.start()
-	Players.PlayerAdded:Connect(Identity.collect)
-	for _, player in Players:GetPlayers() do
-		Identity.collect(player)
+	if not Context.lesson then -- the practice lane's rival wears the bundled body: no avatar lookups
+		Players.PlayerAdded:Connect(Identity.collect)
+		for _, player in Players:GetPlayers() do
+			Identity.collect(player)
+		end
+		Identity.prefetch()
 	end
-	Identity.prefetch()
 	WeaponService.onShot(Context.filtered(1, function(player: Player)
 		local character = player.Character
 		local head = character and character:FindFirstChild("Head")

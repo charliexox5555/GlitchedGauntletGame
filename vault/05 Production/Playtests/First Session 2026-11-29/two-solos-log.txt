@@ -1,0 +1,130 @@
+SERVER
+2026-11-30T02:32:28.834Z [GlobalQueue] on (server c026682a, Studio)
+2026-11-30T02:32:34.400Z [Telemetry] Onboarding_v4 1. join (studio) +-0s
+2026-11-30T02:32:34.403Z [MatchHost] pad duel 1ed40421 (lesson, 1 players) in slot 1
+2026-11-30T02:32:34.403Z [Telemetry] Onboarding_v4 2. lane +0s
+2026-11-30T02:32:35.666Z [Telemetry] Onboarding_v4 1. join (studio) +-0s
+2026-11-30T02:32:35.667Z [MatchHost] pad duel 3f8bb568 (lesson, 1 players) in slot 2
+2026-11-30T02:32:35.669Z [Telemetry] Onboarding_v4 2. lane +0s
+2026-11-30T02:32:42.225Z [Telemetry] Onboarding_v4 3. control +7.8s
+2026-11-30T02:32:43.274Z [Telemetry] Onboarding_v4 3. control +7.6s
+2026-11-30T02:32:43.275Z [Telemetry] Onboarding_v4 4. hit +8.9s
+2026-11-30T02:32:44.113Z [Telemetry] Onboarding_v4 5. pick +9.7s
+2026-11-30T02:32:45.352Z [Health] S lesson skip Player2 +9.7s 3f8bb568
+2026-11-30T02:32:45.352Z [Telemetry] Onboarding_v4 7. lesson (skip) +9.7s
+2026-11-30T02:32:45.353Z [Telemetry] Onboarding_v4 -. skip +9.7s
+2026-11-30T02:32:45.361Z [MatchHost] pad duel 3f8bb568 ended
+2026-11-30T02:32:46.036Z [Telemetry] Onboarding_v4 6. power +11.6s
+2026-11-30T02:32:50.198Z [Health] S lesson done Player1 +15.8s 1ed40421
+2026-11-30T02:32:50.198Z [Telemetry] Onboarding_v4 7. lesson (done) +15.8s
+2026-11-30T02:32:50.204Z [MatchHost] pad duel 1ed40421 ended
+2026-11-30T02:32:51.286Z [Telemetry] Onboarding_v4 8. play +15.6s
+2026-11-30T02:32:54.179Z [Telemetry] Onboarding_v4 8. play +19.8s
+2026-11-30T02:33:02.462Z [GlobalQueue] matched beginner: 2 player(s) from 2 group(s), bots true
+2026-11-30T02:33:02.699Z [Telemetry] Onboarding_v4 9. found +27s
+2026-11-30T02:33:02.699Z [Queue] match d68d5c84-b164-4184-911d-0406b54c1185 found: beginner, 1 player(s) here, bots true
+2026-11-30T02:33:02.761Z [Telemetry] Onboarding_v4 9. found +28.4s
+2026-11-30T02:33:02.762Z [Queue] match d68d5c84-b164-4184-911d-0406b54c1185 found: beginner, 1 player(s) here, bots true
+2026-11-30T02:33:03.903Z [Queue] STUDIO: beginner d68d5c84-b164-4184-911d-0406b54c1185 plays here, 1 of its 1 v 1 real players arriving
+2026-11-30T02:33:03.903Z [Telemetry] Onboarding_v4 10. arrived +28.2s
+2026-11-30T02:33:03.903Z [MatchHost] hosted match d68d5c84-b164-4184-911d-0406b54c1185 (beginner, 1 players) in slot 1
+2026-11-30T02:33:03.965Z [Queue] STUDIO: beginner d68d5c84-b164-4184-911d-0406b54c1185 plays here, 1 of its 1 v 1 real players arriving
+2026-11-30T02:33:03.965Z [Telemetry] Onboarding_v4 10. arrived +29.6s
+2026-11-30T02:33:13.341Z [Telemetry] Onboarding_v4 11. live (1v1) +38.9s
+2026-11-30T02:33:13.341Z [Telemetry] Onboarding_v4 11. live (1v1) +37.7s
+2026-11-30T02:33:13.341Z [Health] S humans live +45.6s d68d5c84-b164-4184-911d-0406b54c1185 beginner 1 v 1
+2026-11-30T02:37:41.839Z [ZZ] task kills -1 {"played":true,"uses":0,"glitchWin":false,"headshotElims":0,"doubles":0,"slotElims":{"Secondary":1,"Primary":3},"clutches":0,"roundsWon":1,"powerLevels":[3,1,1],"aces":0,"won":false,"powersUsed":[],"flawless":false,"map":"Arena","drafted":5,"triples":0,"roundsNoDeath":1,"elims":4,"teamSize":2}
+2026-11-30T02:37:41.839Z [ZZ] task kills -2 {"played":true,"uses":0,"glitchWin":true,"headshotElims":0,"doubles":1,"slotElims":{"Secondary":1,"Primary":4},"clutches":4,"roundsWon":4,"powerLevels":[3,1,1],"aces":1,"won":true,"powersUsed":[],"flawless":false,"map":"Arena","drafted":5,"triples":0,"roundsNoDeath":4,"elims":5,"teamSize":2}
+2026-11-30T02:37:59.860Z [MatchHost] pad duel d68d5c84-b164-4184-911d-0406b54c1185 ended
+
+CLIENT Player1
+2026-11-30T02:32:35.717Z [Drv1] driver on
+2026-11-30T02:32:35.884Z [Drv1] Match|nil|nil|nil|nil matches nil coins nil
+2026-11-30T02:32:37.445Z [Drv1] Match|lesson|Draft|1|idle matches 0 coins 500
+2026-11-30T02:32:39.149Z [Drv1] Match|lesson|Live|1|idle matches 0 coins 500
+2026-11-30T02:32:43.572Z [Drv1] Match|lesson|Draft|2|idle matches 0 coins 500
+2026-11-30T02:32:44.291Z [Drv1] Match|lesson|Live|2|idle matches 0 coins 500
+2026-11-30T02:32:48.039Z [Drv1] Match|lesson|RoundEnd|2|idle matches 0 coins 500
+2026-11-30T02:32:50.421Z [Drv1] Lobby|nil|nil|nil|idle matches 0 coins 500
+2026-11-30T02:32:54.299Z [Drv1] lesson state done bubble Play Beginner 2v2
+2026-11-30T02:32:54.401Z [Drv1] Lobby|nil|nil|nil|searching matches 0 coins 500
+2026-11-30T02:33:02.928Z [Drv1] Lobby|nil|nil|nil|found matches 0 coins 500
+2026-11-30T02:33:04.389Z [Drv1] Match|beginner|Waiting|nil|idle matches 0 coins 500
+2026-11-30T02:33:10.655Z [Drv1] Match|beginner|Draft|1|idle matches 0 coins 500
+2026-11-30T02:33:11.462Z [Drv1] Match|beginner|Countdown|1|idle matches 0 coins 500
+2026-11-30T02:33:13.522Z [Drv1] Match|beginner|Live|1|idle matches 0 coins 500
+2026-11-30T02:33:13.522Z [Drv1] GO round 1 in hand: Vandal gun model: true
+2026-11-30T02:33:32.031Z [Drv1] Match|beginner|RoundEnd|1|idle matches 0 coins 500
+2026-11-30T02:33:34.088Z [Drv1] Match|beginner|Draft|2|idle matches 0 coins 500
+2026-11-30T02:33:34.903Z [Drv1] Match|beginner|Countdown|2|idle matches 0 coins 500
+2026-11-30T02:33:36.958Z [Drv1] Match|beginner|Live|2|idle matches 0 coins 500
+2026-11-30T02:33:36.958Z [Drv1] GO round 2 in hand: Vandal gun model: true
+2026-11-30T02:33:37.544Z [Drv1] switched to Classic
+2026-11-30T02:33:57.770Z [Drv1] Match|beginner|RoundEnd|2|idle matches 0 coins 500
+2026-11-30T02:33:59.913Z [Drv1] Match|beginner|Draft|3|idle matches 0 coins 500
+2026-11-30T02:34:00.716Z [Drv1] Match|beginner|Countdown|3|idle matches 0 coins 500
+2026-11-30T02:34:02.774Z [Drv1] Match|beginner|Live|3|idle matches 0 coins 500
+2026-11-30T02:34:02.774Z [Drv1] GO round 3 in hand: Vandal gun model: true
+2026-11-30T02:34:52.727Z [Drv1] Match|beginner|SuddenDeath|3|idle matches 0 coins 500
+2026-11-30T02:35:11.497Z [Drv1] Match|beginner|RoundEnd|3|idle matches 0 coins 500
+2026-11-30T02:35:13.662Z [Drv1] Match|beginner|Draft|4|idle matches 0 coins 500
+2026-11-30T02:35:14.474Z [Drv1] Match|beginner|Countdown|4|idle matches 0 coins 500
+2026-11-30T02:35:16.523Z [Drv1] Match|beginner|Live|4|idle matches 0 coins 500
+2026-11-30T02:35:16.523Z [Drv1] GO round 4 in hand: Vandal gun model: true
+2026-11-30T02:35:17.112Z [Drv1] switched to Classic
+2026-11-30T02:36:06.524Z [Drv1] Match|beginner|SuddenDeath|4|idle matches 0 coins 500
+2026-11-30T02:36:26.034Z [Drv1] Match|beginner|RoundEnd|4|idle matches 0 coins 500
+2026-11-30T02:36:28.186Z [Drv1] Match|beginner|Draft|5|idle matches 0 coins 500
+2026-11-30T02:36:28.991Z [Drv1] Match|beginner|Countdown|5|idle matches 0 coins 500
+2026-11-30T02:36:31.042Z [Drv1] Match|beginner|Live|5|idle matches 0 coins 500
+2026-11-30T02:36:31.042Z [Drv1] GO round 5 in hand: Vandal gun model: true
+2026-11-30T02:37:21.034Z [Drv1] Match|beginner|SuddenDeath|5|idle matches 0 coins 500
+2026-11-30T02:37:39.511Z [Drv1] Match|beginner|RoundEnd|5|idle matches 0 coins 500
+2026-11-30T02:37:41.976Z [Drv1] Match|beginner|MatchEnd|5|idle matches 0 coins 500
+2026-11-30T02:37:52.979Z [Drv1] end screen button: CONTINUE kills 4
+2026-11-30T02:37:53.104Z [Drv1] Lobby|nil|nil|nil|idle matches 0 coins 500
+
+CLIENT Player2
+2026-11-30T02:32:37.049Z [Drv2] driver on
+2026-11-30T02:32:37.224Z [Drv2] Match|nil|nil|nil|nil matches nil coins nil
+2026-11-30T02:32:38.523Z [Drv2] Match|lesson|Draft|1|idle matches 0 coins 500
+2026-11-30T02:32:40.536Z [Drv2] Match|lesson|Live|1|idle matches 0 coins 500
+2026-11-30T02:32:45.452Z [Drv2] SKIP lesson
+2026-11-30T02:32:45.571Z [Drv2] Lobby|nil|nil|nil|idle matches 0 coins 500
+2026-11-30T02:32:51.384Z [Drv2] lesson state skip bubble Play Beginner 2v2
+2026-11-30T02:32:51.489Z [Drv2] Lobby|nil|nil|nil|searching matches 0 coins 500
+2026-11-30T02:33:02.883Z [Drv2] Lobby|nil|nil|nil|found matches 0 coins 500
+2026-11-30T02:33:04.341Z [Drv2] Match|beginner|Waiting|nil|idle matches 0 coins 500
+2026-11-30T02:33:10.635Z [Drv2] Match|beginner|Draft|1|idle matches 0 coins 500
+2026-11-30T02:33:11.437Z [Drv2] Match|beginner|Countdown|1|idle matches 0 coins 500
+2026-11-30T02:33:13.489Z [Drv2] Match|beginner|Live|1|idle matches 0 coins 500
+2026-11-30T02:33:13.489Z [Drv2] GO round 1 in hand: Vandal gun model: true
+2026-11-30T02:33:32.025Z [Drv2] Match|beginner|RoundEnd|1|idle matches 0 coins 500
+2026-11-30T02:33:34.099Z [Drv2] Match|beginner|Draft|2|idle matches 0 coins 500
+2026-11-30T02:33:34.908Z [Drv2] Match|beginner|Countdown|2|idle matches 0 coins 500
+2026-11-30T02:33:36.962Z [Drv2] Match|beginner|Live|2|idle matches 0 coins 500
+2026-11-30T02:33:36.963Z [Drv2] GO round 2 in hand: Vandal gun model: true
+2026-11-30T02:33:37.548Z [Drv2] switched to Classic
+2026-11-30T02:33:57.771Z [Drv2] Match|beginner|RoundEnd|2|idle matches 0 coins 500
+2026-11-30T02:33:59.820Z [Drv2] Match|beginner|Draft|3|idle matches 0 coins 500
+2026-11-30T02:34:00.727Z [Drv2] Match|beginner|Countdown|3|idle matches 0 coins 500
+2026-11-30T02:34:02.677Z [Drv2] Match|beginner|Live|3|idle matches 0 coins 500
+2026-11-30T02:34:02.677Z [Drv2] GO round 3 in hand: Vandal gun model: true
+2026-11-30T02:34:52.680Z [Drv2] Match|beginner|SuddenDeath|3|idle matches 0 coins 500
+2026-11-30T02:35:11.456Z [Drv2] Match|beginner|RoundEnd|3|idle matches 0 coins 500
+2026-11-30T02:35:13.613Z [Drv2] Match|beginner|Draft|4|idle matches 0 coins 500
+2026-11-30T02:35:14.425Z [Drv2] Match|beginner|Countdown|4|idle matches 0 coins 500
+2026-11-30T02:35:16.481Z [Drv2] Match|beginner|Live|4|idle matches 0 coins 500
+2026-11-30T02:35:16.481Z [Drv2] GO round 4 in hand: Vandal gun model: true
+2026-11-30T02:35:17.064Z [Drv2] switched to Classic
+2026-11-30T02:36:06.504Z [Drv2] Match|beginner|SuddenDeath|4|idle matches 0 coins 500
+2026-11-30T02:36:26.056Z [Drv2] Match|beginner|RoundEnd|4|idle matches 0 coins 500
+2026-11-30T02:36:28.113Z [Drv2] Match|beginner|Draft|5|idle matches 0 coins 500
+2026-11-30T02:36:28.938Z [Drv2] Match|beginner|Countdown|5|idle matches 0 coins 500
+2026-11-30T02:36:30.995Z [Drv2] Match|beginner|Live|5|idle matches 0 coins 500
+2026-11-30T02:36:30.995Z [Drv2] GO round 5 in hand: Vandal gun model: true
+2026-11-30T02:37:20.963Z [Drv2] Match|beginner|SuddenDeath|5|idle matches 0 coins 500
+2026-11-30T02:37:39.412Z [Drv2] Match|beginner|RoundEnd|5|idle matches 0 coins 500
+2026-11-30T02:37:41.984Z [Drv2] Match|beginner|MatchEnd|5|idle matches 0 coins 500
+2026-11-30T02:37:52.985Z [Drv2] end screen button: CONTINUE kills 5
+2026-11-30T02:37:53.154Z [Drv2] Lobby|nil|nil|nil|idle matches 0 coins 500

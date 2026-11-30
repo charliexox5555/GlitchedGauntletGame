@@ -29,6 +29,8 @@ How a match runs in the match place, from the map loading to someone winning. Th
 
 ## The draft
 ### Guns and phases
+**2026-11-29: no gun phases.** Every round gives your Locker primary (in hand) and secondary with a flat 50 shield ([First Session](First%20Session.md) §5). The table below is the older tier system.
+
 Both sides see the same three guns each round. The server draws from role groups and rotates the lineup when a new round would repeat the previous set.
 
 | Rounds | Phase | Offers from |

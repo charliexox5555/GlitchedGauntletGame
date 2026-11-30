@@ -361,6 +361,10 @@ return table.freeze({
 	-- Lobby → Match (vault/05 Production/Overnight 2026-11-04.md → contracts).
 	-- "beginner" = Beginner 2v2 (new players; vault/05 Production/Handoff - Onboarding and Bots.md)
 	MODES = { ["1v1"] = 1, ["2v2"] = 2, ["3v3"] = 3, beginner = 2 } :: { [string]: number },
+	-- Modes whose bots say so: "BOT " in front of the name everywhere it shows (vault/01 Design/First Session.md,
+	-- owner's approved handoff 2026-11-29: "clearly identify bots" in Beginner). Empty to go back to plain names.
+	TAG_MODES = { beginner = true } :: { [string]: boolean },
+	TAG = "BOT ",
 	-- Seconds from the first arrival to wait for an absent teleport seat before a bot fills in (20 until 2026-11-22:
 	-- a phone teleport can take longer; LihFolk Parties and Group Teleports uses 45).
 	JOIN_GRACE = 15,

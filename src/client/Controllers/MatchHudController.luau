@@ -91,7 +91,7 @@ local function myTeam(): number
 	return Teams.of(player) or 1
 end
 
--- The round's weapon phase (MatchState.phaseFor: round 1 sidearms, then the full loadout).
+-- The round's weapon phase (MatchState.phaseFor: the full loadout, every round).
 local function tierFor(round: number): Config.Phase
 	return MatchState.phaseFor(round)
 end
@@ -178,7 +178,20 @@ local suddenSince = -math.huge
 -- A short fight-time alert (MatchHudController.alert), e.g. OUTSIDE THE ZONE.
 local alertTitle, alertSub, alertTone, alertUntil = "", "", "danger" :: Tone, -math.huge
 
+-- The practice lane's cue (Controllers/LessonController): while set, the band shows only this ("" hides it).
+local lessonTitle: string? = nil
+local lessonSub, lessonTone = "", "neutral" :: Tone
+function MatchHudController.setLesson(title: string?, sub: string, tone: string)
+	lessonTitle, lessonSub = title, sub
+	lessonTone = (if TONE[tone :: any] then tone else "neutral") :: any
+end
+
 local function refresh(ui: Ui)
+	local cue = lessonTitle
+	if cue then
+		show(ui, "", cue, lessonSub, lessonTone)
+		return
+	end
 	local phase = MatchState.phase()
 	local mine = myTeam()
 	local scoreOne = MatchState.get("Score1") or 0
@@ -220,7 +233,7 @@ local function refresh(ui: Ui)
 				elseif myScore == pointScore then "You need one more round"
 				else "They need one more round"
 		elseif round > 1 and tierFor(round - 1).name ~= tier.name then
-			-- The primaries come out (the gun loadout: round 1 is sidearms only; vault/01 Design/First Ten Minutes.md).
+			-- The round's guns change (Config/Match PHASES; today every round is the full loadout).
 			title, tone = "GUNS UP", "gold"
 			sub = tier.label
 		else

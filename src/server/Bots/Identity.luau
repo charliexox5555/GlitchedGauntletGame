@@ -361,6 +361,17 @@ function Identity.avatar(name: string, needed: () -> boolean): (Model?, string, 
 	return fallback, "Generated", nil
 end
 
+-- The bundled body in one plain training colour (the practice lane's rival): no lookup, no wait.
+function Identity.plain(): Model
+	local body = fallbackRig:Clone()
+	local colors = body:FindFirstChildOfClass("BodyColors") :: BodyColors
+	local skin, kit = Color3.fromHex("C9A08A"), Color3.fromHex("3A3D45")
+	colors.HeadColor3, colors.LeftArmColor3, colors.RightArmColor3 = skin, skin, skin
+	colors.TorsoColor3 = kit
+	colors.LeftLegColor3, colors.RightLegColor3 = kit, kit
+	return body
+end
+
 function Identity.poolStatus(): (number, number, number)
 	return readyCount, friendAttempts + backupAttempts, pendingFriends
 end

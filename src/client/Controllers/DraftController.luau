@@ -9,6 +9,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
@@ -317,7 +318,7 @@ local function updateHint()
 		return
 	end
 	local text, color = hintText()
-	if compact and offer and not locked then
+	if compact and offer and not locked and MatchState.get("Mode") ~= LessonConfig.MODE then
 		local left = math.max(0, math.ceil(MatchState.timeLeft()))
 		text = string.format("%d:%02d  ·  %s", left // 60, left % 60, text)
 	end

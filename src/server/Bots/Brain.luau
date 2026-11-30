@@ -660,6 +660,44 @@ local function idle(
 	end
 end
 
+-- The practice lane's rival: side to side of its spot, facing the learner, never a shot.
+local function passive(
+	bot: Bot,
+	p: BotTypes.Passive,
+	root: BasePart,
+	humanoid: Humanoid,
+	dt: number,
+	now: number,
+	align: AlignOrientation?
+)
+	bot.lookAt = p.look() or bot.lookAt
+	local dir = Vector3.zero
+	if p.sway > 0 then
+		local side = p.dir or 1
+		local at = (root.Position - p.home):Dot(p.axis)
+		if at * side >= p.sway then
+			side = -side
+			p.restUntil = now + p.rest
+		end
+		p.dir = side
+		if now >= (p.restUntil or 0) then
+			-- back toward the line it walks on, if something pushed it off
+			local off = (p.home + p.axis * at - root.Position) * Vector3.new(1, 0, 1)
+			dir = (p.axis * side + off * 0.2).Unit * p.speed
+		end
+	else
+		local home = (p.home - root.Position) * Vector3.new(1, 0, 1)
+		if home.Magnitude > 1.5 then
+			dir = home.Unit * p.speed
+		end
+	end
+	humanoid:Move(dir, false)
+	Aim.step(bot, nil, dt)
+	if align then
+		align.CFrame = CFrame.Angles(0, bot.yaw, 0)
+	end
+end
+
 -- Every frame: aim, steer, inputs, trigger. Returns true when a shot went off.
 function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 	local model, humanoid, root = bot.model, bot.humanoid, bot.root
@@ -670,7 +708,10 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 	BotGun.step(bot.gun, model, dt)
 	if not bot.fighting then
 		bot.steerInput = Vector3.zero
-		if bot.postRound then
+		local p = bot.passive
+		if p then
+			passive(bot, p, root, humanoid, dt, now, align)
+		elseif bot.postRound then
 			idle(bot, root, humanoid, dt, now, align)
 		else
 			humanoid:Move(Vector3.zero, false)

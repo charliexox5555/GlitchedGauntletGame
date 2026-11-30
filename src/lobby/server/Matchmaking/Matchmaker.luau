@@ -46,6 +46,22 @@ function Matchmaker.pack(queue: { Entry }, teamSize: number): Pick
 	return { entries = entries, teams = teams }
 end
 
+-- The same, biggest groups first (oldest first inside a size): two solos and a party of two are a full 2v2 that
+-- oldest-first packing misses (the solos take a side each). Never leaves out the oldest group.
+local function packFull(queue: { Entry }, teamSize: number): Pick?
+	local order: { Entry } = {}
+	for size = teamSize, 1, -1 do
+		for _, entry in queue do
+			if #entry.players == size then
+				table.insert(order, entry)
+			end
+		end
+	end
+	local pick = Matchmaker.pack(order, teamSize)
+	local full = #pick.teams[1] + #pick.teams[2] >= teamSize * 2
+	return if full and table.find(pick.entries, queue[1]) then pick else nil
+end
+
 -- The groups to launch now, or nil to keep waiting: a full match as soon as
 -- the queue can fill both teams, otherwise everyone who fits once the oldest
 -- group has waited `fillAfter` seconds (bots take the empty slots).
@@ -56,6 +72,10 @@ function Matchmaker.pick(queue: { Entry }, teamSize: number, now: number, fillAf
 	local pick = Matchmaker.pack(queue, teamSize)
 	if #pick.teams[1] + #pick.teams[2] >= teamSize * 2 then
 		return pick
+	end
+	local full = packFull(queue, teamSize)
+	if full then
+		return full
 	end
 	if now - queue[1].since >= fillAfter and #pick.entries > 0 then
 		return pick

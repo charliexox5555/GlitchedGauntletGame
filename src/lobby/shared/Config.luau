@@ -44,9 +44,9 @@ local MODES: { ModeInfo } = {
 		blurb = "Full squads. Combo your Mods.",
 		enabled = true,
 	},
-	-- New players (vault/05 Production/Handoff - Onboarding and Bots.md): 2v2 where real
-	-- beginners go first and bots fill the rest after 10 s; below level 10 only
-	-- (Config/Onboarding.BEGINNER_MAX_LEVEL). New players are queued here on arrival.
+	-- New players (vault/01 Design/First Session.md): 2v2 where real beginners go first (four start at once) and
+	-- bots fill the empty seats once the oldest group has waited `fillAfter`; only below
+	-- Config/Onboarding.BEGINNER_MAX_LEVEL. Was 5 s (2026-11-29).
 	{
 		id = "beginner",
 		teamSize = 2,
@@ -54,8 +54,8 @@ local MODES: { ModeInfo } = {
 		blurb = "Your first fights. Learn the ropes.",
 		enabled = true,
 		tile = "Beginner2v2",
-		fillAfter = 5,
-		fillAfterStudio = 5,
+		fillAfter = 10,
+		fillAfterStudio = 10,
 		maxLevel = Onboarding.BEGINNER_MAX_LEVEL,
 	},
 }
@@ -92,6 +92,9 @@ return table.freeze({
 	-- Failure / Flooded results wait 2 / 10 s instead (Matchmaking/Launcher).
 	teleportAttempts = 4,
 	retryBackoff = { 1, 2, 4, 8 },
+	-- Modes whose searching bar says when bots fill the empty seats (with Config/Bots TAG_MODES; vault/01
+	-- Design/First Session.md). Others keep the plain FINDING PLAYERS line (owner 2026-11-22).
+	SHOW_BOT_FILL = { beginner = true } :: { [string]: boolean },
 	-- A player still here this long after their teleport started is returned
 	-- to the lobby state with a message.
 	teleportTimeout = 25,

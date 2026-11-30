@@ -130,6 +130,7 @@ PlayerData.STORE = if RunService:IsStudio() then "PlayerDataV2_Studio" else "Pla
 -- a server on an older build then refuses to write the save (`newer`), instead of rebuilding the
 -- nested tables it knows and dropping what the newer build added. 2 = release 1 (season pass, charms,
 -- titles, guns, gun levels). 3 = `prog.bot` (Shared/BotSkill, 2026-11-28). On publish, also shut down the old servers.
+-- (`onb.lesson`, 2026-11-29, stays 3 on purpose: an older build dropping it only means no practice lane.)
 PlayerData.VERSION = 3
 PlayerData.REPLICA = "Inventory"
 PlayerData.SKINS = "Skins"
@@ -422,6 +423,7 @@ function PlayerData.clean(raw: unknown, keepUnknown: boolean?): Data
 	}
 	if typeof(raw) ~= "table" then
 		data.onb.analytics = if raw == nil then true else nil
+		data.onb.lesson = if raw == nil then "new" else nil -- the practice lane is for brand-new saves only
 		return data
 	end
 	data.prog = Progress.clean((raw :: any).prog)
@@ -618,6 +620,7 @@ function PlayerData.publish(player: Player, data: Data?)
 	StateValues.set(player, "OnbFav", if data then data.onb.fav else 0)
 	StateValues.set(player, "OnbFavDone", if data then data.onb.favDone else true)
 	StateValues.set(player, "OnbSeen", if data then data.onb.seen else 0)
+	StateValues.set(player, "OnbLesson", if data then data.onb.lesson or "" else "")
 	StateValues.set(player, "OnbCaseGift", if data then data.onb.caseGift == true else false)
 	StateValues.set(player, "OnbCaseOpened", if data then data.onb.caseOpened == true else false)
 	StateValues.set(

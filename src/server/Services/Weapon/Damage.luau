@@ -33,7 +33,8 @@ export type HitListener = (
 	victim: Model,
 	dealt: number,
 	killed: boolean,
-	headshot: boolean? -- the range bots' hit reactions (LobbyServer RangeService)
+	headshot: boolean?, -- the range bots' hit reactions (LobbyServer RangeService)
+	sourceId: string? -- the gun's id, or a Mod's id for Mod damage
 ) -> { number }?
 -- Damage rules from Mods (ModService's ServerApi): modifiers change
 -- player-on-player damage, guards see every hit and may block it.
@@ -180,7 +181,7 @@ local function tellHit(
 )
 	local assists: { number }? = nil
 	for _, fn in hitListeners do
-		local ok, credit = pcall(fn, attacker, victim, dealt, killed, headshot)
+		local ok, credit = pcall(fn, attacker, victim, dealt, killed, headshot, sourceId)
 		if not ok then
 			warn("[WeaponService] hit listener failed:", credit)
 		elseif credit then

@@ -62,7 +62,7 @@ local function roll(
 end
 
 -- The round's pair. `won`: its side won the last round (nil: the first round). `teammates`: guns its bot teammates
--- carry this round. Round 1 hands out only the secondary, so a primary rolled there is only a plan.
+-- carry this round.
 function BotLoadout.pick(
 	history: History,
 	level: number,

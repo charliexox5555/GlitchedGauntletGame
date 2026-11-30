@@ -98,6 +98,7 @@ local FIELD_NAMES = {
 	"RoundsToWin",
 	-- 1 or 2: a new player's first or second match, run by Config/Onboarding SCRIPT; 0 otherwise
 	"OnboardingMatch",
+	"Lesson", -- the practice lane's step { step, n, of, hint, at } (Services/LessonService)
 }
 
 -- A folder of every field, named `name`, under `parent` (made once).
@@ -290,7 +291,7 @@ function MatchState.roundsToWin(): number
 	return Config.ROUNDS_TO_WIN
 end
 
--- The weapon phase a round deals (Config/Match PHASES: round 1 sidearms, then the full loadout).
+-- The weapon phase a round deals (Config/Match PHASES: the full loadout, every round).
 function MatchState.phaseFor(round: number)
 	local found = Config.PHASES[1]
 	for _, p in Config.PHASES do

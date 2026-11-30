@@ -84,6 +84,7 @@ local function show(text: string, finished: (elapsed: number) -> boolean, maxTim
 	local mine = token
 	local gui = template:Clone()
 	gui.Name = "DuelLoading"
+	gui:SetAttribute("KeepGui", true) -- the match client's clean-up took the going-home cover down with the HUD
 	gui.ResetOnSpawn = false
 	local canvas = gui:FindFirstChild("Canvas")
 	if not canvas then

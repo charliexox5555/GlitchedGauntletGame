@@ -1,0 +1,66 @@
+# First Session playtest (2026-11-29)
+
+Build: [First Session](../../01%20Design/First%20Session.md). Brief: [Claude Handoff](../Claude%20Handoff%20-%20First%20Session%20and%20Beginner%20Duels%202026-11-29.md). Everything here is **Studio** (scripted clicks and touches, desktop and emulated iPhone 17 Pro / iPhone 7, separate Studio client processes for the multi-player runs). **Not published, no real phone, no live server.** Evidence: `First Session 2026-11-29/` (`lane-phone-walkthrough.mp4`, `two-solos-log.txt`, captures 1 to 6).
+
+## What was tested
+| What | Result |
+|---|---|
+| Lane, phone size, touch, start to finish | control +6.3 s after joining, hit 12.6, card locked 16.0, rival slowed 21.1, duel won 25.8 |
+| Lane, desktop and iPhone 7 size; missed Frost; SKIP; two learners at once (one finishes, one skips) | pass |
+| Lane saves nothing but done / skip; replay from the Range console saves and logs nothing; a 125-match profile goes straight to the lobby | pass |
+| Two solo clients queue Beginner | same match, **one on each side**, both clients saw a live human opponent (`humans live … beginner 1 v 1`) |
+| Four clients | matched 2 s after the fourth queued, 2 v 2, no bots |
+| Queue shapes (unit): solo, two solos, three, party + solo, party + party, four solos, solo + solo + party, 3v3 | pass. Solo + solo + party was a real gap (the solos took a side each), fixed |
+| Cancel and queue again | no ghost seat |
+| Alone | bar counts BOTS FILL IN 9…; match in 10.6 to 12 s |
+| Chosen gun in hand at GO | every round of the two-player match, and round 1 of 1v1 with the bought Prowler; secondary and back each way |
+| Elimination tasks | both players killed with both guns: 3 + 1 and 4 + 1 (primary + secondary), so the both-guns and secondary counters move. Kills are now credited to the gun that fired, not the one in hand |
+| First gun | 515 coins, Prowler 400; confirm double-tapped, charged once (115 left); equipped. KEEP HAVOC: no charge, not asked again |
+| Results of the first match | CONTINUE only; a scripted PLAY AGAIN still went to the lobby |
+| Full menu after match 1; SURGE pack after match 2 | pass |
+| Avatar 40 s late | gun in hand at the first cue and in rounds 1 to 3 |
+
+Independent code review: 8 findings, all fixed. `stylua --check`, `selene`, `rojo build` clean.
+
+**Not run:** round 1 in normal 2v2 and 3v3 (one shared config with 1v1); the task screen paying out (test players never save, so only the counters were read).
+
+## Needs a real phone
+1. Thumb reach: drag to aim, FIRE, Frost, the finish with AUTO SHOOT on and off; SKIP not hit by accident.
+2. Frame rate and loading on a slow phone (the lane starts behind the loading screen).
+3. Whether a first-time player understands it without help: watch two or three people who haven't played.
+
+## Needs live servers
+1. Two accounts in **different** lobby servers queueing Beginner: the same reserved server, one a side.
+2. A party of two joining the queue (Studio test IDs can't make one), with one or two solos.
+3. A failed or slow teleport in, and the trip back to the lobby after CONTINUE.
+4. A rejoin half-way through the lane; a save that loads slowly.
+5. `Onboarding_v4` rows and the health lines arriving; a real controller.
+
+How often two real beginners meet is only known live: read `live (1v1)` and the human counts before raising or lowering the 10 s.
+
+## Publishing order
+1. **Save the place** in Studio: `ServerStorage.Maps.PracticeLane`, `StarterPlayerScripts.UI.Match.Lesson` and `Workspace.LobbyV5.Range.LessonConsole` exist only in the open place. Without the lane map a new player simply lands in the lobby.
+2. Publish, then shut the old servers down, so nobody is matched across two builds. `PlayerData.VERSION` stays 3: an older server dropping the new `onb.lesson` only means no practice lane.
+3. Run the live list above, then paste the page copy.
+
+## Page copy for the owner (not posted)
+Based on [Funnel Readout](../Funnel%20Readout%202026-11-29.md) §4; the live text still sells the old gun draft.
+
+> **New power every round.** Fast 1v1, 2v2 and 3v3 gun duels: bring your gun, pick a power each round, stack your combo, take the win.
+>
+> 🔫 Your gun from round 1: rifles, SMGs, shotguns and snipers, plus a sidearm one switch away
+> ⚡ Powers: freeze rivals, dash, launch into the sky, throw fire
+> 🌀 Glitched cards that break the rules
+> 🎯 New here? A quick practice duel, then Beginner 2v2 with other players (bots fill empty seats and say BOT)
+> 🗺️ Vote on the map
+>
+> **PC:** WASD move · Space jump · Shift sprint · C or Ctrl slide / crouch · Left click fire · Right click aim · R reload · 1 2 3 weapons · Q E T powers · V quick melee
+> **Phone:** stick to move, drag to aim, buttons for fire, jump, slide, powers and weapons
+> **Controller:** RT fire · LT aim · X reload · Y switch weapon · LB, RB, D-pad up powers · L3 sprint · B slide / crouch · R3 quick melee
+
+Keep the closing line from the current description. If the BOT tag is turned off, drop "and say BOT".
+
+## Owner calls
+- **BOT tags and the bot countdown** (Beginner only) go against "players shouldn't be told who is a bot" (2026-11-22): keep, extend or turn off (`Config/Bots` TAG_MODES, `Lobby/Config` SHOW_BOT_FILL).
+- Frost's card says **Hindered**; the lane says **slowed**. Change the card's word?
+- "Taser": no such item in the game; which one was meant?

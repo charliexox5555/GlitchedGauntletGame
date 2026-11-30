@@ -1,14 +1,14 @@
 --!strict
 -- The new-player flow in the lobby (vault/05 Production/Handoff - Onboarding and
 -- Bots.md → Phase 2; rules in Shared/Onboarding, numbers in Config/Onboarding):
---  * first join: queued for Beginner 2v2 once the loading screen closes (no menu);
---  * while new, PLAY queues Beginner 2v2 straight away (its sub-line says so);
+--  * first join: the practice lane, then here (LobbyServer FirstSessionService); the player presses PLAY themselves;
+--  * before the first match, PLAY queues Beginner 2v2 straight away (its sub-line and bubble say so);
 --  * the "Join the queue to start playing!" bubble over PLAY while idle;
 --  * the HUD unlocks by matches played (Config/Onboarding UNLOCKS: all after match 2),
 --    each with one NEW callout until that menu is opened;
---  * the first gun unlock (vault/01 Design/First Ten Minutes.md §13, replaces the old free case): once they
---    have the coins for a gun and own only the starters, the Locker pulses with UNLOCK A GUN and opens on
---    that gun; shown once (Config/Onboarding FIRST_UNLOCK), before the NEW badges;
+--  * the first gun offer (vault/01 Design/First Session.md): after the first match, with the coins for a gun and
+--    only the starters owned, the Locker pulses and opens on that gun with UNLOCK and KEEP HAVOC, until one is
+--    picked (Config/Onboarding FIRST_UNLOCK), before the NEW badges;
 --  * the favorite prompt back in the lobby (Shared/FavoritePrompt).
 -- It only reads the server-published state (Matches, Level, OnbSeen, ...) and asks:
 -- the server decides the queue (QueueService refuses Beginner at level 10+) and
@@ -38,7 +38,6 @@ local MENU_OF: { [string]: string } =
 -- ...and the zone that counts for one with no menu (the Range bar button travels straight there)
 local ZONE_OF: { [string]: string } = {}
 
-local autoQueued = false -- once per session
 local favAskedFor: number? = nil -- the o.fav count already prompted this session
 local seenSent: { [number]: boolean } = {} -- NEW bits already reported this session
 local calloutFor: string? = nil
@@ -169,7 +168,7 @@ local function apply()
 	if unlockGun and ready() then
 		sendStep("callout")
 	end
-	LobbyHudView.setItemArg("Locker", if unlockGun then { gun = unlockGun } else nil)
+	LobbyHudView.setItemArg("Locker", if unlockGun then { gun = unlockGun, offer = true } else nil)
 	local shortcut = Onboarding.playShortcut(matches, level)
 	LobbyHudView.setPlay(
 		if shortcut then playNew else nil,
@@ -177,35 +176,10 @@ local function apply()
 	)
 	-- one hint at a time: the first-unlock or pack callout holds the PLAY bubble back until acted on
 	local showBubble = not blocking and not unlockGun and not packDue and Onboarding.bubble(matches)
-	LobbyHudView.bubble(showBubble, OnbConfig.BUBBLE_TEXT)
-end
-
--- First join: straight into Beginner 2v2 once the loading screen is gone.
-local function tryAutoQueue()
-	if autoQueued or not ready() then
-		return
-	end
-	if not Onboarding.autoQueue(num("Matches", 0), num("Level", 1)) then
-		autoQueued = true -- not new: never on this session
-		return
-	end
-	autoQueued = true
-	task.delay(OnbConfig.AUTO_QUEUE_DELAY, function()
-		if not ready() then
-			autoQueued = false
-			return
-		end
-		-- still new (re-read: Matches can land just after DataReady), still free to queue:
-		-- idle (Play Again may already have queued us), leading, no menu
-		if
-			Onboarding.autoQueue(num("Matches", 0), num("Level", 1))
-			and QueueState.status() == "idle"
-			and QueueState.isLeader()
-			and Router.current() == nil
-		then
-			QueueState.join(OnbConfig.BEGINNER_MODE)
-		end
-	end)
+	LobbyHudView.bubble(
+		showBubble,
+		if matches == 0 then OnbConfig.BUBBLE_TEXT_FIRST else OnbConfig.BUBBLE_TEXT
+	)
 end
 
 -- Back in the lobby after match 2 (or match 3 if declined): ask to favorite.
@@ -231,7 +205,6 @@ end
 
 local function refresh()
 	apply()
-	tryAutoQueue()
 	tryFavorite()
 end
 
@@ -346,8 +319,7 @@ function OnboardingController.start()
 	-- opening an unlocked menu clears its NEW callout for good (the Locker: the first-unlock callout)
 	Router.onChanged(function(current: string?)
 		if current == "Locker" and unlockGun then
-			sendSeen(OnbConfig.FIRST_UNLOCK.bit)
-			apply()
+			sendStep("opened") -- the offer itself stays until a gun is bought or kept (LockerV3Controller)
 		end
 		for id, menu in MENU_OF do
 			if current == menu then
@@ -359,7 +331,6 @@ function OnboardingController.start()
 	end)
 	QueueState.onChanged(LobbyHudView.placeBubble)
 	StateValues.changed(player, "OnbResetSeq"):Connect(function()
-		autoQueued = false
 		favAskedFor = nil
 		table.clear(seenSent)
 		calloutFor = nil

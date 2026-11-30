@@ -45,7 +45,7 @@ export type Data = {
 	allies: { RowData },
 	enemies: { RowData },
 	build: { { id: string, level: string } },
-	gift: boolean?, -- a new player's first match: NEXT MATCH / LOBBY, no rematch
+	gift: boolean?, -- this player's very first match: one button, back to the lobby
 }
 
 export type PlateData = { model: Model, name: string, ally: boolean, mvp: boolean }
@@ -98,7 +98,7 @@ type State = {
 	plateConn: RBXScriptConnection?,
 	cards: { Instance },
 	token: number,
-	gift: boolean, -- a new player's first match (Data.gift): NEXT MATCH / LOBBY
+	gift: boolean, -- this player's very first match (Data.gift): CONTINUE only
 	rematchRow: GuiObject?,
 }
 
@@ -443,9 +443,8 @@ function MatchEndScreen.show(d: Data, onChoice: (name: string) -> ())
 		return
 	end
 	s.onChoice = onChoice
-	-- A new player's first match (vault/01 Design/First Ten Minutes.md): no dead REMATCH; the gold button is
-	-- NEXT MATCH (queues match 2 from the lobby) and the other LOBBY (owner 2026-11-26: no auto-start). No free
-	-- case any more (owner 2026-11-27).
+	-- A player's very first match (vault/01 Design/First Session.md): the gold button is CONTINUE and goes to the
+	-- lobby, where the first gun offer and the mode menu are; nothing here starts another match past them.
 	s.gift = d.gift == true
 	if s.rematchRow then
 		s.rematchRow.Visible = not s.gift
@@ -527,7 +526,10 @@ function MatchEndScreen.refresh(
 		local on = name == picked
 		local label = child(b, "Label") :: TextLabel
 		if name == "PlayAgain" then
-			label.Text = if on then "JOINING…" elseif s.gift then "NEXT MATCH" else "PLAY AGAIN"
+			label.Text = if on
+				then (if s.gift then "LEAVING…" else "JOINING…")
+				elseif s.gift then "CONTINUE"
+				else "PLAY AGAIN"
 		else
 			b.BackgroundColor3 = if on then NAVY_HI else NAVY
 			label.TextColor3 = if on then GOLD else WHITE
