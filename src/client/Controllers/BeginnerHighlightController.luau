@@ -124,9 +124,15 @@ local function light(body: Model)
 	lit[body] = h
 end
 
+-- (Frozen solid has its own ice block: no light over that.)
+local function frosted(body: Model, now: number): boolean
+	return Status.active(body, "Hinder", now) and not Status.active(body, "Frozen", now)
+end
+
 local function pass()
 	local mode = MatchState.get("Mode")
-	local lesson = mode == LessonConfig.MODE -- the practice rival stays outlined the whole time
+	local lesson = mode == LessonConfig.MODE -- the practice rival is blue, and lit only while Frost has it
+	local serverNow = workspace:GetServerTimeNow()
 	local on = lesson or mode == OnbConfig.BEGINNER_MODE
 	-- every round starts red again (owner 2026-11-23): your own hits clear with the round
 	local round = MatchState.get("Round")
@@ -144,7 +150,7 @@ local function pass()
 				key
 				and theirs ~= nil
 				and theirs ~= team
-				and (lesson or not hits[key])
+				and (if lesson then frosted(body, serverNow) else not hits[key])
 				and Health.isAlive(body)
 			then
 				want[body] = true
@@ -169,15 +175,10 @@ local function pulse()
 	local k = 0.5 + 0.5 * math.sin(os.clock() * math.pi * 2 / RED.pulseTime)
 	local t = RED.fillLow + (RED.fillHigh - RED.fillLow) * k
 	local lesson = MatchState.get("Mode") == LessonConfig.MODE
-	local now = workspace:GetServerTimeNow()
-	for body, h in lit do
+	for _, h in lit do
 		h.FillTransparency = t
-		if lesson then
-			-- the practice rival turns ice blue while Frost slows it, so the effect reads at a glance
-			local cold = Status.active(body, "Hinder", now)
-			h.FillColor = if cold then LessonConfig.SLOWED.fill else RED.fill
-			h.OutlineColor = if cold then LessonConfig.SLOWED.outline else RED.outline
-		end
+		h.FillColor = if lesson then LessonConfig.SLOWED.fill else RED.fill
+		h.OutlineColor = if lesson then LessonConfig.SLOWED.outline else RED.outline
 	end
 end
 

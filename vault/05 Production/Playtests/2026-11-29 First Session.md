@@ -71,3 +71,12 @@ Keep the closing line from the current description.
 - **Looked at on iPhone 7 size:** lobby, searching, practice, draft (2 and 3 cards), fight, vote, results, Locker (guns, powers, knife, confirm, unlocked), Shop daily, reward popup, pass, Backpack, Settings, Play menu. iPhone 17 Pro: lobby, draft. iPad: lobby, vote, draft. Test buttons ignored.
 - **Badges:** five, awarded by `BadgeAwardService`; ids come from [ChatGPT Handoff - Badges](../ChatGPT%20Handoff%20-%20Badges%202026-11-29.md). Studio printed Welcome, First Win.
 - **Onboarding_v4** printed in order on a fresh save, lane skipped, match lost: join, lane, loaded, control, lesson, lobby, moved, play, found, arrived, live, every round, saved (lost), back.
+
+## Third pass (2026-11-29, late; Studio, iPhone 7 size and desktop)
+- **Practice, four rounds** end to end by touch: hit +14 s after joining, Frost 17.6, slowed 21.2, Dash used 31.5, Molly burning 38.6, Glitched landed 49.4, duel won. Dash, Updraft's card, Freeze Frame seen; Fork Fire not thrown.
+- **Frozen bots stop**: walking 1.2 studs in 0.4 s → **0.000 in 1.5 s frozen** → walking again. Every bot, not only the practice one.
+- **Rival** was the bundled rig, whose arms don't fit our poses; now the standard body in range blue. A match bot with no avatar in time uses that body too.
+- **Beginner 2v2 as a normal match:** vote (12 maps), three-card draft.
+- **Spotlight:** Locker, unlock card, loadout, X, PLAY, Backpack, pack, OPEN on iPhone 7 size; Locker, unlock card and KEEP on desktop. Found and fixed: the Locker switches every other screen off each frame (words never redrew; the notification tray was hidden there too).
+- **Map vote** on small phones: grid right under the score bar, whole names.
+- **Badges:** new full-bleed art in `art-source/badges/final/` (`make_badges.py`). **Not created yet:** Studio refused, the Open Cloud scope `legacy-universe.badge:manage-and-spend-robux` isn't granted. Ids in `Config/Badges` are still 0.

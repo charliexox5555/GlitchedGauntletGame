@@ -6,7 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local live = not game:GetService("RunService"):IsStudio()
 
-local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
+local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
@@ -81,8 +81,8 @@ local cohortV2: { [Player]: { [number]: boolean } } = {}
 -- Steps sent before the save loads (the hosted arrival) wait for it and are dropped if not in the cohort.
 local FUNNEL_V3 = "Onboarding_v3"
 local V3_COHORT_BELOW = 3 -- matches saved at load
-local M1_TO_WIN = OnbConfig.SCRIPT[1].roundsToWin
-local M1_MAX_ROUNDS = M1_TO_WIN * 2 - 1
+local V3_MAX_ROUNDS = 7 -- match 1 was first to 4 while Onboarding_v3 was the funnel: its step numbers stay
+local M1_MAX_ROUNDS = MatchConfig.ROUNDS_TO_WIN * 2 - 1
 type StepV3 = { title: string, min: number, max: number, hub: boolean }
 local stepsV3: { StepV3 } = {}
 local function addV3(title: string, min: number, max: number, hub: boolean?): number
@@ -96,7 +96,7 @@ local V3_FIRST_MOVE = addV3("First move in lobby", 0, 0, true)
 local V3_M1_QUEUED = addV3("Match 1 queued", 0, 0, true)
 local V3_M1_ARRIVED = addV3("Match 1 server reached", 0, 0)
 local V3_M1_ROUND_1 = #stepsV3 + 1
-for round = 1, M1_MAX_ROUNDS do
+for round = 1, V3_MAX_ROUNDS do
 	addV3(`M1 R{round} live`, 0, 0)
 	addV3(`M1 R{round} done`, 0, 0)
 end
@@ -145,6 +145,9 @@ addV4("control", "Ready to fire", 0, 0)
 addV4("hit", "First hit", 0, 0)
 addV4("pick", "Card picked", 0, 0)
 addV4("power", "Frost slowed the rival", 0, 0)
+addV4("dash", "Movement power used", 0, 0)
+addV4("burn", "Third power burned the rival", 0, 0)
+addV4("glitch", "Glitched power landed", 0, 0)
 addV4("lesson", "Practice over", 0, 0) -- label done / skip / failed
 addV4("lobby", "Lobby on screen", 0, 0)
 addV4("moved", "First move in lobby", 0, 0)
@@ -393,7 +396,7 @@ end
 
 -- Match 1's rounds (Onboarding_v3 "M1 R<n> live" / "done"); rounds past the longest first-to-N match are ignored.
 function Telemetry.onboardingV3Round(player: Player, round: number, done: boolean)
-	if round >= 1 and round <= M1_MAX_ROUNDS then
+	if round >= 1 and round <= V3_MAX_ROUNDS then
 		Telemetry.onboardingV3(player, V3_M1_ROUND_1 + (round - 1) * 2 + (if done then 1 else 0))
 	end
 end

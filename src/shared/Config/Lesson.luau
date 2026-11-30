@@ -6,7 +6,12 @@
 return table.freeze({
 	MODE = "lesson", -- MatchState "Mode"
 	MAP = "PracticeLane", -- ServerStorage.Maps (tools/studio/BuildPracticeLane.luau)
-	MOD = "Frost", -- the card it deals, at its starter level
+	-- What it deals, a round at a time (owner 2026-11-29: show several powers, a movement one and a Glitched one).
+	FIRST = "Frost",
+	SECOND = "Molly",
+	MOVES = table.freeze({ "Dash", "Updraft" }), -- the learner picks one
+	GLITCH = table.freeze({ "Frost", "Molly" }), -- ...and one of these, Glitched
+	ROUNDS = 4, -- the pips
 	RIVAL_NAME = "RIVAL",
 	RIVAL_LEVEL = 1,
 
@@ -22,10 +27,10 @@ return table.freeze({
 	-- seconds it rests at each end.
 	STRAFE = table.freeze({ sway = 6, speed = 0.55, rest = 0.25 }),
 
-	-- The rival's outline while Frost slows it (it is the Beginner red otherwise).
+	-- The rival is the range's blue training bot; it lights up ice white while Frost has it.
 	SLOWED = table.freeze({
-		fill = Color3.fromRGB(70, 190, 255),
-		outline = Color3.fromRGB(214, 244, 255),
+		fill = Color3.fromRGB(150, 226, 255),
+		outline = Color3.fromRGB(240, 252, 255),
 	}),
 
 	-- The Frost step: a throw that hasn't slowed the rival this long after it left is a miss (a fresh canister at
@@ -36,6 +41,8 @@ return table.freeze({
 	AGAIN_AFTER = 0.6,
 	PICK_TIME = 600, -- seconds the card stays up (dealt again past that)
 	PICK_BEAT = 0.8, -- between the first hit and the card, so the hit's own feedback is seen
+	WON_TIME = 1.5, -- "ROUND WON" between rounds (the rival's fall)
+	MOVE_BEAT = 1.1, -- after the movement power is used, before the next card
 	END_TIME = 2.4, -- "DUEL WON" on screen before the lobby
 
 	POLL = 0.05,

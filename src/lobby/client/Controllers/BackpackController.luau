@@ -560,7 +560,11 @@ function BackpackController.init()
 			else "NEW SKIN"
 		local kicker = reveal:FindFirstChild("Kicker")
 		if kicker and kicker:IsA("TextLabel") then
-			kicker.Text = if #revealed > 1 then `{word}  ·  {revealIndex} OF {#revealed}` else word
+			-- a new power goes straight into the deck while there is room (Shared/ModLoadout.grant): say so
+			local dealt = result.power ~= nil
+				and PlayerData.mods(player).equipped[result.power] == true
+			local said = if dealt then `{word}  ·  IN YOUR DECK` else word
+			kicker.Text = if #revealed > 1 then `{said}  ·  {revealIndex} OF {#revealed}` else said
 		end
 		-- a power/charm opens the Locker page for equipping
 		local equipLabel = equipButton:FindFirstChild("Label")

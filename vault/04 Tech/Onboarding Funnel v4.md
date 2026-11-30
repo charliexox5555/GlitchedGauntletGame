@@ -16,39 +16,46 @@ The [First Session](../01%20Design/First%20Session.md) flow as a funnel (2026-11
 | 5 | hit | confirmed gun hit |  |
 | 6 | pick | Frost locked in and equipped |  |
 | 7 | power | Frost slowed the rival |  |
-| 8 | lesson | the lane ended | done / skip / failed |
-| 9 | lobby | sent to the lobby from the lane |  |
-| 10 | moved | first walk or jump in the lobby |  |
-| 11 | play | Beginner search started |  |
-| 12 | found | match found |  |
-| 13 | arrived | match server reached |  |
-| 14 | live | M1 R1 live | real people "mine v theirs": 1v1 = a human opponent, 1v0 = none |
-| 15 | r1done | M1 R1 done | funnel only |
-| 16 | r2live | M1 R2 live | funnel only |
-| 17 | r2done | M1 R2 done | funnel only |
-| 18 | r3live | M1 R3 live | funnel only |
-| 19 | r3done | M1 R3 done | funnel only |
-| 20 | r4live | M1 R4 live | funnel only |
-| 21 | r4done | M1 R4 done | funnel only |
-| 22 | r5live | M1 R5 live | funnel only |
-| 23 | r5done | M1 R5 done | funnel only |
-| 24 | r6live | M1 R6 live | funnel only |
-| 25 | r6done | M1 R6 done | funnel only |
-| 26 | r7live | M1 R7 live | funnel only |
-| 27 | r7done | M1 R7 done | funnel only |
-| 28 | saved | first match saved | won / lost |
-| 29 | back | in the lobby again |  |
-| 30 | offer | first gun offer on screen |  |
-| 31 | locker | Locker opened from it |  |
-| 32 | gun | choice | unlock / keep |
-| 33 | equip | new gun in its slot | gun id |
-| 34 | play2 | second match queued | mode |
-| 35 | live2 | second match's round 1 live | as live |
-| 36 | saved2 | second match saved |  |
-| 37 | back2 | lobby after match 2 |  |
-| 38 | pack | free SURGE pack opened |  |
-| 39 | play3 | third match queued | mode |
-| 40 | live3 | third match's round 1 live | as live |
+| 8 | dash | movement power used | |
+| 9 | burn | third power burned the rival | |
+| 10 | glitch | Glitched power landed | |
+| 11 | lesson | the lane ended | done / skip / failed |
+| 12 | lobby | sent to the lobby from the lane |  |
+| 13 | moved | first walk or jump in the lobby |  |
+| 14 | play | Beginner search started |  |
+| 15 | found | match found |  |
+| 16 | arrived | match server reached |  |
+| 17 | live | M1 R1 live | real people "mine v theirs": 1v1 = a human opponent, 1v0 = none |
+| 18 | r1done | M1 R1 done | funnel only |
+| 19 | r2live | M1 R2 live | funnel only |
+| 20 | r2done | M1 R2 done | funnel only |
+| 21 | r3live | M1 R3 live | funnel only |
+| 22 | r3done | M1 R3 done | funnel only |
+| 23 | r4live | M1 R4 live | funnel only |
+| 24 | r4done | M1 R4 done | funnel only |
+| 25 | r5live | M1 R5 live | funnel only |
+| 26 | r5done | M1 R5 done | funnel only |
+| 27 | r6live | M1 R6 live | funnel only |
+| 28 | r6done | M1 R6 done | funnel only |
+| 29 | r7live | M1 R7 live | funnel only |
+| 30 | r7done | M1 R7 done | funnel only |
+| 31 | r8live | M1 R8 live | funnel only |
+| 32 | r8done | M1 R8 done | funnel only |
+| 33 | r9live | M1 R9 live | funnel only |
+| 34 | r9done | M1 R9 done | funnel only |
+| 35 | saved | first match saved | won / lost |
+| 36 | back | in the lobby again |  |
+| 37 | offer | first gun offer on screen |  |
+| 38 | locker | Locker opened from it |  |
+| 39 | gun | choice | unlock / keep |
+| 40 | equip | new gun in its slot | gun id |
+| 41 | play2 | second match queued | mode |
+| 42 | live2 | second match's round 1 live | as live |
+| 43 | saved2 | second match saved |  |
+| 44 | back2 | lobby after match 2 |  |
+| 45 | pack | free SURGE pack opened |  |
+| 46 | play3 | third match queued | mode |
+| 47 | live3 | third match's round 1 live | as live |
 
 Branches, events only: `skip` (lane), `keep` (gun), `cancelled` (search), `failed` (launch).
 

@@ -22,6 +22,7 @@
 -- 0.9 and fade, 0.04 s apart; hover 1.025; tiles pop in and out; the winner
 -- moves 0.5 s.
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -305,8 +306,11 @@ end
 local function gridTop(): number
 	local topBar = gui.Parent and gui.Parent:FindFirstChild("TopBar")
 	local foot = topBar and topBar:GetAttribute("BarFoot")
-	if typeof(foot) == "number" and gui.AbsoluteSize.Y > 0 then
-		return math.max(TOP, foot / gui.AbsoluteSize.Y * DESIGN.Y + GAP)
+	local size = canvas.AbsoluteSize.Y
+	if typeof(foot) == "number" and size > 0 then
+		-- (the canvas may start under Roblox's bar: measured from its own top)
+		local under = foot - GuiService:GetGuiInset().Y - canvas.AbsolutePosition.Y
+		return math.max(TOP, under / size * DESIGN.Y + GAP)
 	end
 	return TOP
 end
@@ -378,6 +382,10 @@ local function buildCards()
 		}
 		title.Text = e.name
 		title.TextWrapped = false -- scaled text: a long name shrinks on a small tile (wrapped, it lost its end)
+		local least = title:FindFirstChildOfClass("UITextSizeConstraint")
+		if least then
+			least.MinTextSize = 9
+		end
 		e.teams.Text = e.sizes
 		e.slash.BackgroundColor3 = e.color
 		setCut(card:FindFirstChild("Cut"), CARD_CUT, cell.X, cell.Y)

@@ -109,6 +109,7 @@ local function ensureGui(): ScreenGui?
 	made.DisplayOrder = 36 -- over menus (30) and their popups, under MATCH FOUND (40)
 	made.IgnoreGuiInset = true
 	made.ResetOnSpawn = false
+	made:SetAttribute("KeepWithLocker", true) -- the Locker turns every other screen off each frame
 	made.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	made.Parent = playerGui
 	gui = made

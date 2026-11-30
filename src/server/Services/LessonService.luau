@@ -1,17 +1,18 @@
 --!strict
 -- The first-join practice lane (vault/01 Design/First Session.md; numbers in Config/Lesson): one learner, one
--- passive rival and one complete play: hit it, pick Frost, slow it, finish it. It runs only in a lesson instance
+-- passive rival, four short rounds that show the whole idea: hit it and slow it with Frost, pick a movement power,
+-- pick a third and burn it, then turn a power Glitched and finish the duel. It runs only in a lesson instance
 -- (MatchHost.startLesson), on the same guns, hits, draft card, ability and HUD code a duel uses, but with no match
 -- loop: nothing is scored, saved, paid or counted (no StatsService, MatchEndService or ProgressionService here).
 --
--- The steps, published as MatchState "Lesson" { step, n, of, hint, at } (Controllers/LessonController draws them):
---   arrive  the body is being made (behind the loading cover)
---   hit     "Hit the target": one confirmed gun hit on the rival
---   pick    the real draft screen with the Frost card
---   use     the rival walks side to side; Frost slows it. A miss gets a fresh canister at once
---   finish  the rival can go down; Frost comes back if the slow runs out first
---   done    DUEL WON, then the lobby
--- The rival never shoots. The learner can leave at any time (the `Lesson` remote, "Skip").
+-- The steps, published as MatchState "Lesson" { step, n, of, hint, at, power, slot } (Controllers/LessonController):
+--   arrive            the body is being made (behind the loading cover)
+--   hit, pick1, frost, down1    round 1: the gun, the Frost card, slow the rival, take it down
+--   pick2, move                 round 2: Dash or Updraft beside it, used once
+--   pick3, burn, down2          round 3: a third power (Molly), the rival down again
+--   pick4, glitch, finish       round 4: Frost or Molly turns Glitched; the last takedown
+--   done              DUEL WON, then the lobby
+-- The rival never shoots and nothing hurts the learner. They can leave at any time (the `Lesson` remote, "Skip").
 
 local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Context)
 local Globals =
@@ -44,8 +45,24 @@ local Net = Context.net
 
 local LessonService = {}
 
-local STEPS = { "hit", "pick", "use", "finish" }
-local SLOT = 1 -- the power slot the card fills
+-- The round each step belongs to (the pips).
+local ROUND_OF: { [string]: number } = {
+	hit = 1,
+	pick1 = 1,
+	frost = 1,
+	down1 = 1,
+	pick2 = 2,
+	move = 2,
+	pick3 = 3,
+	burn = 3,
+	down2 = 3,
+	pick4 = 4,
+	glitch = 4,
+	finish = 4,
+	done = 4,
+}
+-- Steps in which the rival can go down.
+local MORTAL: { [string]: boolean } = { down1 = true, down2 = true, finish = true, done = true }
 
 local limiter = RateLimit.new(Config.RATE)
 local lesson: any = nil -- Context.lesson
@@ -58,7 +75,10 @@ local bodyReady = false
 local rivalKey: any = nil
 local gunHit = false -- a confirmed gun hit this step
 local lastHurt = 0
-local thrownAt: number? = nil -- os.clock() of the last accepted Frost throw that hasn't landed a slow
+local thrownAt: number? = nil -- os.clock() of the last power used that hasn't landed
+local usedAt: { [string]: number } = {} -- os.clock() each power was last used
+local power = "" -- the power this step is about, and its slot (the learner's HUD points at it)
+local powerSlot = 0
 local placed = 0
 local saidReady = false
 local lastSpawn = 0 -- os.clock() of the last body asked for
@@ -74,13 +94,14 @@ local function finish(outcome: string)
 end
 
 local function publish()
-	local n = table.find(STEPS, step)
 	MatchState.set("Lesson", {
 		step = step,
-		n = n or 0,
-		of = #STEPS,
+		n = ROUND_OF[step] or 0,
+		of = Config.ROUNDS,
 		hint = hint,
 		at = workspace:GetServerTimeNow(),
+		power = power,
+		slot = powerSlot,
 	})
 end
 
@@ -265,15 +286,28 @@ local function setRival(moving: boolean)
 	})
 end
 
-local function hindered(): boolean
+-- Slowed or frozen solid by Frost.
+local function cold(): boolean
 	local model = rival()
-	return model ~= nil and Status.active(model, "Hinder", workspace:GetServerTimeNow())
+	local now = workspace:GetServerTimeNow()
+	return model ~= nil
+		and (Status.active(model, "Hinder", now) or Status.active(model, "Frozen", now))
 end
 
--- Nothing takes the rival down before the last step (full numbers show, and it heals back).
+local function burning(): boolean
+	local model = rival()
+	local untilT = model and StateValues.get(model, "BurningUntil")
+	return typeof(untilT) == "number" and untilT > workspace:GetServerTimeNow()
+end
+
+-- Nothing hurts the learner (their own fire), and nothing takes the rival down before its step (full numbers show,
+-- and it heals back).
 local function damageGuard(victim: Model, humanoid: Humanoid, amount: number): number
 	local model = rival()
-	if victim ~= model or step == "finish" then
+	if victim == fighter then
+		return 0
+	end
+	if victim ~= model or MORTAL[step] then
 		return amount
 	end
 	lastHurt = os.clock()
@@ -287,8 +321,7 @@ local function stepRival()
 	local _, humanoid = rival()
 	if
 		humanoid
-		and step ~= "finish"
-		and step ~= "done"
+		and not MORTAL[step]
 		and Health.isAlive(humanoid)
 		and Health.get(humanoid) < Health.max(humanoid)
 		and os.clock() - lastHurt >= Config.HEAL_AFTER
@@ -316,7 +349,7 @@ local function waitUntil(player: Player, done: () -> boolean): boolean
 			task.spawn(spawnLearner, player)
 		end
 		local model, humanoid = rival()
-		if step ~= "finish" and step ~= "done" and model and not Health.isAlive(humanoid) then
+		if not MORTAL[step] and model and not Health.isAlive(humanoid) then
 			spawnRival()
 			task.wait(0.5)
 		end
@@ -336,15 +369,33 @@ local function runHit(player: Player): boolean
 	end)
 end
 
-local function runPick(player: Player): boolean
-	setHint("landed")
-	task.wait(Config.PICK_BEAT)
+-- Back on the spawn behind the card, like a round's start: a Dash ends next to the rival, and the next throw would
+-- catch the learner in their own burst.
+local function respot(player: Player)
+	local spot = spawnPart()
+	local body = player.Character
+	local root = body and body == fighter and body:FindFirstChild("HumanoidRootPart")
+	if spot and root and root:IsA("BasePart") then
+		root.CFrame = spot.CFrame + Vector3.new(0, spot.Size.Y / 2 + 3, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+end
+
+-- The real draft screen with this round's card(s); the pick goes on and every power is full. Returns the power
+-- picked (nil: the lesson is over).
+local function runPick(player: Player, name: string, round: number): string?
 	setLocked(player, true)
-	MatchState.set("Round", 2)
-	setStep("pick")
+	power, powerSlot = "", 0
+	MatchState.set("Round", round)
+	setStep(name)
+	if round > 2 then
+		respot(player)
+	end
 	while not over do
+		local before = table.clone(DraftService.seat(player).kit)
+		local levels = table.clone(DraftService.seat(player).levels)
 		local endsAt = workspace:GetServerTimeNow() + Config.PICK_TIME
-		DraftService.open({ player }, 2, endsAt, function()
+		DraftService.open({ player }, round, endsAt, function()
 			return {}
 		end)
 		setPhase("Draft", Config.PICK_TIME)
@@ -354,36 +405,40 @@ local function runPick(player: Player): boolean
 		end)
 		DraftService.close({ player })
 		if not picked then
-			return false
+			return nil
 		end
 		local seat = DraftService.seat(player)
-		if seat.kit[SLOT] == Config.MOD then
-			ModService.setSlot(player, SLOT, Config.MOD, seat.levels[SLOT])
-			ModService.refillCharges(player)
-			return true
+		for slot, id in seat.kit do
+			if id ~= "" and (before[slot] ~= id or levels[slot] ~= seat.levels[slot]) then
+				ModService.setSlot(player, slot, id, seat.levels[slot])
+				ModService.refillCharges(player)
+				power, powerSlot = id, slot
+				return id
+			end
 		end
 		task.wait(0.2) -- nothing dealt (never with the script on): deal again
 	end
-	return false
+	return nil
 end
 
-local function runUse(player: Player): boolean
+-- Waits for the power in `powerSlot` to land (`landed`). A throw that misses comes straight back.
+local function runThrow(player: Player, name: string, landed: () -> boolean): boolean
 	thrownAt = nil
 	WeaponService.refill(player)
 	setRival(true)
-	setStep("use")
+	setStep(name)
 	setPhase("Live", 3600)
 	setLocked(player, false)
 	local emptySince: number? = nil
 	return waitUntil(player, function()
-		if hindered() then
+		if landed() then
 			thrownAt = nil
 			return true
 		end
 		local now = os.clock()
 		local thrown = thrownAt
 		local slots = ModService.snapshot(player)
-		local left = if slots[SLOT] then slots[SLOT].charges else 0
+		local left = if slots[powerSlot] then slots[powerSlot].charges else 0
 		if left > 0 then
 			emptySince = nil
 		else
@@ -401,26 +456,26 @@ local function runUse(player: Player): boolean
 	end)
 end
 
-local function runFinish(player: Player): boolean
+-- The rival can go down now. Powers come back once they run out; the gun is enough.
+local function runDown(player: Player, name: string): boolean
 	local _, humanoid = rival()
 	if humanoid and Health.isAlive(humanoid) then
 		HealthService.set(humanoid, Health.max(humanoid))
 	end
-	setStep("finish")
-	local slowedAt = os.clock()
+	setStep(name)
+	local worked = os.clock()
 	return waitUntil(player, function()
 		local model, h = rival()
 		if model and h and not Health.isAlive(h) then
 			return true
 		end
 		local now = os.clock()
-		if hindered() then
-			slowedAt = now
+		if cold() or burning() then
+			worked = now
 			setHint(nil)
-		elseif now - slowedAt >= Config.AGAIN_AFTER then
-			-- the slow ran out: the power comes back, and the rival can still be shot without it
+		elseif now - worked >= Config.AGAIN_AFTER then
 			local slots = ModService.snapshot(player)
-			local left = if slots[SLOT] then slots[SLOT].charges else 0
+			local left = if slots[powerSlot] then slots[powerSlot].charges else 0
 			local thrown = thrownAt
 			if left < 1 and not (thrown and now - thrown < Config.MISS_AFTER) then
 				thrownAt = nil
@@ -429,6 +484,48 @@ local function runFinish(player: Player): boolean
 			setHint("again")
 		end
 		return false
+	end)
+end
+
+-- "ROUND WON", then a fresh rival for the next one.
+local function roundWon(player: Player): boolean
+	setHint("won")
+	local by = os.clock() + Config.WON_TIME
+	local there = waitUntil(player, function()
+		return os.clock() >= by
+	end)
+	if there then
+		ModService.clearRound(player)
+		spawnRival()
+		setRival(false)
+	end
+	return there
+end
+
+-- The movement power, once, with the keys free.
+local function runMove(player: Player): boolean
+	setStep("move")
+	setPhase("Live", 3600)
+	setLocked(player, false)
+	usedAt[power] = nil
+	ModService.refillCharges(player)
+	local charged = os.clock()
+	if
+		not waitUntil(player, function()
+			local slots = ModService.snapshot(player)
+			local left = if slots[powerSlot] then slots[powerSlot].charges else 0
+			if usedAt[power] or (left < 1 and os.clock() - charged > 0.5) then
+				return true
+			end
+			return false
+		end)
+	then
+		return false
+	end
+	setHint("landed")
+	local by = os.clock() + Config.MOVE_BEAT
+	return waitUntil(player, function()
+		return os.clock() >= by
 	end)
 end
 
@@ -466,7 +563,10 @@ local function run(player: Player)
 		roundsToWin = 1,
 		rounds = {
 			[1] = { select = "none" },
-			[2] = { offer = { Config.MOD }, any = true },
+			[2] = { offer = { Config.FIRST }, any = true },
+			[3] = { offer = Config.MOVES, any = true },
+			[4] = { offer = { Config.SECOND }, any = true },
+			[5] = { offer = { glitch = Config.GLITCH } },
 		},
 	})
 	DraftService.open({ player }, 1, workspace:GetServerTimeNow() + Config.BODY_GIVE_UP, function()
@@ -496,7 +596,40 @@ local function run(player: Player)
 	if not there or over then
 		return
 	end
-	if not runHit(player) or not runPick(player) or not runUse(player) or not runFinish(player) then
+	if not runHit(player) then
+		return
+	end
+	setHint("landed")
+	task.wait(Config.PICK_BEAT)
+	-- round 1: Frost
+	if
+		not runPick(player, "pick1", 2)
+		or not runThrow(player, "frost", cold)
+		or not runDown(player, "down1")
+		or not roundWon(player)
+	then
+		return
+	end
+	-- round 2: a way to move (two empty slots, so two cards to choose from)
+	if not runPick(player, "pick2", 3) or not runMove(player) then
+		return
+	end
+	-- round 3: a third power
+	if
+		not runPick(player, "pick3", 4)
+		or not runThrow(player, "burn", burning)
+		or not runDown(player, "down2")
+		or not roundWon(player)
+	then
+		return
+	end
+	-- round 4: a power turns Glitched
+	local glitched = runPick(player, "pick4", 5)
+	if
+		not glitched
+		or not runThrow(player, "glitch", if glitched == Config.FIRST then cold else burning)
+		or not runDown(player, "finish")
+	then
 		return
 	end
 	setStep("done")
@@ -556,7 +689,7 @@ function LessonService.start()
 	WeaponService.addDamageGuard(Context.filtered(1, damageGuard) :: any)
 	WeaponService.onHit(
 		Context.filtered(2, function(attacker: Instance, victim: Model, dealt: number)
-			-- (Frost deals no damage, so any damage the rival takes from the learner is the gun's)
+			-- (before the first card there is only the gun)
 			if attacker == learner and victim == (rival()) and dealt > 0 then
 				gunHit = true
 			end
@@ -564,8 +697,11 @@ function LessonService.start()
 		end)
 	)
 	ModService.onUsed(function(who: Player, id: string)
-		if who == learner and id == Config.MOD then
-			thrownAt = os.clock()
+		if who == learner then
+			usedAt[id] = os.clock()
+			if id == power then
+				thrownAt = os.clock()
+			end
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(who: Player)

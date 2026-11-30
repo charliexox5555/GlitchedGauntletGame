@@ -9,6 +9,12 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage.Shared
 local Locker = require(Shared.Locker)
 local MatchBody = require(Shared.MatchBody)
+local RangeDummyLook = require(Shared.RangeDummyLook)
+local CharacterService = require(
+	game:GetService("ServerScriptService")
+		:WaitForChild("Server")
+		:WaitForChild("Services").CharacterService
+)
 local Weapons = require(Shared.Config.Weapons)
 local Config = require(script.Parent.AppearanceConfig)
 
@@ -357,8 +363,10 @@ function Identity.avatar(name: string, needed: () -> boolean): (Model?, string, 
 		local id = cached:GetAttribute("BackupUserId")
 		return cached, "Stored", if typeof(id) == "number" then id else nil
 	end
-	local fallback = fallbackRig:Clone()
-	local colors = fallback:FindFirstChildOfClass("BodyColors") :: BodyColors
+	-- the standard body (the bundled rig's arms don't fit our poses): the rig only if it isn't built
+	local fallback = CharacterService.plainClone() or fallbackRig:Clone()
+	local colors = fallback:FindFirstChildOfClass("BodyColors") or Instance.new("BodyColors")
+	colors.Parent = fallback
 	local skin = Color3.fromHex(string.format("%06x", choose(Config.FALLBACK_SKIN)))
 	local top = Color3.fromHex(string.format("%06x", choose(Config.FALLBACK_TOP)))
 	local pants = Color3.fromHex(string.format("%06x", choose(Config.FALLBACK_PANTS)))
@@ -379,15 +387,19 @@ function Identity.avatar(name: string, needed: () -> boolean): (Model?, string, 
 	return fallback, "Generated", face
 end
 
--- The bundled body in one plain training colour (the practice lane's rival): no lookup, no wait.
+-- The practice lane's rival (owner 2026-11-29: "like the blue characters in the range"): the standard body every
+-- fighter has, so its arms, gun hold and run are right, in the range bots' one blue with no face.
+local PLAIN_WAIT = 5 -- s for a server that has only just started
 function Identity.plain(): Model
-	local body = fallbackRig:Clone()
-	local colors = body:FindFirstChildOfClass("BodyColors") :: BodyColors
-	local skin, kit = Color3.fromHex("C9A08A"), Color3.fromHex("3A3D45")
-	colors.HeadColor3, colors.LeftArmColor3, colors.RightArmColor3 = skin, skin, skin
-	colors.TorsoColor3 = kit
-	colors.LeftLegColor3, colors.RightLegColor3 = kit, kit
-	return body
+	local by = os.clock() + PLAIN_WAIT
+	local body = CharacterService.plainClone()
+	while not body and os.clock() < by do
+		task.wait(0.1)
+		body = CharacterService.plainClone()
+	end
+	local made = body or fallbackRig:Clone()
+	RangeDummyLook.apply(made)
+	return made
 end
 
 function Identity.poolStatus(): (number, number, number)

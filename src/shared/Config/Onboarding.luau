@@ -7,7 +7,7 @@
 export type Round = {
 	select: string?, -- "none" hides the pick screen
 	kit: { string }?, -- powers already on when the round starts
-	offer: any?, -- { ids } or "glitch"
+	offer: any?, -- { ids }, "glitch", or { glitch = { ids } }: those held powers' Glitched cards
 	any: boolean?, -- the named powers are dealt whatever is in the player's deck (the practice lane)
 }
 export type Script = { roundsToWin: number, rounds: { [number]: Round } }
@@ -99,18 +99,9 @@ return table.freeze({
 	--   select = "none": no pick screen; the round starts with `kit` already on (just the 3-2-1).
 	--   offer = { ids }: only these new powers; "glitch": only the Glitched card (on the first level-1 power).
 	--   Rounds not listed deal the normal power cards (still focused: no empty columns).
-	SCRIPT = table.freeze({
-		table.freeze({
-			roundsToWin = 4,
-			rounds = table.freeze({
-				[1] = table.freeze({ offer = table.freeze({ "Frost", "Dash" }) }), -- Frost first: the practice lane taught it
-				[2] = table.freeze({ offer = table.freeze({ "Dash", "Updraft", "Frost" }) }), -- the second power (a held one drops out)
-				[3] = table.freeze({ offer = "glitch" }), -- the first power turns Glitched in round 3
-			}),
-		}),
-		-- match 2: the real draft from round 1 (three cards), A/B upgrades from round 2
-		table.freeze({ roundsToWin = 4, rounds = table.freeze({}) }),
-	}) :: { Script },
+	-- Empty since 2026-11-29 (owner: "Beginner 2v2 is just like a regular game"): the practice lane teaches the
+	-- powers now, and every match deals the normal cards. The practice lane has its own script (LessonService).
+	SCRIPT = table.freeze({}) :: { Script },
 	-- A `select = "none"` round: seconds before its 3-2-1 (time for everyone to spawn behind the barrier).
 	HIDDEN_SELECT_TIME = 1.5,
 

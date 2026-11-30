@@ -1055,6 +1055,11 @@ function LobbyHudView.bind(guis: { [string]: ScreenGui }): boolean
 			end)
 		end
 	end
+	s.callout:GetAttributeChangedSignal("Covered"):Connect(function()
+		if placeCallout then
+			placeCallout(s, false)
+		end
+	end)
 	queuePlace()
 	guis.LobbyPlayerList:GetPropertyChangedSignal("AbsoluteSize"):Connect(queuePlace)
 	s.topbar:GetPropertyChangedSignal("AbsolutePosition"):Connect(queuePlace)
@@ -1369,7 +1374,7 @@ placeCallout = function(s: State, animate: boolean)
 		end
 	end
 	local show = x ~= nil and text ~= nil
-	s.callout.Visible = show
+	s.callout.Visible = show and s.callout:GetAttribute("Covered") ~= true -- (Controllers/GuideController)
 	if x and text then
 		local label = s.callout:FindFirstChild("Label")
 		if label and label:IsA("TextLabel") then

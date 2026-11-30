@@ -111,7 +111,8 @@ return table.freeze({
 	}),
 
 	ROUNDS_TO_WIN = 5,
-	ROUNDS_TO_WIN_BY_MODE = table.freeze({ beginner = 4 }) :: { [string]: number },
+	-- Beginner is a regular match (owner 2026-11-29): first to 5, the normal draft and the map vote.
+	ROUNDS_TO_WIN_BY_MODE = table.freeze({}) :: { [string]: number },
 	-- Onboarding matches (owner 2026-11-25, vault/05 Production/Fantasy and Retention Plan 2026-11-25.md): a Beginner
 	-- match where every real player has fewer saved matches than this. Its length and draft come from
 	-- Config/Onboarding SCRIPT (vault/01 Design/First Ten Minutes.md §13: first to 4, the real loadout).
@@ -172,7 +173,7 @@ return table.freeze({
 	SELECT_TIME = 8,
 	-- Per mode, the select after round 1 (owner 2026-11-25: the gaps between rounds lost new players). Still skips
 	-- to the 3-2-1 once everyone has locked in.
-	SELECT_TIME_BY_MODE = table.freeze({ beginner = 7 }) :: { [string]: number },
+	SELECT_TIME_BY_MODE = table.freeze({}) :: { [string]: number },
 	COUNTDOWN_TIME = 2,
 	-- Spawn hold (vault/01 Design/Spawn Hold.md, 2026-11-16): through the select
 	-- and the 3-2-1 everyone stands at their spawn marker, can look but not
@@ -184,7 +185,7 @@ return table.freeze({
 	}),
 	ROUND_TIME = 50, -- then sudden death
 	ROUND_END_TIME = 2.0, -- 4 → 2.5 → 2.0 (shorter gaps)
-	ROUND_END_TIME_BY_MODE = table.freeze({ beginner = 2 }) :: { [string]: number },
+	ROUND_END_TIME_BY_MODE = table.freeze({}) :: { [string]: number },
 	-- After the match's last kill (owner 2026-11-25: no final-kill replay): the loser's fall plays out and the
 	-- winner can move about for this long, then straight into the win cutscene (MatchEnd).
 	MATCH_END_PAUSE = 2.5,

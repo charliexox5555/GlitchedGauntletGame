@@ -38,9 +38,19 @@ local GOLD = Color3.fromHex("FFC83D")
 local WHITE = Color3.fromHex("F4F6F9")
 local FROST = Color3.fromHex("8FE3FF")
 local BOB = 6 -- px the pointer moves
-local SLOT = 1
 
-type Lesson = { step: string, n: number, of: number, hint: string?, at: number }
+type Lesson = {
+	step: string,
+	n: number,
+	of: number,
+	hint: string?,
+	at: number,
+	power: string, -- the power this step is about ("" none) and its slot
+	slot: number,
+}
+-- The steps that end with the round's own sound.
+local PICKS: { [string]: boolean } = { pick1 = true, pick2 = true, pick3 = true, pick4 = true }
+local THROWS: { [string]: boolean } = { frost = true, burn = true, glitch = true }
 type Ui = {
 	gui: ScreenGui,
 	pipsFrame: Frame,
@@ -88,12 +98,29 @@ local function skipKey(): string
 	return if keys[1] then InputGlyphs.keyName(keys[1]) else ""
 end
 
+-- How to throw the step's power, in the input in use. `target`: what to aim at.
+local function throwWords(s: Lesson, power: string, again: boolean): string
+	local mode = InputGlyphs.mode()
+	local held = ModController.heldSlot() == s.slot
+	local where = if again then "their feet" else "the rival"
+	if mode == "Touch" then
+		return if held
+			then (if again then "Aim at their feet and let go" else "Let go to throw")
+			else `Aim at {where} and tap {power}`
+	elseif held then
+		return if mode == "Gamepad"
+			then `Aim at {where} and press {fireName()}`
+			else `Aim at {where} and click to throw`
+	end
+	return `Press {ModController.keyLabel(s.slot)} for {power}`
+end
+
 -- The band's two lines for a step.
 local function words(s: Lesson): (string, string, string)
 	local mode = InputGlyphs.mode()
 	local touch = mode == "Touch"
-	local def = Mods.def(Config.MOD)
-	local power = if def then def.name else Config.MOD
+	local def = Mods.def(s.power)
+	local power = if def then def.name else s.power
 	if s.step == "hit" and s.hint == "landed" then
 		-- gone again before the card opens over it
 		local shown = Workspace:GetServerTimeNow() - s.at < Config.PICK_BEAT - 0.35
@@ -105,34 +132,54 @@ local function words(s: Lesson): (string, string, string)
 				elseif mode == "Gamepad" then `Aim and press {fireName()}`
 				else "Aim and click to shoot",
 			"neutral"
-	elseif s.step == "pick" then
-		return "PICK YOUR POWER", "", "neutral"
-	elseif s.step == "use" then
-		local title = if s.hint == "miss" then "TRY AGAIN" else "SLOW THE RIVAL"
-		local key = ModController.keyLabel(SLOT)
-		local sub
-		if touch and ModController.heldSlot() == SLOT then
-			sub = if s.hint == "miss" then "Aim at their feet and let go" else "Let go to throw"
-		elseif touch then
-			sub = if s.hint == "miss"
-				then `Aim at the rival's feet and throw {power}`
-				else `Aim at the rival and tap {power}`
-		elseif ModController.heldSlot() == SLOT then
-			sub = if s.hint == "miss"
-				then `Aim at the rival's feet, then {string.lower(fireName())}`
-				else `Aim at the rival, then {string.lower(fireName())} to throw`
-			if mode == "Gamepad" then
-				sub = `Aim at the rival and press {fireName()} to throw`
+	elseif s.hint == "won" and Workspace:GetServerTimeNow() - s.at > Config.WON_TIME - 0.35 then
+		return "", "", "gold" -- (gone before the card opens over it)
+	elseif s.hint == "won" then
+		return "ROUND WON",
+			if s.step == "down1"
+				then "Every round you pick a new power"
+				else "Now turn a power Glitched",
+			"gold"
+	elseif THROWS[s.step] then
+		local again = s.hint == "miss"
+		local title = if s.step == "frost"
+			then "SLOW THE RIVAL"
+			elseif s.step == "burn" then "BURN THE RIVAL"
+			elseif s.power == Config.FIRST then "FREEZE THEM SOLID"
+			else "SPLIT THE FIRE"
+		return if again then "TRY AGAIN" else title,
+			throwWords(s, power, again),
+			if s.step == "glitch" then "gold" else "ally"
+	elseif s.step == "down1" then
+		return "TAKE THEM DOWN",
+			if s.hint == "again" then "Shoot the rival" else "They're slowed. Shoot!",
+			"gold"
+	elseif s.step == "down2" then
+		return "TAKE THEM DOWN",
+			if s.hint == "again"
+				then "Use both powers and your gun"
+				else "They're burning. Finish it!",
+			"gold"
+	elseif s.step == "move" then
+		if s.hint == "landed" then
+			if Workspace:GetServerTimeNow() - s.at > Config.MOVE_BEAT - 0.35 then
+				return "", "", "ally"
 			end
-		else
-			sub = `Press {key} for {power}`
+			return "NICE MOVE", "", "ally"
 		end
-		return title, sub, "ally"
+		return if s.power == "Dash" then "DASH" else "JUMP HIGH",
+			if touch
+				then (if s.power == "Dash" then `Move and tap {power}` else `Tap {power}`)
+				else (if s.power == "Dash"
+					then `Move and press {ModController.keyLabel(s.slot)}`
+					else `Press {ModController.keyLabel(s.slot)}`),
+			"ally"
 	elseif s.step == "finish" then
 		return "FINISH THE DUEL",
 			if s.hint == "again"
-				then `Shoot the rival. {power} is back if you want it`
-				else "They're slowed. Shoot!",
+				then "Shoot the rival with everything you have"
+				elseif s.power == Config.FIRST then "They're frozen. Shoot!"
+				else "They're burning. Shoot!",
 			"gold"
 	elseif s.step == "done" then
 		return "DUEL WON", "Now play it for real", "gold"
@@ -198,8 +245,13 @@ end
 
 -- The control to point at and the word on the chip.
 local function pointAt(s: Lesson): (GuiObject?, string)
-	if s.step == "pick" then
-		return if DraftController.isOpen() then DraftScreen.button(Config.MOD) else nil,
+	if PICKS[s.step] then
+		-- one card: point at it. Several: the choice is theirs, and the cards pulse enough by themselves
+		local only = if s.step == "pick1"
+			then Config.FIRST
+			elseif s.step == "pick3" then Config.SECOND
+			else nil
+		return if only and DraftController.isOpen() then DraftScreen.button(only) else nil,
 			if InputGlyphs.mode() == "Touch" then "TAP" else "PICK"
 	end
 	if not TouchHud.active() then
@@ -207,10 +259,11 @@ local function pointAt(s: Lesson): (GuiObject?, string)
 	end
 	if s.step == "hit" then
 		return if s.hint == nil then TouchHud.find("FireButton") else nil, "FIRE"
-	elseif s.step == "use" then
-		local view = ModController.slot(SLOT)
-		local held = ModController.heldSlot() == SLOT
-		return if view.charges > 0 and not held then TouchHud.find("Mod1Button") else nil, "TAP"
+	elseif (THROWS[s.step] or (s.step == "move" and s.hint == nil)) and s.slot > 0 then
+		local view = ModController.slot(s.slot)
+		local held = ModController.heldSlot() == s.slot
+		return if view.charges > 0 and not held then TouchHud.find(`Mod{s.slot}Button`) else nil,
+			"TAP"
 	end
 	return nil, ""
 end
@@ -237,6 +290,7 @@ end
 function LessonController.start()
 	local ui = bind()
 	local seen = ""
+	local wonSeen = ""
 	local skipped = false
 
 	local face = ui.skip:WaitForChild("Face") :: GuiObject
@@ -272,7 +326,7 @@ function LessonController.start()
 		end
 		if s.step ~= seen then
 			-- the step just passed: the same cues a match uses for a point and a win
-			if seen == "hit" or seen == "use" then
+			if seen == "hit" or THROWS[seen] or seen == "move" then
 				UiSound.play("Score")
 			elseif s.step == "done" then
 				UiSound.play("RoundWon")
@@ -280,7 +334,21 @@ function LessonController.start()
 			seen = s.step
 			if s.step == "hit" then
 				Net.event("Lesson"):FireServer("Ready")
+				-- level, down the lane: the first-person camera came out of the lobby looking at the floor, and the
+				-- cue's band covered the rival
+				local at = player.Character and player.Character:GetAttribute("ArenaCFrame")
+				local camera = Workspace.CurrentCamera
+				if typeof(at) == "CFrame" and camera then
+					camera.CFrame = CFrame.lookAt(
+						camera.CFrame.Position,
+						camera.CFrame.Position + at.LookVector
+					)
+				end
 			end
+		end
+		if s.hint == "won" and wonSeen ~= s.step then
+			wonSeen = s.step
+			UiSound.play("RoundWon")
 		end
 		-- the draft screen has the middle while the card is up
 		if DraftController.isOpen() then
@@ -299,7 +367,7 @@ function LessonController.start()
 		local key = skipKey()
 		skipLabel.Text = if key == "" then "SKIP »" else `SKIP  [{key}]`
 		ui.skip.Visible = s.step ~= "done"
-		showRing(s.step == "use" and s.hint == "miss")
+		showRing(THROWS[s.step] == true and s.hint == "miss")
 
 		local target, label = pointAt(s)
 		if target and target.Visible and target.AbsoluteSize.X > 0 then

@@ -26,9 +26,12 @@ local ENTRY_TAG = "LessonEntry"
 -- LessonService's steps as they start → the funnel step just passed
 local REACHED: { [string]: string } = {
 	ready = "control", -- the learner's own screen: first cue up, nothing over it
-	pick = "hit",
-	use = "pick",
-	finish = "power",
+	pick1 = "hit",
+	frost = "pick",
+	down1 = "power",
+	down2 = "burn",
+	pick3 = "dash",
+	finish = "glitch",
 }
 
 local tried: { [Player]: boolean } = {} -- sent into the lane once this session

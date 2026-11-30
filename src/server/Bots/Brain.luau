@@ -21,6 +21,7 @@ local RunService = game:GetService("RunService")
 local STUDIO = RunService:IsStudio()
 
 local Aim = require(script.Parent.Aim)
+local Status = require(game:GetService("ReplicatedStorage").Shared.Mods.Status)
 local BotGun = require(script.Parent.BotGun)
 local BotMods = require(script.Parent.BotMods)
 local BotTypes = require(script.Parent.Types)
@@ -706,6 +707,25 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 	end
 	local now = os.clock()
 	BotGun.step(bot.gun, model, dt)
+	-- Frozen solid (Freeze Frame): it stops where it is, whole (owner 2026-11-29: the bot kept walking): no steps, no
+	-- carried speed, no turning, aiming, jumping or shooting. It still falls.
+	if Status.stunned(model, workspace:GetServerTimeNow()) then
+		bot.steerInput = Vector3.zero
+		humanoid:Move(Vector3.zero, false)
+		humanoid.Jump = false
+		local v = root.AssemblyLinearVelocity
+		if v.X ~= 0 or v.Z ~= 0 then
+			root.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+		end
+		if align then
+			align.CFrame = CFrame.Angles(0, bot.yaw, 0)
+		end
+		setInput(bot, "Sprint", false)
+		setInput(bot, "Fire", false)
+		setInput(bot, "Aim", false)
+		publishAim(bot, false, now)
+		return false
+	end
 	if not bot.fighting then
 		bot.steerInput = Vector3.zero
 		local p = bot.passive

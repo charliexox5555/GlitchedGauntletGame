@@ -278,7 +278,7 @@ end
 local usedIds: { [string]: boolean } = {}
 local usedMatch = ""
 
-local function nudges(view: ModController.SlotView): boolean
+local function nudges(view: ModController.SlotView, slot: number): boolean
 	local id = view.id
 	if id == nil then
 		return false
@@ -294,8 +294,14 @@ local function nudges(view: ModController.SlotView): boolean
 		usedIds[id] = true
 	end
 	if MatchState.get("Mode") == LessonConfig.MODE then
-		-- the practice lane: the power pulses whenever there is one to throw
-		return view.charges > 0 and not view.held and MatchState.phase() == "Live"
+		-- the practice lane: this step's power pulses whenever there is one to use
+		local lesson = MatchState.get("Lesson")
+		return view.charges > 0
+			and not view.held
+			and MatchState.phase() == "Live"
+			and typeof(lesson) == "table"
+			and (lesson :: any).slot == slot
+			and (lesson :: any).hint ~= "won"
 	end
 	if typeof(onboarding) ~= "number" or onboarding < 1 or usedIds[id] then
 		return false
@@ -306,7 +312,7 @@ end
 
 local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: number, now: number)
 	local id = view.id
-	local nudge = nudges(view)
+	local nudge = nudges(view, slot)
 	local key = ModController.keyLabel(slot)
 
 	-- Out of charges: a recharging Mod sweeps and counts down; a per-round

@@ -417,6 +417,23 @@ local function dealScripted(s: Seat, step: OnbConfig.Round, deck: { string }): b
 		s.ability = c.key
 		s.glitchReason = "glitchRound"
 		return true
+	elseif typeof(offer) == "table" and offer.glitch then
+		s.upgrades = {}
+		for slot = 1, ModsConfig.SLOTS do
+			local id = s.kit[slot]
+			if
+				id ~= ""
+				and s.levels[slot] == "L1"
+				and Mods.isBuilt(id)
+				and table.find(offer.glitch, id)
+			then
+				table.insert(s.upgrades, card(id, slot, "G2"))
+			end
+		end
+		local first = s.upgrades[1]
+		s.ability = if first then first.key else nil
+		s.glitchReason = "glitchRound"
+		return first ~= nil
 	elseif typeof(offer) == "table" then
 		for _, id in offer do
 			local def = Mods.def(id)
@@ -443,7 +460,7 @@ local function deal(key: any)
 	local human = isPlayer(key)
 	local loadout = if human then PlayerData.mods(key) else nil
 	local deck = deckOf(loadout, human)
-	if human then
+	if human and not ownScript then -- (the practice lane deals powers whatever is in the deck)
 		pruneKit(s, loadout)
 	end
 	local plan = if human then DraftService.script() else nil

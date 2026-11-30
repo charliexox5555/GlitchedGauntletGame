@@ -133,6 +133,12 @@ local function keepPlainBody()
 	end
 end
 
+-- A copy of the plain standard body (the same rig and arms every fighter has), or nil while it isn't built.
+function CharacterService.plainClone(): Model?
+	local body = plainBody
+	return if body then body:Clone() else nil
+end
+
 -- How many hats and hair pieces `body` is short of its description: some assets didn't come.
 local function accessoriesMissing(body: Model, desc: HumanoidDescription): number
 	local ok, wanted = pcall(function()
