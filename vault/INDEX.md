@@ -261,6 +261,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `05 Production/ChatGPT Handoff - Badges 2026-11-29.md` (9.148 KB): badge names and descriptions, five icons and a 64 px review, ImageGen prompts, and Creator Hub upload and config steps
 - `05 Production/Playtests/2026-11-29 First Session.md` (5): what was tested (lane on a phone size, two solos meeting, purchase, tasks), what needs a phone or live servers, release copy
 - `05 Production/Playtests/2026-11-30 Loading and Funnel.md` (4): first live Onboarding_v4 data, the stuck practice cover (31%), queue wait, loading and frame rate fixes, what to watch
+- `05 Production/Deep Dive 2026-11-30.md` (4): benchmark numbers, Home signals, v4 worse than v3, quits by moment, verdict and stop line
 - `05 Production/Playtests/2026-11-29 Mobile and Loading Pass.md` (6): no hands / no gun after a death: cause, repro, fix and runs; draft on phones, task panel, touch movement and Deadeye numbers
 - `05 Production/Funnel Readout 2026-11-29.md` (9): Onboarding_v3 with 1,678 players: QPTR is lost on the page (16+ only, untrue description), players leave when the fight stops, the thumbnail's sniper isn't in the first session; ranked plan, page copy, targets
 - `05 Production/Fantasy and Retention Plan 2026-11-25.md` (12): live funnel break points (R1 fight, match 1 end, match 2, ad click→play), why the fantasy doesn't land, name options, ranked fixes and targets, sources
