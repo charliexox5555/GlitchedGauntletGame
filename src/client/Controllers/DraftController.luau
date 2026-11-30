@@ -53,7 +53,7 @@ local STATS: { { key: string, label: string, unit: string } } = {
 	{ key = "damage", label = "DAMAGE", unit = "" },
 	{ key = "slamDamage", label = "SLAM DMG", unit = "" },
 	{ key = "heal", label = "HEAL", unit = " HP" },
-	{ key = "hinder", label = "HINDER", unit = " S" },
+	{ key = "hinder", label = "SLOW", unit = " S" },
 	{ key = "reveal", label = "REVEAL", unit = " S" },
 	{ key = "peak", label = "PEAK", unit = " STUDS" },
 	{ key = "distance", label = "DISTANCE", unit = " STUDS" },

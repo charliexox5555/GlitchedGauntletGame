@@ -300,6 +300,17 @@ local function clearCards()
 	table.clear(entries)
 end
 
+-- Design px the grid starts at: TOP, or under the score bar where that sits lower (it drops below Roblox's buttons on
+-- small phones; Controllers/TopBarController BarFoot, screen px).
+local function gridTop(): number
+	local topBar = gui.Parent and gui.Parent:FindFirstChild("TopBar")
+	local foot = topBar and topBar:GetAttribute("BarFoot")
+	if typeof(foot) == "number" and gui.AbsoluteSize.Y > 0 then
+		return math.max(TOP, foot / gui.AbsoluteSize.Y * DESIGN.Y + GAP)
+	end
+	return TOP
+end
+
 -- 3 a row (2 x 2 for four, 3 x 3 for nine, else 4 a row), as big as fits
 -- under the top bar, centred.
 local function placeGrid(count: number)
@@ -307,7 +318,8 @@ local function placeGrid(count: number)
 	local rows = math.max(1, math.ceil(count / perRow))
 	local w = math.min(MAX_W, (WIDTH - (perRow - 1) * GAP) / perRow)
 	local h = w * ASPECT
-	local room = BOTTOM - TOP
+	local top = gridTop()
+	local room = BOTTOM - top
 	if rows * h + (rows - 1) * GAP > room then
 		h = (room - (rows - 1) * GAP) / rows
 		w = h / ASPECT
@@ -322,7 +334,7 @@ local function placeGrid(count: number)
 	local totalH = rows * h + (rows - 1) * GAP
 	cards.Size = UDim2.fromOffset(totalW, totalH)
 	-- In canvas fractions: the canvas is a fit canvas (Shared/UiLayout).
-	cards.Position = UDim2.fromScale(0.5, (TOP + math.max(0, (room - totalH) / 2)) / DESIGN.Y)
+	cards.Position = UDim2.fromScale(0.5, (top + math.max(0, (room - totalH) / 2)) / DESIGN.Y)
 end
 
 local function buildCards()
@@ -365,6 +377,7 @@ local function buildCards()
 			tiles = {},
 		}
 		title.Text = e.name
+		title.TextWrapped = false -- scaled text: a long name shrinks on a small tile (wrapped, it lost its end)
 		e.teams.Text = e.sizes
 		e.slash.BackgroundColor3 = e.color
 		setCut(card:FindFirstChild("Cut"), CARD_CUT, cell.X, cell.Y)
@@ -526,6 +539,21 @@ function MapVoteController.start()
 	cards = child(canvas, "Cards") :: Frame
 	grid = child(cards, "Grid") :: UIGridLayout
 	stage = child(canvas, "Stage") :: Frame
+
+	task.spawn(function()
+		local topBar = playerGui:WaitForChild("TopBar", 30)
+		if topBar then
+			topBar:GetAttributeChangedSignal("BarFoot"):Connect(function()
+				local count = 0
+				for _ in entries do
+					count += 1
+				end
+				if isOpen and count > 0 and shownChosen == "" then
+					placeGrid(count)
+				end
+			end)
+		end
+	end)
 
 	-- The world behind the vote blurs (ours, only while it's up).
 	local oldBlur = Lighting:FindFirstChild("MapVoteBlur")

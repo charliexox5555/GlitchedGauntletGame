@@ -17,6 +17,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `04 Tech/Code Map.md` (70): every Service/Controller, its remotes and attributes; pick code files from here
 - [Vault Map](04%20Tech/Vault%20Map.md) (4): `tools/vault_map.py`: section search, note outlines, link graph and vault health; why not an LLM knowledge graph (Graphify)
 - `04 Tech/Architecture.md` (18): repo layout, shot validation walkthrough, match system, test range, Rojo/Studio gotchas, code rules
+- [UI Notification Tray](02%20Art/UI%20Notification%20Tray.md) (2): the one tray: row sizes per device, stacking, where a gain came from, what stays silent
 - [Onboarding Funnel v4](04%20Tech/Onboarding%20Funnel%20v4.md) (3): the First Session funnel: 18 steps, fields, actual-outcome events, how to read it
 - [Onboarding Funnel v3](04%20Tech/Onboarding%20Funnel%20v3.md) (6): the owner's guide to the new-player funnel `Onboarding_v3`: where each funnel is in Creator Dashboard, all 27 steps and what a drop at each one points to, how it's built, the Studio check
 - `04 Tech/Loading and Performance 2026-11-27.md` (12): how a match map reaches a player (lobby → reserved server → map), the five failure causes found and fixed, 21 Studio match starts, cost per map (instances, meshes, server clone ms), client/server costs (boot, PlayerGui, streaming), phone test steps, findings routed to other workstreams
@@ -257,6 +258,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - [2026-11-21 Tempest-Strike Vandal Hold](05%20Production/Playtests/2026-11-21%20Tempest-Strike%20Vandal%20Hold.md): first-person hold, ADS and inspect check of the installed hero; AssetData row fix
 - [2026-11-21 Slipframe Guardian](05%20Production/Playtests/2026-11-21%20Slipframe%20Guardian.md): Match Studio hold, ADS, inspect reveal, firing, reload seat and interruption checks
 - `05 Production/Performance and Loading Audit 2026-11-26.md` (4): phone lag root cause (TopBar Fit fight with UiLayout), fixes, ranked loading and per-frame backlog
+- `05 Production/ChatGPT Handoff - Badges 2026-11-29.md` (3): the five badges: names, pictures, upload steps, where the ids go
 - `05 Production/Playtests/2026-11-29 First Session.md` (5): what was tested (lane on a phone size, two solos meeting, purchase, tasks), what needs a phone or live servers, release copy
 - `05 Production/Playtests/2026-11-29 Mobile and Loading Pass.md` (6): no hands / no gun after a death: cause, repro, fix and runs; draft on phones, task panel, touch movement and Deadeye numbers
 - `05 Production/Funnel Readout 2026-11-29.md` (9): Onboarding_v3 with 1,678 players: QPTR is lost on the page (16+ only, untrue description), players leave when the fight stops, the thumbnail's sniper isn't in the first session; ranked plan, page copy, targets

@@ -593,7 +593,7 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 			table.remove(data.buys.receipts)
 		end
 		return true
-	end, true)
+	end, true, "Purchase")
 	if not ok and why == "granted" then
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- an earlier attempt already gave it
 	end

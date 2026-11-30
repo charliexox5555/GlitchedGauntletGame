@@ -135,7 +135,7 @@ local defs: { [string]: ModDef } = {
 			G2 = {
 				-- Owner 2026-11-15: a second press of the Updraft key, not Crouch.
 				note = "Crash Down: press again mid-air to slam for 55 damage + Hinder in 11 studs",
-				card = "SLAM 55 DMG + HINDER · 11 STUDS",
+				card = "SLAM 55 DMG + SLOW · 11 STUDS",
 				behaviour = "Slam",
 				slamDamage = 55, -- enemies in sight of the landing (no self or team damage)
 				slamRadius = 11, -- studs from your root where you land
@@ -146,7 +146,7 @@ local defs: { [string]: ModDef } = {
 			},
 			G3 = {
 				note = "Crash Down: 75 slam damage, 1.5 s Hinder in 13 studs, and 2 charges",
-				card = "SLAM 75 DMG + 1.5 S HINDER · 2 CHARGES",
+				card = "SLAM 75 DMG + 1.5 S SLOW · 2 CHARGES",
 				slamDamage = 75,
 				slamRadius = 13,
 				slamHinder = 1.5, -- seconds of Hinder on everyone it hits
@@ -272,7 +272,7 @@ local defs: { [string]: ModDef } = {
 			-- Ice instead of fire (Services/ModWalls, Util/FrostWallFx).
 			G2 = {
 				note = "Frost Wall: 60-stud ice wall for 8 s; Hinders touching enemies 2.5 s",
-				card = "60-STUD ICE WALL (8 S) · HINDER 2.5 S",
+				card = "60-STUD ICE WALL (8 S) · SLOW 2.5 S",
 				behaviour = "Frost",
 				hinder = 2.5, -- seconds of Hinder (Config/StatusEffects), refreshed while they touch it
 				duration = 8,
@@ -280,7 +280,7 @@ local defs: { [string]: ModDef } = {
 			},
 			G3 = {
 				note = "Frost Wall: 2 Frost Walls per round, 3.5 s Hinder",
-				card = "2 FROST WALLS · HINDER 3.5 S",
+				card = "2 FROST WALLS · SLOW 3.5 S",
 				charges = 2,
 				hinder = 3.5,
 			},
@@ -301,7 +301,7 @@ local defs: { [string]: ModDef } = {
 		quickCast = "Primary",
 		levels = {
 			L1 = {
-				note = "Frost burst: everyone within 11 studs is Hindered for 3.5 s",
+				note = "Frost burst: everyone within 11 studs is slowed for 3.5 s",
 				cooldown = 0, -- 1 per round, no recharge
 				charges = 1,
 				throwSpeed = 108, -- LMB, javelin: flatter and faster than the Molly, ~115 studs at most (was 92: ~74)
@@ -645,8 +645,8 @@ local defs: { [string]: ModDef } = {
 			-- Toxic Cloud (glitched; Mods/Smoke → Toxic): a glitched green-magenta smoke. Enemies inside are Hindered
 			-- and burned every `tick`; G3 also shows them to your team while they're inside (you see in, they can't).
 			G2 = {
-				note = "Toxic Cloud: enemies inside are Hindered and take 18 damage/s",
-				card = "HINDER + 18 DMG/S INSIDE",
+				note = "Toxic Cloud: enemies inside are slowed and take 18 damage/s",
+				card = "SLOW + 18 DMG/S INSIDE",
 				behaviour = "Toxic",
 				hinder = 1.5, -- s, refreshed every tick they stay in
 				dps = 18,
@@ -797,7 +797,7 @@ local defs: { [string]: ModDef } = {
 			-- the impact can see, but you.
 			G2 = {
 				note = "Static: Hinders everyone in 11 studs for 2.8 s, recharges in 12 s",
-				card = "HINDER 2.8 S (11 STUDS) · 12 S CD",
+				card = "SLOW 2.8 S (11 STUDS) · 12 S CD",
 				behaviour = "Static",
 				hinder = 2.8,
 				radius = 11,
@@ -805,7 +805,7 @@ local defs: { [string]: ModDef } = {
 			},
 			G3 = {
 				note = "Static: 2 charges, 3.8 s Hinder over 14 studs",
-				card = "2 CHARGES · HINDER 3.8 S · 14 STUDS",
+				card = "2 CHARGES · SLOW 3.8 S · 14 STUDS",
 				hinder = 3.8,
 				radius = 14,
 				charges = 2,

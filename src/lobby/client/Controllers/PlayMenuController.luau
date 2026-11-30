@@ -491,16 +491,20 @@ local function updateBar()
 	local id = QueueState.mode()
 	local mode = QueueState.label(id)
 	local dots = string.rep(".", math.floor(elapsed * 2) % 4)
-	local left = math.ceil(QueueState.botFillAfter() - elapsed)
-	if id and Config.SHOW_BOT_FILL[id] then
-		-- Beginner says it straight: real players first, then bots in the empty seats (owner's handoff 2026-11-29)
-		barSub.Text = if left > 0
-			then string.format("%s  ·  FINDING PLAYERS  ·  BOTS FILL IN %d", mode, left)
-			else string.format("%s  ·  STARTING%s", mode, dots)
-	else
-		barSub.Text = string.format("%s  ·  FINDING PLAYERS%s", mode, dots)
-	end
+	barSub.Text = string.format("%s  ·  FINDING PLAYERS%s", mode, dots)
 	barSpin.Rotation = (os.clock() * 220) % 360
+end
+
+-- On a small phone the bar reaches the player list (its CANCEL was under it): the list steps aside while it shows.
+local function clearList(searching: boolean)
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	local screen = playerGui and playerGui:FindFirstChild("LobbyPlayerList")
+	local list = screen and screen:FindFirstChild("PlayerList", true)
+	if not (list and list:IsA("GuiObject")) then
+		return
+	end
+	local barEnd = bar.AbsolutePosition.X + bar.AbsoluteSize.X
+	list.Visible = not (searching and barEnd > list.AbsolutePosition.X)
 end
 
 -- Shown while searching and no menu or MATCH FOUND covers the screen.
@@ -513,6 +517,7 @@ local function placeBar()
 		return
 	end
 	barShown = want
+	clearList(want)
 	if want then
 		barMode.Text = QueueState.label(QueueState.mode(), true)
 		updateBar()

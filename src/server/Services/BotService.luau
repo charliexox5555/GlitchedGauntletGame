@@ -258,11 +258,6 @@ export type BotOptions = { name: string, level: number, plain: boolean? }
 local function newBot(team: number, options: BotOptions?): Bot
 	local name = if options then options.name else Identity.name(usedNames)
 	usedNames[name] = true
-	local plan = Context.plan
-	if not options and plan and BotsConfig.TAG_MODES[plan.mode] then
-		name = BotsConfig.TAG .. name
-		usedNames[name] = true
-	end
 	local level, skins, starterSkin, device = Identity.profile()
 	if options then
 		level, skins, starterSkin = options.level, {}, false
@@ -418,9 +413,6 @@ local function removeBot(bot: Bot)
 		bot.avatar:Destroy()
 	end
 	usedNames[bot.name] = nil
-	if string.sub(bot.name, 1, #BotsConfig.TAG) == BotsConfig.TAG then
-		usedNames[string.sub(bot.name, #BotsConfig.TAG + 1)] = nil
-	end
 	byKey[bot.key] = nil
 	aligns[bot] = nil
 	bot.seat:Destroy()

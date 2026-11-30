@@ -108,6 +108,7 @@ local function buildBody(desc: HumanoidDescription): Model?
 		end)
 		if ok and typeof(result) == "Instance" then
 			if #MatchBody.missingParts(result) == 0 then
+				MatchBody.clearTextures(result)
 				return result
 			end
 			result:Destroy() -- a body-part asset that failed comes back as a default limb

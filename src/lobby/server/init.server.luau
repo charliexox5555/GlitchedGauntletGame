@@ -10,6 +10,7 @@ local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 
 local MATCH_SERVICES: { [string]: boolean } = {
 	AdminService = true,
+	BadgeAwardService = true, -- wins and Glitched wins are saved on match servers
 	LockerService = true,
 	OnboardingService = true, -- the second favorite ask is during match 2
 	PlayerDataService = true,

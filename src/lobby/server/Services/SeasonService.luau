@@ -151,7 +151,7 @@ local function payLeftovers(player: Player)
 			return false, "nothing"
 		end
 		return true
-	end)
+	end, nil, "Season")
 	busy[player] = nil
 	if ok and #paid > 0 then
 		send(player, paid, true, true)
@@ -226,7 +226,7 @@ local function onRequest(player: Player, what: unknown, a: unknown, b: unknown)
 			end
 		end
 		return true
-	end)
+	end, nil, "Season")
 	busy[player] = nil
 	if not ok then
 		fail(player, why or "saving")

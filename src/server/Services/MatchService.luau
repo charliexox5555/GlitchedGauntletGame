@@ -1624,6 +1624,7 @@ local function reportOnboardingRound(round: number, done: boolean)
 	for _, player in Players:GetPlayers() do
 		if firstTimers[player.UserId] then
 			Telemetry.onboardingV3Round(player, round, done)
+			Telemetry.firstSessionRound(player, round, done)
 		end
 		if round == 1 and not done then
 			Telemetry.onboardingV3(player, Telemetry.V3.M2_STARTED)
@@ -1635,6 +1636,7 @@ local function reportOnboardingRound(round: number, done: boolean)
 				Telemetry.event(player, "MatchHumans", humans[1] + humans[2], `{mode} {sides}`)
 				Telemetry.firstSession(player, "live", sides)
 				Telemetry.firstSession(player, "live2", sides)
+				Telemetry.firstSession(player, "live3", sides)
 			end
 		end
 	end

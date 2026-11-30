@@ -92,9 +92,6 @@ return table.freeze({
 	-- Failure / Flooded results wait 2 / 10 s instead (Matchmaking/Launcher).
 	teleportAttempts = 4,
 	retryBackoff = { 1, 2, 4, 8 },
-	-- Modes whose searching bar says when bots fill the empty seats (with Config/Bots TAG_MODES; vault/01
-	-- Design/First Session.md). Others keep the plain FINDING PLAYERS line (owner 2026-11-22).
-	SHOW_BOT_FILL = { beginner = true } :: { [string]: boolean },
 	-- A player still here this long after their teleport started is returned
 	-- to the lobby state with a message.
 	teleportTimeout = 25,

@@ -126,7 +126,8 @@ local function flush(player: Player)
 			TaskService.pay(data, result)
 			payout = result
 			return true
-		end
+		end,
+		"Task"
 	)
 	inFlight -= 1
 	flushing[player] = nil

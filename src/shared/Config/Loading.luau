@@ -42,6 +42,8 @@ return table.freeze({
 	dataWait = 8,
 	-- Then the longest wait for your equipped gun skins to arrive (Shared/SkinStore), so none shows stock first.
 	skinWait = 4,
+	-- Longest wait for your own clothes, face and hair to download before the lobby opens.
+	lookWait = 4,
 	groundProbe = 40,
 	duelMin = 0.6, -- the pad-duel short version
 	duelMax = 8,

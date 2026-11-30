@@ -24,6 +24,7 @@ local RunService = game:GetService("RunService")
 
 local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 
 type Data = PlayerData.Data
@@ -163,12 +164,26 @@ end
 -- "update" (the save is from a newer build), "invalid".
 -- `queue`: wait (up to QUEUE_WAIT s) for a change in flight instead of "busy"
 -- (match results must not drop because a purchase was saving).
+-- `source` (Config/RewardSources): what the player's notification says a gain came from.
 local QUEUE_WAIT = 20
+
+local function tellSource(player: Player, source: string?, before: Data?, after: Data)
+	if not source or not before then
+		return
+	end
+	LobbyNet.event("RewardEvent"):FireClient(player, {
+		from = source,
+		coins = math.max(after.coins - before.coins, 0),
+		tickets = math.max(after.tickets - before.tickets, 0),
+	})
+end
+
 function PlayerDataService.transact(
 	player: Player,
 	txId: string,
 	change: Change,
-	queue: boolean?
+	queue: boolean?,
+	source: string?
 ): (boolean, string?)
 	local rec = records[player]
 	if not rec then
@@ -204,7 +219,9 @@ function PlayerDataService.transact(
 		while #data.tx > Inventory.TX_MEMORY do
 			table.remove(data.tx)
 		end
+		local before = rec.data
 		rec.data = data
+		tellSource(player, source, before, data)
 		PlayerData.publish(player, data)
 		changedEvent:Fire(player)
 		return true
@@ -216,7 +233,11 @@ function PlayerDataService.transact(
 		if not rec.settingsSeen then
 			rec.settings, rec.settingsSeen = seenSettings, true
 		end
+		local before = rec.data
 		rec.data = result
+		if not refused then
+			tellSource(player, source, before, result)
+		end
 		PlayerData.publish(player, result)
 		changedEvent:Fire(player)
 	end
@@ -234,11 +255,12 @@ end
 function PlayerDataService.transactUserId(
 	userId: number,
 	txId: string,
-	change: Change
+	change: Change,
+	source: string?
 ): (boolean, string?)
 	local player = Players:GetPlayerByUserId(userId)
 	if player and records[player] then
-		local ok, why = PlayerDataService.transact(player, txId, change, true)
+		local ok, why = PlayerDataService.transact(player, txId, change, true, source)
 		if ok or why ~= "saving" or records[player] then
 			return ok, why
 		end

@@ -491,6 +491,7 @@ end
 local DATA_WAIT = 8
 local SKIN_WAIT = 4
 local STREAM_WAIT = 8
+local LOOK_WAIT = 4
 local GROUND_PROBE = 40
 
 local function waitFor(check: () -> boolean, deadline: number): boolean
@@ -872,6 +873,19 @@ else
 		if not grounded then
 			warn("[Health] C loading: no floor under the spawn after streaming (continuing)")
 		end
+	end
+	-- Their own look (clothes, face, hair) is on this device before the screen opens, so nobody sees a bare body
+	-- dressing itself (owner 2026-11-29); capped, and it keeps loading after.
+	character = player.Character
+	if character then
+		local dressed = false
+		task.spawn(function()
+			pcall(ContentProvider.PreloadAsync, ContentProvider, { character :: Instance })
+			dressed = true
+		end)
+		waitFor(function()
+			return dressed
+		end, math.min(deadline, os.clock() + ((cfg :: any).lookWait or LOOK_WAIT)))
 	end
 	advance()
 	stage("lobby", "OPENING THE LOBBY")

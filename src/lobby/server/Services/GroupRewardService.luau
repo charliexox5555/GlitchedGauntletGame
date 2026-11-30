@@ -101,7 +101,7 @@ local function onClaim(player: Player)
 		end
 		data.buys.group = true
 		return true
-	end)
+	end, nil, "Group")
 	busy[player] = nil
 	if not player.Parent then
 		return

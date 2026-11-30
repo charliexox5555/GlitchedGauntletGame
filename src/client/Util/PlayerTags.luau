@@ -12,7 +12,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
-local BotsConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Bots)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
 local Config = require(ReplicatedStorage.Shared.Config.PlayerTags)
@@ -69,9 +68,7 @@ function PlayerTags.level(
 		text.ZIndex = z + 1
 	end
 	text.TextColor3 = WHITE
-	if fighter and string.sub(fighter.Name, 1, #BotsConfig.TAG) == BotsConfig.TAG then
-		text.Text = "BOT" -- a mode whose bots say so (Config/Bots TAG_MODES)
-	elseif fighter then
+	if fighter then
 		follow(chip, fighter, "Level", function()
 			local level = StateValues.get(fighter, "Level")
 			text.Text = "LV "

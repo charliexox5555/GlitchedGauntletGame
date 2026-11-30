@@ -161,7 +161,7 @@ local function buyCharmBox(player: Player, caseId: string, count: number)
 		data.coins -= price
 		data.items[def.id] = have + count
 		return true
-	end)
+	end, nil, "Shop")
 	if ok then
 		Telemetry.event(player, "Charm box coin purchase", count, caseId)
 		send(player, {
@@ -229,7 +229,7 @@ local function buyPowerPack(player: Player, count: number)
 		data.coins -= price
 		data.items[def.id] = have + count
 		return true
-	end)
+	end, nil, "Shop")
 	if ok then
 		Telemetry.event(player, "Power pack coin purchase", count)
 		send(player, {
@@ -286,7 +286,7 @@ local function buyCase(player: Player, caseId: string)
 		data.tickets -= price
 		data.items[def.id] = held + 1
 		return true
-	end)
+	end, nil, "Shop")
 	if ok then
 		Telemetry.event(player, "Ticket case purchased", 1, caseId)
 		send(player, { kind = "bought", item = def.id, count = 1, text = def.name })
@@ -467,7 +467,7 @@ local function openCase(player: Player, itemId: string, count: number, requestId
 		end
 		ticketsBack = data.tickets - before
 		return true
-	end)
+	end, nil, "Case")
 
 	if not ok then
 		refuse(if why == "noCase" then short else REASON_TEXT[why or ""] or "Couldn't open it")
@@ -476,6 +476,9 @@ local function openCase(player: Player, itemId: string, count: number, requestId
 	local first = rewards[1]
 	Telemetry.funnel(player, "Case opening", txId, 2, "Opening saved", caseId)
 	Telemetry.event(player, "Cases opened", count, caseId)
+	if caseId == POWER_CASE then
+		Telemetry.firstSession(player, "pack")
+	end
 	for _, r in rewards do
 		if r.power then
 			Telemetry.event(player, "Power granted", 1, r.power)
@@ -632,7 +635,7 @@ local function buyDaily(player: Player, slot: number)
 		table.insert(d.bought, slot)
 		got = { gun = p.gun, line = p.line }
 		return true
-	end)
+	end, nil, "Shop")
 	local g = got
 	if ok and g then
 		Telemetry.event(player, "Daily skin purchased", 1)
@@ -680,7 +683,7 @@ local function claimFree(player: Player, slot: number)
 		data.buys.free = true
 		got = { gun = p.gun, line = p.line }
 		return true
-	end)
+	end, nil, "Shop")
 	local g = got
 	if ok and g then
 		Telemetry.event(player, "Free daily skin claimed", 1)
@@ -714,7 +717,7 @@ local function devSkins(player: Player)
 			end
 		end
 		return true
-	end)
+	end, nil, "Studio")
 	send(
 		player,
 		if ok
@@ -739,7 +742,7 @@ local function devCoins(player: Player)
 	local ok, why = PlayerDataService.transact(player, PlayerDataService.newTxId(), function(data)
 		data.coins = math.min(data.coins + grant, Inventory.MAX_COINS)
 		return true
-	end)
+	end, nil, "Studio")
 	send(
 		player,
 		if ok

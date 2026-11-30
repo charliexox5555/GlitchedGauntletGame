@@ -12,7 +12,7 @@ Build: [First Session](../../01%20Design/First%20Session.md). Brief: [Claude Han
 | Four clients | matched 2 s after the fourth queued, 2 v 2, no bots |
 | Queue shapes (unit): solo, two solos, three, party + solo, party + party, four solos, solo + solo + party, 3v3 | pass. Solo + solo + party was a real gap (the solos took a side each), fixed |
 | Cancel and queue again | no ghost seat |
-| Alone | bar counts BOTS FILL IN 9…; match in 10.6 to 12 s |
+| Alone | match in 10.6 to 12 s (the bar's bot countdown was removed the same evening) |
 | Chosen gun in hand at GO | every round of the two-player match, and round 1 of 1v1 with the bought Prowler; secondary and back each way |
 | Elimination tasks | both players killed with both guns: 3 + 1 and 4 + 1 (primary + secondary), so the both-guns and secondary counters move. Kills are now credited to the gun that fired, not the one in hand |
 | First gun | 515 coins, Prowler 400; confirm double-tapped, charged once (115 left); equipped. KEEP HAVOC: no charge, not asked again |
@@ -51,16 +51,23 @@ Based on [Funnel Readout](../Funnel%20Readout%202026-11-29.md) §4; the live tex
 > 🔫 Your gun from round 1: rifles, SMGs, shotguns and snipers, plus a sidearm one switch away
 > ⚡ Powers: freeze rivals, dash, launch into the sky, throw fire
 > 🌀 Glitched cards that break the rules
-> 🎯 New here? A quick practice duel, then Beginner 2v2 with other players (bots fill empty seats and say BOT)
+> 🎯 New here? A quick practice duel, then Beginner 2v2
 > 🗺️ Vote on the map
 >
 > **PC:** WASD move · Space jump · Shift sprint · C or Ctrl slide / crouch · Left click fire · Right click aim · R reload · 1 2 3 weapons · Q E T powers · V quick melee
 > **Phone:** stick to move, drag to aim, buttons for fire, jump, slide, powers and weapons
 > **Controller:** RT fire · LT aim · X reload · Y switch weapon · LB, RB, D-pad up powers · L3 sprint · B slide / crouch · R3 quick melee
 
-Keep the closing line from the current description. If the BOT tag is turned off, drop "and say BOT".
+Keep the closing line from the current description.
 
-## Owner calls
-- **BOT tags and the bot countdown** (Beginner only) go against "players shouldn't be told who is a bot" (2026-11-22): keep, extend or turn off (`Config/Bots` TAG_MODES, `Lobby/Config` SHOW_BOT_FILL).
-- Frost's card says **Hindered**; the lane says **slowed**. Change the card's word?
-- "Taser": no such item in the game; which one was meant?
+## Owner's answers (2026-11-29, evening) and the last pass
+- **Bots:** never shown as bots. Tags and countdown removed; a bot with a blank portrait gets a real one (`Bots/Identity`).
+- **Frost:** every card and the status tray say SLOW / SLOWED instead of HINDER / HINDERED.
+- **"Taser"** was nothing; dropped.
+- **Fully black character on first load:** the skinned body's own textures are clear, and a clear texture draws **black** until Roblox has painted skin and clothes over it. Reproduced with loose limbs, then removed (`MatchBody.clearTextures`: server bodies, kept bodies, bots): an unpainted limb is now plain skin colour. A body with no Pants keeps its hip textures (underwear). The loading screen also waits up to 4 s for your clothes, face and hair (`Config/Loading` lookWait).
+- **Notifications:** one thin stacking tray with sources ([UI Notification Tray](../../02%20Art/UI%20Notification%20Tray.md)). Checked: admin gift (source shown), season CLAIM ALL (3 rows), daily login (popup only), Prowler unlock (Locker only), phone / iPad / desktop, under the searching bar.
+- **START FULL ONBOARDING** (admin panel, Utilities): starts the whole first session in 2.5 s; keeps the save's guns, gun levels, powers, coins, tasks, packs and progress in its own DataStore, and **RESTORE SAVE** puts them back (both pressed and checked). Not in the new-player funnels. Coins bought or items opened during the run are replaced by the restored ones.
+- **Overlaps fixed:** CANCEL under the player list while searching (small phones); the draft cards and the map vote under the score bar (small phones); map names cut (SNOWPEA); the coins over KNIFE in the Locker; gear and list buttons on the player list (short windows); PLAY's small line behind a callout; name tags in the wrong font; KEEP's wrong icon; Settings' stale "later update" line.
+- **Looked at on iPhone 7 size:** lobby, searching, practice, draft (2 and 3 cards), fight, vote, results, Locker (guns, powers, knife, confirm, unlocked), Shop daily, reward popup, pass, Backpack, Settings, Play menu. iPhone 17 Pro: lobby, draft. iPad: lobby, vote, draft. Test buttons ignored.
+- **Badges:** five, awarded by `BadgeAwardService`; ids come from [ChatGPT Handoff - Badges](../ChatGPT%20Handoff%20-%20Badges%202026-11-29.md). Studio printed Welcome, First Win.
+- **Onboarding_v4** printed in order on a fresh save, lane skipped, match lost: join, lane, loaded, control, lesson, lobby, moved, play, found, arrived, live, every round, saved (lost), back.

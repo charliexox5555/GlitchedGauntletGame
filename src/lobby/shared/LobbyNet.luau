@@ -159,6 +159,9 @@ export type CaseShowPayload = {
 	results: { CaseReward },
 }
 
+-- RewardEvent: from = Config/RewardSources id; the gain in coins and Tickets (0 or more).
+export type RewardEventPayload = { from: string, coins: number, tickets: number }
+
 export type AdminEventPayload = {
 	ok: boolean,
 	action: string,
@@ -192,6 +195,7 @@ local EVENTS = {
 	"RangeTravel", -- no payload: to the range from the lobby, or back (LobbyServer RangeService)
 	"RangeTargetEvent", -- server -> the shooter only: one of their air targets broke (LobbyServer Range/RangeTargets)
 	"TaskEvent", -- server -> one client: tasks they just finished (LobbyServer Services/TaskService)
+	"RewardEvent", -- server -> one client: where a gain came from (RewardEventPayload; PlayerDataService.transact)
 	"SeasonRequest", -- client -> server: season pass claims (LobbyServer Services/SeasonService)
 	"SeasonEvent", -- server -> one client: what a claim paid, or why it failed
 	"GroupRewardClaim", -- client -> server: claim the Free Rewards gift (LobbyServer Services/GroupRewardService)

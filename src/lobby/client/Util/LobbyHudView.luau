@@ -43,6 +43,7 @@ local Plates = require(script.Parent.Plates)
 local QueueState = require(script.Parent.QueueState)
 local Router = require(script.Parent.Router)
 local UiMotion = require(game:GetService("ReplicatedStorage").Shared.UiMotion) -- the one motion module
+local RewardToast = require(game:GetService("ReplicatedStorage").Shared.RewardToast)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local KM = UiMotion.M
 
@@ -52,7 +53,7 @@ local player = Players.LocalPlayer
 
 local NAVY, NAVY_HI = Color3.fromHex("27272A"), Color3.fromHex("39393C")
 local ALLY, GOLD = Color3.fromHex("3FE0F2"), Color3.fromHex("FFC83D")
-local RED, WHITE, INK = Color3.fromHex("FF4D5E"), Color3.new(1, 1, 1), Color3.fromHex("1A1A1D")
+local WHITE, INK = Color3.new(1, 1, 1), Color3.fromHex("1A1A1D")
 local MAX_ROWS = 8
 local ICON_SIZE, ICON_HOVER, LIFT = 74, 84, 10
 local TAG_UP = 104 -- the name tag's height while its item is hovered (it grows up behind the icon)
@@ -89,10 +90,6 @@ type State = {
 	playSub: TextLabel,
 	items: { [string]: TextButton },
 	callout: Frame,
-	toastPlate: Frame,
-	toastPop: UIScale,
-	toastKind: Frame,
-	toastLabel: TextLabel,
 	bottomHome: UDim2,
 	bottomShown: boolean,
 	topHomes: { [Frame]: UDim2 },
@@ -108,7 +105,6 @@ type State = {
 	inviteUntil: number,
 	playHover: boolean,
 	lastStatus: string,
-	toastToken: number,
 }
 
 local state: State? = nil
@@ -867,6 +863,7 @@ function LobbyHudView.guis(playerGui: Instance, wait: number): { [string]: Scree
 	return found
 end
 
+local LIST_GAP = 8 -- px between the top buttons and the player list
 -- Binds the lobby HUD's ScreenGuis (from `guis`).
 function LobbyHudView.bind(guis: { [string]: ScreenGui }): boolean
 	local gui = guis.LobbyBar
@@ -877,7 +874,10 @@ function LobbyHudView.bind(guis: { [string]: ScreenGui }): boolean
 	local head = child(list, "Head") :: Frame
 	local play = child(bottom, "Play") :: TextButton
 	local face = child(play, "Face") :: Frame
-	local plate = child(toast, "Plate") :: Frame
+	local plate = toast:FindFirstChild("Plate")
+	if plate and plate:IsA("GuiObject") then
+		plate.Visible = false -- the old message plate: messages are in the tray now (Shared/RewardToast)
+	end
 	local s: State = {
 		gui = gui,
 		topRight = topRight,
@@ -893,10 +893,6 @@ function LobbyHudView.bind(guis: { [string]: ScreenGui }): boolean
 		playSub = child(face, "Sub"),
 		items = {},
 		callout = child(bottom, "Callout"),
-		toastPlate = plate,
-		toastPop = child(plate, "Pop"),
-		toastKind = child(plate, "Kind"),
-		toastLabel = child(plate, "Label"),
 		bottomHome = bottom.Position,
 		bottomShown = true,
 		topHomes = {
@@ -915,7 +911,6 @@ function LobbyHudView.bind(guis: { [string]: ScreenGui }): boolean
 		inviteUntil = 0,
 		playHover = false,
 		lastStatus = "idle",
-		toastToken = 0,
 	}
 	state = s
 	Pivot.centre(s.invite) -- the invite popup pops from its centre
@@ -1032,6 +1027,38 @@ function LobbyHudView.bind(guis: { [string]: ScreenGui }): boolean
 	end)
 	LobbyNet.event("PartyEvent").OnClientEvent:Connect(onPartyEvent)
 	-- Tab shows / hides the player list, like Roblox's own
+	-- The list starts under the round buttons: they keep their size while it scales, and on a short window (a laptop)
+	-- the buttons sat on its header.
+	local listHome = s.list.Position
+	local function placeList()
+		if not s.topShown or s.list.Size.X.Offset <= 0 then
+			return
+		end
+		local scale = s.list.AbsoluteSize.X / s.list.Size.X.Offset
+		if scale <= 0 then
+			return
+		end
+		local under = s.topbar.AbsolutePosition.Y + s.topbar.AbsoluteSize.Y + LIST_GAP
+		local need = (under - s.topRight.AbsolutePosition.Y) / scale
+		s.list.Position = UDim2.new(
+			listHome.X,
+			UDim.new(listHome.Y.Scale, math.max(listHome.Y.Offset, math.ceil(need)))
+		)
+	end
+	local placing = false
+	local function queuePlace()
+		if not placing then
+			placing = true
+			task.delay(0.5, function() -- after a resize or the bars' slide has settled
+				placing = false
+				placeList()
+			end)
+		end
+	end
+	queuePlace()
+	guis.LobbyPlayerList:GetPropertyChangedSignal("AbsoluteSize"):Connect(queuePlace)
+	s.topbar:GetPropertyChangedSignal("AbsolutePosition"):Connect(queuePlace)
+
 	-- Tab, or the topbar's leaderboard button, shows / hides the list
 	local boardButton = child(s.topbar, "Leaderboard") :: TextButton
 	local boardIcon = child(child(boardButton, "Face"), "Icon") :: Frame
@@ -1284,41 +1311,9 @@ function LobbyHudView.intro()
 	end
 end
 
--- A short message at the top. kind: "error" (red) or "info" (cyan).
+-- A short message in the notification tray (Shared/RewardToast). kind: "error" (red), "success" or "info" (cyan).
 function LobbyHudView.toast(text: string, kind: string?)
-	local s = state
-	if not s then
-		return
-	end
-	s.toastToken += 1
-	local token = s.toastToken
-	local color = if kind == "error" then RED else ALLY
-	s.toastKind.BackgroundColor3 = color
-	local cap = s.toastKind:FindFirstChild("Cap")
-	if cap and cap:IsA("ImageLabel") then
-		cap.ImageColor3 = color
-	end
-	s.toastLabel.Text = string.upper(text)
-	s.toastPlate.Visible = true
-	-- centre-anchored so its pop grows from the middle (owner rule)
-	s.toastPlate.AnchorPoint = Vector2.new(0.5, 0.5)
-	local home = UDim2.fromOffset(350, 140 + 26) -- the plate is 52 tall (auto width)
-	s.toastPlate.Position = home + UDim2.fromOffset(0, -24)
-	s.toastPop.Scale = 0.9
-	tween(s.toastPlate, 0.4, { Position = home }, QUINT, OUT)
-	tween(s.toastPop, 0.4, { Scale = 1 }, QUINT, OUT)
-	task.delay(4, function()
-		if token ~= s.toastToken then
-			return
-		end
-		tween(s.toastPlate, 0.22, { Position = home + UDim2.fromOffset(0, -30) }, QUINT, IN)
-		local t = tween(s.toastPop, 0.22, { Scale = 0.6 }, QUINT, IN)
-		t.Completed:Once(function()
-			if token == s.toastToken then
-				s.toastPlate.Visible = false
-			end
-		end)
-	end)
+	RewardToast.message(text, kind)
 end
 
 -- Red count badges on the bar (0 hides). ids: Locker, Shop, Backpack, BattlePass, Settings.
@@ -1395,6 +1390,11 @@ placeCallout = function(s: State, animate: boolean)
 			popIn(pop, 0, 0.34)
 		end
 	end
+	-- the tag may sit over PLAY (owner); PLAY's small line never shows half behind it
+	local at = s.callout.Position.X.Offset
+	local half = s.callout.Size.X.Offset / 2
+	local play = s.play.Position.X.Offset + (0.5 - s.play.AnchorPoint.X) * s.play.Size.X.Offset
+	s.playSub.Visible = not (show and id ~= "Party" and math.abs(at - play) < half + 90)
 end
 
 function LobbyHudView.callout(id: string?, text: string?)

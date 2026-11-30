@@ -108,7 +108,6 @@ local function onEvent(payload: any)
 	sending = false
 	if payload.kind == "claimed" then
 		UiSfx.cue("Confirm")
-		LobbyHud.toast(`GIFT CLAIMED: {REWARD.coins} COINS + {itemName()}`, "info")
 	elseif payload.kind == "notMember" then
 		UiSfx.cue("PurchaseDenied")
 		status.Text = "JOIN THE GROUP FIRST, THEN CLAIM"

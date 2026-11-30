@@ -30,7 +30,7 @@ One cue: the PLAY bubble "Play Beginner 2v2". The player presses it; nothing que
 ## 3. Beginner 2v2: real people first
 
 - The same cross-server queue as every mode. Four start at once; two solos go one a side; a party stays together (two solos and a party of two are a full 2 v 2: `Matchmaker.packFull`); three are 2 v 1 + a bot; a lone player starts with bots once the oldest ticket has waited **10 s** (`Lobby/Config` beginner `fillAfter`, was 5).
-- **Bots say so:** "BOT " before the name everywhere in Beginner (`Config/Bots` `TAG_MODES`), and the searching bar counts down to the bot fill (`Lobby/Config` `SHOW_BOT_FILL`). This replaces the 2026-11-22 "don't say who is a bot" line **in Beginner only**; other modes are unchanged until the owner says.
+- **Nothing ever says who is a bot** (owner 2026-11-29, again: "you should never know that you're playing a bot"): plain names, LV, a face on the score bar, no countdown. The practice lane's rival is the one exception, it may look like a training dummy.
 - **One sequence for everyone in the match** (`MatchService.scriptIndex`): from the least experienced player. With someone's first match: round 1 deals Frost and Dash (Frost first: the lane taught it), round 2 a second power, round 3 the Glitched card; first to 4. Mixed groups play the same rounds and cards; a power not in someone's deck drops out of their cards.
 - A round counts as human-opposed only if a real player on the other side has their fighter on their own screen when it goes live (`MatchHumans` event, "1v1" = one human each side).
 

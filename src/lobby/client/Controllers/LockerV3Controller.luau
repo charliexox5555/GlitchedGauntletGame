@@ -1811,22 +1811,41 @@ local function fit()
 		Ui.wide = wide
 		set(left, "Guns", "Visible", mode == "guns" and not (stripMode ~= "none" and wide))
 	end
-	-- the title + tabs: centred, slid right if their left end reaches Roblox's buttons
+	-- the title + tabs: centred, slid (and on a small phone made smaller) to sit between Roblox's buttons and the
+	-- coins (2026-11-29: the coins covered KNIFE on a 667 px phone)
 	local topX = 0
 	local title = top:FindFirstChild("Title")
-	if title and title:IsA("TextLabel") and barRight > 0 then
+	local tabs = top:FindFirstChild("Tabs")
+	if title and title:IsA("TextLabel") and tabs and tabs:IsA("GuiObject") then
 		local slack = title.AbsoluteSize.X - title.TextBounds.X
 		local alignShift = if title.TextXAlignment == Enum.TextXAlignment.Right
 			then slack
 			elseif title.TextXAlignment == Enum.TextXAlignment.Center then slack / 2
 			else 0
-		local centredLeft = gui.AbsolutePosition.X + size.X / 2 - top.AbsoluteSize.X / 2
-		local shifted = top.AbsolutePosition.X - centredLeft -- the slide this function gave it last time
-		local textLeft = title.AbsolutePosition.X + alignShift - shifted
-		local reach = barRight + EDGE_GAP - (textLeft - gui.AbsolutePosition.X)
-		if reach > 0 then
-			topX = reach
+		local middle = gui.AbsolutePosition.X + size.X / 2
+		local shifted = top.AbsolutePosition.X - (middle - top.AbsoluteSize.X / 2) -- the slide it has now
+		local from = title.AbsolutePosition.X + alignShift - shifted - middle
+		local to = tabs.AbsolutePosition.X - shifted - middle
+		for _, tab in tabs:GetChildren() do
+			if tab:IsA("GuiObject") and tab.Visible then
+				to = math.max(to, tab.AbsolutePosition.X + tab.AbsoluteSize.X - shifted - middle)
+			end
 		end
+		local least = gui.AbsolutePosition.X
+			- middle
+			+ (if barRight > 0 then barRight + EDGE_GAP else padL)
+		local most = gui.AbsolutePosition.X + size.X - padR - EDGE_GAP - middle
+		local coinsPlate = topRight and topRight:FindFirstChild("Coins")
+		if coinsPlate and coinsPlate:IsA("GuiObject") and coinsPlate.Visible then
+			most = coinsPlate.AbsolutePosition.X - EDGE_GAP - middle
+		end
+		local k = math.clamp((most - least) / math.max(to - from, 1), 0.5, 1)
+		local topFit = top:FindFirstChild("Fit")
+		if k < 1 and topFit and topFit:IsA("UIScale") then
+			topFit.Scale = sb * k
+		end
+		local low = least - from * k
+		topX = math.clamp(0, low, math.max(low, most - to * k))
 	end
 	place(top, UDim2.new(0.5, topX, 0, padT))
 	local box = confirmFrame and confirmFrame:FindFirstChild("Box")
@@ -2667,6 +2686,7 @@ function LockerV3Controller.start()
 			set(lockedPanel, "Unlock.Try.Title", "Text", `Keep {mine}`)
 			set(lockedPanel, "Unlock.Try.Sub", "Text", "Save your coins for later")
 			set(lockedPanel, "Unlock.Try.Button.Label", "Text", "KEEP")
+			set(lockedPanel, "Unlock.Try.Button.Icon", "Visible", false) -- (the trial's target)
 			Ui.OnbHighlight.focus(
 				"Locker",
 				find(lockedPanel, "Unlock.Buy.Button") :: GuiObject,

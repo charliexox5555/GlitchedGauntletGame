@@ -54,6 +54,32 @@ function MatchBody.missingParts(model: Model): { string }
 	return missing
 end
 
+-- Takes the skinned body's own textures off (owner 2026-11-29: "your whole character is fully black" on joining).
+-- They are clear almost everywhere; until Roblox has painted skin and clothes over them (first join, slow phone) the
+-- clear areas draw BLACK. With none, an unpainted limb is simply its skin colour, and the painted body is the same.
+-- What they do hold is plain underwear, so a body with no Pants keeps the hip pieces'.
+local HIP_PARTS = { LowerTorso = true, LeftUpperLeg = true, RightUpperLeg = true }
+function MatchBody.clearTextures(model: Model)
+	if not MatchBody.usesSkinnedBody() then
+		return
+	end
+	local pants = model:FindFirstChildOfClass("Pants") ~= nil
+	for _, names in S15_SLOT_PARTS do
+		for _, name in names do
+			local part = model:FindFirstChild(name)
+			if
+				part
+				and part:IsA("MeshPart")
+				and part.TextureID ~= ""
+				and (pants or not HIP_PARTS[name])
+				and not part:FindFirstChildOfClass("SurfaceAppearance")
+			then
+				part.TextureID = ""
+			end
+		end
+	end
+end
+
 -- The standard description, built fresh (never trusting a client) and
 -- copying only what Config/Avatar keeps from `own` (the player's own
 -- description; nil for bots and dummies).
@@ -624,8 +650,19 @@ local function finishSkinnedBody(model: Model)
 	for _, part in model:GetChildren() do
 		smoothPart(part)
 	end
+	MatchBody.clearTextures(model)
 	-- An ApplyDescription (the head swap below, a later outfit change) rebuilds parts.
-	model.ChildAdded:Connect(smoothPart)
+	local clearing = false
+	model.ChildAdded:Connect(function(child)
+		smoothPart(child)
+		if child:IsA("MeshPart") and not clearing then
+			clearing = true
+			task.defer(function()
+				clearing = false
+				MatchBody.clearTextures(model)
+			end)
+		end
+	end)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local head = model:FindFirstChild("Head")
 	if humanoid and head and head:IsA("BasePart") and oversized(head.Size) then

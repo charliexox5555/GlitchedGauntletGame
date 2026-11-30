@@ -145,9 +145,14 @@ local function onStep(player: Player, key: unknown)
 			reject("calloutNotDue")
 			return
 		end
-		if step == Telemetry.V3.LOCKER_SHOWN then
-			Telemetry.firstSession(player, "offer")
-		end
+		Telemetry.firstSession(
+			player,
+			if step == Telemetry.V3.LOCKER_SHOWN then "offer" else "locker"
+		)
+	elseif step == Telemetry.V3.LOADING_CLOSED then
+		Telemetry.firstSession(player, "loaded")
+	elseif step == Telemetry.V3.FIRST_MOVE and PlayZone.get(player) == "Lobby" then
+		Telemetry.firstSession(player, "moved")
 	end
 	Telemetry.onboardingV3(player, step)
 end
@@ -240,6 +245,7 @@ function OnboardingService.start()
 			Telemetry.firstSession(player, "back", nil, data.prog.matches)
 			if data.prog.matches >= 2 then
 				Telemetry.onboardingV2(player, Telemetry.V2.LOBBY_AFTER_MATCH_2)
+				Telemetry.firstSession(player, "back2", nil, data.prog.matches)
 			end
 		end
 	end

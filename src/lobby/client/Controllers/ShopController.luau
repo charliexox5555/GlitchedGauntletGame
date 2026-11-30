@@ -3083,7 +3083,7 @@ function ShopController.start()
 		elseif p.kind == "opened" then
 			return -- a case opening: the Backpack shows it (Controllers/BackpackController)
 		elseif p.kind == "coins" then
-			LobbyHud.toast(p.text or "Coins added", "success")
+			return -- (Studio grants: the tray shows them)
 		elseif (p.kind == "skin" or p.kind == "free") and p.gun and p.line then
 			celebrateSkin(p.gun, p.line)
 		elseif p.kind == "robux" then

@@ -677,25 +677,12 @@ local function onSeasonEvent(payload: unknown)
 					end)
 				end
 			end
-			if not e.all then
-				LobbyHud.toast(
-					"You've earned "
-						.. (
-							if r.kind == "Coins"
-								then string.format("%s COINS", commas(r.amount or 0))
-								elseif (r.amount or 1) > 1 then `x{r.amount} {r.name}`
-								else "x1 " .. r.name
-						),
-					"info"
-				)
-			end
 		end
-		if e.all then
+		-- (the tray names each reward: RewardToastController, "Season Pass")
+		if e.all and e.ended then
 			local n = #e.rewards
 			LobbyHud.toast(
-				if e.ended
-					then `The season ended: {n} reward{if n == 1 then "" else "s"} you reached were added`
-					else `Claimed {n} reward{if n == 1 then "" else "s"}`,
+				`The season ended: {n} reward{if n == 1 then "" else "s"} you reached were added`,
 				"success"
 			)
 		end

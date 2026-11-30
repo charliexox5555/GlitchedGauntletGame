@@ -1,11 +1,13 @@
 --!strict
 -- Watches replicated PlayerData rewards (coins, tickets, items/cases/packs, guns, powers,
--- skins, charms, titles) and fires top-center RewardToast banners with SFX whenever the player
--- earns or unlocks something, while skipping initial join load and 3D case/pack openings.
+-- skins, charms, titles) and puts a row in the notification tray (Shared/RewardToast) for each gain, with where it
+-- came from (RewardEvent, Config/RewardSources). Skips the join load, case/pack openings, and every source whose own
+-- screen already shows the gain (`silent`), so nothing is said twice.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local CharmsConfig = require(ReplicatedStorage.Shared.Config.Charms)
 local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
 local LobbyCatalog = require(ReplicatedStorage.Lobby.ShopCatalog)
@@ -13,6 +15,7 @@ local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local Mods = require(ReplicatedStorage.Shared.Mods)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+local RewardSources = require(ReplicatedStorage.Shared.Config.RewardSources)
 local RewardToast = require(ReplicatedStorage.Shared.RewardToast)
 local SkinArt = require(ReplicatedStorage.Shared.SkinArt)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
@@ -37,43 +40,10 @@ type Snapshot = {
 
 local baseline: Snapshot? = nil
 local diffThread: thread? = nil
-local suppressedCoins = 0
-local suppressedTickets = 0
-local suppressedTitles: { [string]: number } = {}
-
-function RewardToastController.suppress(coins: number?, tickets: number?, title: string?)
-	if coins and coins > 0 then
-		suppressedCoins += coins
-		task.delay(3, function()
-			suppressedCoins = math.max(0, suppressedCoins - coins)
-		end)
-	end
-	if tickets and tickets > 0 then
-		suppressedTickets += tickets
-		task.delay(3, function()
-			suppressedTickets = math.max(0, suppressedTickets - tickets)
-		end)
-	end
-	if title and title ~= "" then
-		suppressedTitles[title] = (suppressedTitles[title] or 0) + 1
-		task.delay(3, function()
-			local left = (suppressedTitles[title] or 0) - 1
-			suppressedTitles[title] = if left > 0 then left else nil
-		end)
-	end
-end
-
-local function commas(n: number): string
-	local s = tostring(math.max(0, math.floor(n)))
-	while true do
-		local nextStr, k = string.gsub(s, "^(%d+)(%d%d%d)", "%1,%2")
-		s = nextStr
-		if k == 0 then
-			break
-		end
-	end
-	return s
-end
+-- Gains the server has named since the last look (RewardEvent), and how long one waits for its data to show up.
+type Named = { from: string, coins: number, tickets: number, at: number }
+local named: { Named } = {}
+local NAMED_LIFE = 3
 
 local function skinKey(gunId: string, line: string): string
 	return gunId .. "\0" .. line
@@ -136,60 +106,100 @@ local function processDiff()
 	local now = capture()
 	baseline = now
 	if not prev or isOpeningCase() then
+		table.clear(named)
 		return
 	end
 
-	local coinDelta = now.coins - prev.coins
-	if coinDelta > 0 and suppressedCoins > 0 then
-		local take = math.min(coinDelta, suppressedCoins)
-		coinDelta -= take
-		suppressedCoins -= take
+	-- What the server said about these gains.
+	local told = named
+	named = {}
+	local loud: string? = nil -- the source of the things that aren't coins or Tickets
+	local silent = false
+	for i = #told, 1, -1 do
+		if os.clock() - told[i].at > NAMED_LIFE then
+			table.remove(told, i)
+		end
 	end
-	if coinDelta > 0 then
-		local amt = commas(coinDelta)
+	for _, t in told do
+		local source = RewardSources[t.from]
+		if source and source.silent then
+			silent = true
+		elseif source then
+			loud = source.label
+		end
+	end
+
+	local function pay(delta: number, field: string, row: (amount: number, from: string?) -> ())
+		for _, t in told do
+			local part = math.min((t :: any)[field], delta)
+			local source = RewardSources[t.from]
+			if part > 0 then
+				delta -= part
+				if source and not source.silent then
+					row(part, source.label)
+				end
+			end
+		end
+		if delta > 0 and not silent then
+			row(delta, loud)
+		end
+	end
+	pay(now.coins - prev.coins, "coins", function(amount, from)
 		RewardToast.push({
-			title = "Coins Earned",
-			subtitle = `You've earned +{amt} Coins!`,
-			leftIcon = LobbyCatalog.ART.coinStack,
+			text = "Coins",
+			amount = amount,
+			from = from,
+			key = "coins\0" .. (from or ""),
 			icon = LobbyCatalog.ART.coin,
-			badge = "+" .. amt,
 			accent = UiStyle.COLOR.primary,
 			sound = "RewardCoinTick",
 		})
-	end
-
-	local ticketDelta = now.tickets - prev.tickets
-	if ticketDelta > 0 and suppressedTickets > 0 then
-		local take = math.min(ticketDelta, suppressedTickets)
-		ticketDelta -= take
-		suppressedTickets -= take
-	end
-	if ticketDelta > 0 then
-		local word = if ticketDelta == 1 then "Ticket" else "Tickets"
+	end)
+	pay(now.tickets - prev.tickets, "tickets", function(amount, from)
 		RewardToast.push({
-			title = word .. " Earned",
-			subtitle = `You've earned ×{ticketDelta} {word}!`,
+			text = if amount == 1 then "Ticket" else "Tickets",
+			amount = amount,
+			from = from,
+			key = "tickets\0" .. (from or ""),
 			icon = LobbyCatalog.ART.ticket,
-			badge = `×{ticketDelta}`,
 			accent = UiStyle.COLOR.primary,
 			sound = "RewardCollect",
 		})
+	end)
+	if silent and not loud then
+		return -- its own screen shows what came
 	end
 
 	for id, count in now.items do
 		local delta = count - (prev.items[id] or 0)
 		if delta > 0 then
 			local def = Inventory.ITEMS[id]
-			local name = if def then def.name else id
 			RewardToast.push({
-				title = name,
-				subtitle = `You've received ×{delta} {name}!`,
+				text = if def then def.name else id,
+				amount = delta,
+				from = loud,
+				key = `item\0{id}\0{loud or ""}`,
 				icon = if def then def.icon else nil,
-				badge = `×{delta}`,
 				accent = UiStyle.COLOR.primary,
 				sound = "RewardCollect",
 			})
 		end
+	end
+
+	local function unlocked(
+		one: string?,
+		many: string,
+		count: number,
+		icon: string?,
+		accent: Color3?
+	)
+		RewardToast.push({
+			text = one or `{count} {many}`,
+			from = loud,
+			icon = icon,
+			accent = accent or UiStyle.COLOR.info,
+			sound = "RewardRare",
+		})
 	end
 
 	local newGuns: { string } = {}
@@ -198,27 +208,14 @@ local function processDiff()
 			table.insert(newGuns, id)
 		end
 	end
-	if #newGuns == 1 then
-		local id = newGuns[1]
-		local w = Weapons.get(id)
-		local name = if w then w.displayName else id
-		RewardToast.push({
-			title = "Gun Unlocked",
-			subtitle = `You've unlocked {name}!`,
-			icon = Theme.GUN[id],
-			badge = "NEW",
-			accent = UiStyle.COLOR.info,
-			sound = "RewardRare",
-		})
-	elseif #newGuns > 1 then
-		RewardToast.push({
-			title = "Guns Unlocked",
-			subtitle = `You've unlocked ×{#newGuns} Guns!`,
-			icon = Theme.GUN[newGuns[1]],
-			badge = `×{#newGuns}`,
-			accent = UiStyle.COLOR.info,
-			sound = "RewardRare",
-		})
+	if #newGuns > 0 then
+		local w = Weapons.get(newGuns[1])
+		unlocked(
+			if #newGuns == 1 then `{if w then w.displayName else newGuns[1]} unlocked` else nil,
+			"guns unlocked",
+			#newGuns,
+			Theme.GUN[newGuns[1]]
+		)
 	end
 
 	local newMods: { string } = {}
@@ -227,31 +224,15 @@ local function processDiff()
 			table.insert(newMods, id)
 		end
 	end
-	if #newMods == 1 then
-		local id = newMods[1]
-		local def = Mods.def(id)
-		local name = if def then def.name else id
-		local accent = if def
-			then Theme.ROLE[def.role] or UiStyle.COLOR.info
-			else UiStyle.COLOR.info
-		RewardToast.push({
-			title = "Power Unlocked",
-			subtitle = `You've unlocked {name}!`,
-			icon = if def then def.icon else nil,
-			badge = "NEW",
-			accent = accent,
-			sound = "RewardRare",
-		})
-	elseif #newMods > 1 then
-		local first = Mods.def(newMods[1])
-		RewardToast.push({
-			title = "Powers Unlocked",
-			subtitle = `You've unlocked ×{#newMods} Powers!`,
-			icon = if first then first.icon else nil,
-			badge = `×{#newMods}`,
-			accent = UiStyle.COLOR.info,
-			sound = "RewardRare",
-		})
+	if #newMods > 0 then
+		local def = Mods.def(newMods[1])
+		unlocked(
+			if #newMods == 1 then `{if def then def.name else newMods[1]} unlocked` else nil,
+			"powers unlocked",
+			#newMods,
+			if def then def.icon else nil,
+			if def and #newMods == 1 then Theme.ROLE[def.role] else nil
+		)
 	end
 
 	local newSkins: { { gun: string, line: string } } = {}
@@ -263,28 +244,15 @@ local function processDiff()
 			end
 		end
 	end
-	if #newSkins == 1 then
-		local s = newSkins[1]
-		local w = Weapons.get(s.gun)
-		local gunName = if w then w.displayName else s.gun
-		RewardToast.push({
-			title = "New Skin",
-			subtitle = `You've received {s.line} {gunName}!`,
-			icon = SkinArt.portrait(s.gun, s.line) or Theme.GUN[s.gun],
-			badge = "NEW",
-			accent = UiStyle.COLOR.info,
-			sound = "RewardRare",
-		})
-	elseif #newSkins > 1 then
-		local s = newSkins[1]
-		RewardToast.push({
-			title = "New Skins",
-			subtitle = `You've received ×{#newSkins} new Skins!`,
-			icon = SkinArt.portrait(s.gun, s.line) or Theme.GUN[s.gun],
-			badge = `×{#newSkins}`,
-			accent = UiStyle.COLOR.info,
-			sound = "RewardRare",
-		})
+	if #newSkins > 0 then
+		local skin = newSkins[1]
+		local w = Weapons.get(skin.gun)
+		unlocked(
+			if #newSkins == 1 then `{skin.line} {if w then w.displayName else skin.gun}` else nil,
+			"new skins",
+			#newSkins,
+			SkinArt.portrait(skin.gun, skin.line) or Theme.GUN[skin.gun]
+		)
 	end
 
 	local charmCount = 0
@@ -297,54 +265,31 @@ local function processDiff()
 		end
 	end
 	if charmCount > 0 then
-		if singleCharmId and singleCharmId ~= "" then
-			local cdef = CharmsConfig.DEFS[singleCharmId]
-			local name = if cdef then cdef.name else singleCharmId
-			RewardToast.push({
-				title = "New Charm",
-				subtitle = `You've received {name}!`,
-				badge = `×{charmCount}`,
-				accent = if cdef then cdef.accent else UiStyle.COLOR.success,
-				sound = "RewardRare",
-			})
-		else
-			RewardToast.push({
-				title = "New Charms",
-				subtitle = `You've received ×{charmCount} Charms!`,
-				badge = `×{charmCount}`,
-				accent = UiStyle.COLOR.success,
-				sound = "RewardRare",
-			})
-		end
+		local id = singleCharmId
+		local cdef = if id and id ~= "" then CharmsConfig.DEFS[id] else nil
+		unlocked(
+			if id and id ~= "" then `{if cdef then cdef.name else id} charm` else nil,
+			"charms",
+			charmCount,
+			nil,
+			if cdef then cdef.accent else UiStyle.COLOR.success
+		)
 	end
 
 	local newTitles: { string } = {}
 	for name in now.titles do
 		if not prev.titles[name] then
-			local count = suppressedTitles[name] or 0
-			if count > 0 then
-				suppressedTitles[name] = if count > 1 then count - 1 else nil
-			else
-				table.insert(newTitles, name)
-			end
+			table.insert(newTitles, name)
 		end
 	end
-	if #newTitles == 1 then
-		RewardToast.push({
-			title = "Title Unlocked",
-			subtitle = `You've unlocked the {newTitles[1]} title!`,
-			badge = "NEW",
-			accent = UiStyle.COLOR.primary,
-			sound = "RewardRare",
-		})
-	elseif #newTitles > 1 then
-		RewardToast.push({
-			title = "Titles Unlocked",
-			subtitle = `You've unlocked ×{#newTitles} Titles!`,
-			badge = `×{#newTitles}`,
-			accent = UiStyle.COLOR.primary,
-			sound = "RewardRare",
-		})
+	if #newTitles > 0 then
+		unlocked(
+			if #newTitles == 1 then `{newTitles[1]} title` else nil,
+			"titles unlocked",
+			#newTitles,
+			nil,
+			UiStyle.COLOR.primary
+		)
 	end
 end
 
@@ -355,7 +300,7 @@ local function scheduleDiff()
 	if diffThread then
 		pcall(task.cancel, diffThread)
 	end
-	diffThread = task.delay(0.2, processDiff)
+	diffThread = task.delay(0.25, processDiff)
 end
 
 local function resetBaseline()
@@ -363,9 +308,7 @@ local function resetBaseline()
 		pcall(task.cancel, diffThread)
 		diffThread = nil
 	end
-	suppressedCoins = 0
-	suppressedTickets = 0
-	table.clear(suppressedTitles)
+	table.clear(named)
 	if PlayerData.ready(player) then
 		baseline = capture()
 	else
@@ -385,6 +328,18 @@ end
 function RewardToastController.init() end
 
 function RewardToastController.start()
+	LobbyNet.event("RewardEvent").OnClientEvent:Connect(function(p: LobbyNet.RewardEventPayload)
+		if typeof(p) ~= "table" or typeof(p.from) ~= "string" then
+			return
+		end
+		table.insert(named, {
+			from = p.from,
+			coins = if typeof(p.coins) == "number" then p.coins else 0,
+			tickets = if typeof(p.tickets) == "number" then p.tickets else 0,
+			at = os.clock(),
+		})
+		scheduleDiff()
+	end)
 	StateValues.changed(player, "Coins"):Connect(scheduleDiff)
 	StateValues.changed(player, "Tickets"):Connect(scheduleDiff)
 	for _, valueName in

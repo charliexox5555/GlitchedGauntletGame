@@ -277,7 +277,11 @@ function OnboardingController.start()
 				table.clear(conns)
 				return
 			end
-			if (humanoid.MoveDirection.Magnitude > 0.1 or humanoid.Jump) and ready() then
+			if
+				(humanoid.MoveDirection.Magnitude > 0.1 or humanoid.Jump)
+				and PlayZone.get(player) == "Lobby" -- (not the practice lane)
+				and ready()
+			then
 				sendStep("moved")
 				check()
 			end

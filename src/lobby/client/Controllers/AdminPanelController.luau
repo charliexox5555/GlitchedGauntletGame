@@ -1748,7 +1748,7 @@ function AdminPanelController.start()
 	local onbCard = makeSectionCard(utilPage, "QUICK MATCH & ONBOARDING", C.mint, 4)
 	label({
 		parent = onbCard,
-		text = "Launch an instant in-lobby bot match (no save wipe) or test onboarding.",
+		text = "Instant match, or the first session (RESTORE brings your save back).",
 		size = 11,
 		color = C.sub,
 		pos = UDim2.fromOffset(0, 22),
@@ -1802,11 +1802,24 @@ function AdminPanelController.start()
 		text = "START FULL ONBOARDING",
 		bg = C.mint,
 		fg = C.darkText,
-		size = UDim2.new(1, 0, 1, 0),
+		size = UDim2.new(0.6, -4, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
 			send("startOnboarding")
+		end,
+	})
+	button({
+		parent = onbRow,
+		text = "RESTORE SAVE",
+		bg = C.surface,
+		fg = C.mint,
+		border = C.mint,
+		size = UDim2.new(0.4, -4, 1, 0),
+		textSize = 11,
+		font = FONT_HEAVY,
+		onClick = function()
+			send("restoreOnboarding")
 		end,
 	})
 	if RunService:IsStudio() then

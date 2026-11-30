@@ -3,7 +3,7 @@
 Quick capture. Move items into the Game Plan or a fix list when they're scheduled.
 
 ## 🐛 Bugs
-- **2026-11-29, small UI overlaps seen in the first-session runs (open):** the Locker's KNIFE tab sits under the coins plate on an iPhone 7 size; the touch throw hint touches CANCEL; the Locker's NEW GUN chip touches PLAY's second line; KEEP HAVOC's icon is a crosshair; long "BOT " names cut off in the phone kill feed.
+- **2026-11-29, left open:** the touch throw hint touches CANCEL; the Backpack says CLICK on a phone; the Locker's title row shifts a little when its tab changes on a 667 px phone.
 - **Fixed 2026-11-29:** dead, loading screen, then no hands, no gun and no picks for the round (owner, live, phone and PC): [cause, repro and fix](Playtests/2026-11-29%20Mobile%20and%20Loading%20Pass.md#1-no-hands-no-gun-the-big-one).
 - **Fixed 2026-11-28:** bots stalling in Roam on Arena and BigArena ([what and numbers](Playtests/2026-11-28%20Bot%20Skill,%20Guns%20and%20Mobile%20Aim.md#stalled-bots-fixed)).
 - **2026-11-28, put back at the spawn mid-fight (Pier, live), wrong facing at the start, void behind the vote.** **Fixed**: bodies are built once and cloned (a late Roblox load had replaced the fighter), first look set, solid backdrop until the fighter stands. Studio-tested; live check after the next publish. [Loading and Performance](../04%20Tech/Loading%20and%20Performance%202026-11-27.md#kept-bodies-solid-backdrop-start-facing-2026-11-28-after-the-first-publish-of-the-above)

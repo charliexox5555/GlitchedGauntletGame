@@ -16,6 +16,7 @@ local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
+local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 
@@ -75,6 +76,9 @@ local function start(player: Player, replay: boolean): boolean
 			Telemetry.firstSession(player, reached)
 		end
 	end, function(outcome: string)
+		if outcome == "done" and player.Parent == Players then
+			BadgeAwardService.award(player, "Practice") -- a replay earns it too
+		end
 		if replay or player.Parent ~= Players then
 			return
 		end
@@ -83,6 +87,7 @@ local function start(player: Player, replay: boolean): boolean
 			if outcome == "skip" then
 				Telemetry.firstSession(player, "skip")
 			end
+			Telemetry.firstSession(player, "lobby")
 			save(player, outcome)
 		elseif outcome == "failed" then
 			Telemetry.firstSession(player, "lesson", "failed") -- the save keeps "new": it is offered again next join

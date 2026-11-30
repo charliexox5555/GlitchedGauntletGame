@@ -7,7 +7,7 @@
 local ServerStorage = game:GetService("ServerStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
-local RUBIK = "rbxasset://fonts/families/Rubik.json"
+local RUBIK = "rbxassetid://12187365977"
 local BADGE = "rbxassetid://134852137458210" -- art-source/ui/nametag/level_badge.png
 local FLAME = "rbxassetid://73282136637340" -- art-source/ui/streak/streak_icon.png
 local GOLD = Color3.fromHex("FFC83D")

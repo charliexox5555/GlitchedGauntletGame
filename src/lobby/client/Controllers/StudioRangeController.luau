@@ -41,7 +41,7 @@ function StudioRangeController.start()
 	button.Size = UDim2.fromOffset(172, 34)
 	button.BackgroundColor3 = Color3.fromHex("171A22")
 	button.TextColor3 = Color3.fromHex("F4F6F9")
-	button.FontFace = Font.new("rbxasset://fonts/families/Rubik.json", Enum.FontWeight.Bold)
+	button.FontFace = Font.new("rbxassetid://12187365977", Enum.FontWeight.Bold)
 	button.TextSize = 14
 	button.AutoButtonColor = true
 

@@ -509,6 +509,9 @@ local function enqueue(members: { Player }, info: Config.ModeInfo, since: number
 			Telemetry.firstSession(m, "play")
 		elseif matches == 1 then
 			Telemetry.onboarding(m, 17)
+			Telemetry.firstSession(m, "play2", info.id)
+		elseif matches == 2 then
+			Telemetry.firstSession(m, "play3", info.id)
 		end
 		StateValues.set(m, "QueueSince", sinceServer)
 	end

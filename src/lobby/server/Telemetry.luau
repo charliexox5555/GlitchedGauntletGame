@@ -127,34 +127,49 @@ Telemetry.V3 = table.freeze({
 -- queue, the first gun and the second match. The same cohort as v3 (a brand-new save under 3 matches), each step
 -- once per player per server, forward only, at its saved-match count. Roblox shows a skipped step as passed, so
 -- every step that really happened is ALSO a custom event "FS4 <step>" (value = seconds since join): count those for
--- actual outcomes, and the branches (skip, keep, cancelled) which are events only.
+-- actual outcomes, and the branches (skip, keep, cancelled) which are events only. (The round steps after round 1
+-- are funnel steps only: `quiet`.)
 -- Fields: 1 the step's own label, 2 device, 3 place version.
 local FUNNEL_V4 = "Onboarding_v4"
-type StepV4 = { id: string, title: string, min: number, max: number }
+type StepV4 = { id: string, title: string, min: number, max: number, quiet: boolean }
 local stepsV4: { StepV4 } = {}
 local indexV4: { [string]: number } = {}
-local function addV4(id: string, title: string, min: number, max: number)
-	table.insert(stepsV4, { id = id, title = title, min = min, max = max })
+local function addV4(id: string, title: string, min: number, max: number, quiet: boolean?)
+	table.insert(stepsV4, { id = id, title = title, min = min, max = max, quiet = quiet == true })
 	indexV4[id] = #stepsV4
 end
 addV4("join", "Save ready", 0, 0)
 addV4("lane", "Practice started", 0, 0)
+addV4("loaded", "Loading screen closed", 0, 0)
 addV4("control", "Ready to fire", 0, 0)
 addV4("hit", "First hit", 0, 0)
 addV4("pick", "Card picked", 0, 0)
 addV4("power", "Frost slowed the rival", 0, 0)
 addV4("lesson", "Practice over", 0, 0) -- label done / skip / failed
+addV4("lobby", "Lobby on screen", 0, 0)
+addV4("moved", "First move in lobby", 0, 0)
 addV4("play", "Play pressed", 0, 0)
 addV4("found", "Match found", 0, 0)
 addV4("arrived", "Match server reached", 0, 0)
-addV4("live", "First real round live", 0, 0) -- label: humans on the other side / own side ("1v1", "0v1", ...)
-addV4("saved", "First match saved", 1, 1)
+addV4("live", "M1 R1 live", 0, 0) -- label: humans on the other side / own side ("1v1", "0v1", ...)
+addV4("r1done", "M1 R1 done", 0, 0, true)
+for round = 2, M1_MAX_ROUNDS do
+	addV4(`r{round}live`, `M1 R{round} live`, 0, 0, true)
+	addV4(`r{round}done`, `M1 R{round} done`, 0, 0, true)
+end
+addV4("saved", "First match saved", 1, 1) -- label won / lost
 addV4("back", "Back in lobby", 1, 1)
 addV4("offer", "First gun offered", 1, math.huge)
+addV4("locker", "Locker opened from the offer", 1, math.huge)
 addV4("gun", "First gun choice", 1, math.huge) -- label unlock / keep
 addV4("equip", "New gun equipped", 1, math.huge)
+addV4("play2", "Second match queued", 1, 1) -- label: mode
 addV4("live2", "Second match live", 1, 1)
 addV4("saved2", "Second match saved", 2, 2)
+addV4("back2", "Lobby after match 2", 2, 2)
+addV4("pack", "Free pack opened", 2, math.huge)
+addV4("play3", "Third match queued", 2, 2) -- label: mode
+addV4("live3", "Third match live", 2, 2)
 
 type V3State = { sent: { [number]: boolean }, furthest: number, loadMatches: number }
 local cohortV4: { [Player]: V3State } = {}
@@ -311,9 +326,11 @@ function Telemetry.firstSession(player: Player, id: string, label: string?, matc
 				else ""} +{since}s`
 		)
 	end
-	emit(function()
-		Analytics:LogCustomEvent(player, "FS4 " .. id, since, fields(label, where, build))
-	end)
+	if not (step and stepsV4[step].quiet) then
+		emit(function()
+			Analytics:LogCustomEvent(player, "FS4 " .. id, since, fields(label, where, build))
+		end)
+	end
 	if step and step > state.furthest then
 		state.furthest = step
 		local title = stepsV4[step].title
@@ -327,6 +344,13 @@ function Telemetry.firstSession(player: Player, id: string, label: string?, matc
 				fields(label, where, build)
 			)
 		end)
+	end
+end
+
+-- The first match's rounds (round 1 live is the step "live", with who was there).
+function Telemetry.firstSessionRound(player: Player, round: number, done: boolean)
+	if round >= 1 and round <= M1_MAX_ROUNDS and (done or round > 1) then
+		Telemetry.firstSession(player, `r{round}{if done then "done" else "live"}`)
 	end
 end
 

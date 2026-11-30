@@ -31,6 +31,7 @@ local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
 local GunLevels = require(ReplicatedStorage.Shared.GunLevels)
 local LevelRewards = require(ReplicatedStorage.Shared.LevelRewards)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
 local TaskService = require(script.Parent.TaskService)
@@ -210,7 +211,7 @@ function ProgressionService.report(
 					end
 				end
 				return true
-			end)
+			end, "Match")
 			if ok or (why ~= "saving" and why ~= "busy") then
 				break
 			end
@@ -231,6 +232,9 @@ function ProgressionService.report(
 				Telemetry.event(player, "Beginner graduated", 1)
 			end
 			Telemetry.levelReward(player, "Player", levelPaid)
+			if stats and stats.glitchWin and not result.left then
+				BadgeAwardService.award(player, "Glitched")
+			end
 			for _, p in gunPaid do
 				Telemetry.levelReward(player, "Gun", p)
 			end
@@ -244,7 +248,12 @@ function ProgressionService.report(
 				if matches == 1 then
 					Telemetry.onboarding(player, 12)
 					Telemetry.onboardingV3(player, Telemetry.V3.M1_SAVED, nil, matches)
-					Telemetry.firstSession(player, "saved", nil, matches)
+					Telemetry.firstSession(
+						player,
+						"saved",
+						if result.won then "won" else "lost",
+						matches
+					)
 				elseif matches == 2 then
 					Telemetry.onboarding(player, 19)
 					Telemetry.onboardingV3(player, Telemetry.V3.M2_SAVED, nil, matches)

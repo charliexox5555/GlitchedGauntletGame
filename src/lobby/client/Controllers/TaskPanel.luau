@@ -19,7 +19,6 @@ local ShopCatalog = require(ReplicatedStorage.Lobby.ShopCatalog)
 local TaskPanelView = require(ReplicatedStorage.Shared.TaskPanelView)
 local UiSfx = require(ReplicatedStorage.Shared.UiSfx)
 local UiStyle = require(ReplicatedStorage.Shared.Config.UiStyle)
-local RewardToastController = require(script.Parent.RewardToastController)
 local Router = require(script.Parent.Parent.Util.Router)
 
 local TaskPanel = {}
@@ -27,18 +26,6 @@ local TaskPanel = {}
 local player = Players.LocalPlayer
 
 local view: TaskPanelView.View? = nil
-
-local function commas(n: number): string
-	local s = tostring(math.max(0, math.floor(n)))
-	while true do
-		local nextStr, k = string.gsub(s, "^(%d+)(%d%d%d)", "%1,%2")
-		s = nextStr
-		if k == 0 then
-			break
-		end
-	end
-	return s
-end
 
 local function render()
 	local v = view
@@ -49,69 +36,44 @@ local function render()
 	end
 end
 
+-- One row per finished task (a match's wait for its results screen: RewardToast is paused in a fight), then the bonus
+-- and what else came. The coins themselves never get a row of their own (Config/RewardSources Task is silent).
 local function toasts(p: LobbyNet.TaskEventPayload)
-	if PlayZone.get(player) == "Match" then
-		return -- the match HUD has the screen; the panel shows the new progress before the next round
+	local function coins(amount: number, from: string)
+		if amount > 0 then
+			RewardToast.push({
+				text = "Coins",
+				amount = amount,
+				from = from,
+				icon = ShopCatalog.ART.coin,
+				accent = UiStyle.COLOR.primary,
+				sound = "RewardCollect",
+			})
+		end
 	end
-	RewardToastController.suppress(p.coins, p.tickets, p.title)
 	local taskCoins = 0
 	for _, d in p.done do
 		taskCoins += d.coins
-		RewardToast.push({
-			title = "Task Complete",
-			subtitle = d.text,
-			leftIcon = ShopCatalog.ART.coinStack,
-			icon = ShopCatalog.ART.coin,
-			badge = "+" .. commas(d.coins),
-			accent = UiStyle.COLOR.primary,
-			sound = "RewardCollect",
-		})
+		coins(d.coins, d.text)
 	end
-	local bonusCoins = math.max(0, p.coins - taskCoins)
-	for _, id in p.sets do
-		local useBonus = bonusCoins > 0
-		RewardToast.push({
-			title = `{id} Set Complete`,
-			subtitle = if useBonus
-				then `Set clear bonus (+{commas(bonusCoins)} Coins)!`
-				else "All tasks in this set cleared!",
-			leftIcon = ShopCatalog.ART.coinStack,
-			icon = if useBonus then ShopCatalog.ART.coin else nil,
-			badge = if useBonus then "+" .. commas(bonusCoins) else "DONE",
-			accent = UiStyle.COLOR.primary,
-			sound = "RewardRare",
-		})
-		if useBonus then
-			bonusCoins = 0
-		end
-	end
-	if bonusCoins > 0 then
-		RewardToast.push({
-			title = "Part Complete",
-			subtitle = "All tasks cleared bonus!",
-			leftIcon = ShopCatalog.ART.coinStack,
-			icon = ShopCatalog.ART.coin,
-			badge = "+" .. commas(bonusCoins),
-			accent = UiStyle.COLOR.primary,
-			sound = "RewardCollect",
-		})
-	end
+	coins(
+		math.max(0, p.coins - taskCoins),
+		if p.sets[1] then `{p.sets[1]} tasks complete` else "Task bonus"
+	)
 	if p.tickets > 0 then
-		local word = if p.tickets == 1 then "Ticket" else "Tickets"
 		RewardToast.push({
-			title = word .. " Earned",
-			subtitle = "Task set completion reward!",
+			text = if p.tickets == 1 then "Ticket" else "Tickets",
+			amount = p.tickets,
+			from = if p.sets[1] then `{p.sets[1]} tasks complete` else "Task bonus",
 			icon = ShopCatalog.ART.ticket,
-			badge = `×{p.tickets}`,
 			accent = UiStyle.COLOR.primary,
 			sound = "RewardRare",
 		})
 	end
 	if p.title then
 		RewardToast.push({
-			title = "Title Unlocked",
-			subtitle = `Unlocked the {p.title} title!`,
-			badge = "NEW",
+			text = `{p.title} title`,
+			from = "Tasks complete",
 			accent = UiStyle.COLOR.primary,
 			sound = "RewardRare",
 		})

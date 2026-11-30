@@ -73,7 +73,7 @@ local TIMED: { Kind } = {
 		key = "Hindered",
 		attr = "HinderedUntil",
 		mod = "Frost",
-		label = "HINDERED",
+		label = "SLOWED",
 		buff = false,
 		order = 2,
 	},

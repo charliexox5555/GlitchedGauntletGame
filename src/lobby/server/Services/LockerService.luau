@@ -224,7 +224,8 @@ local function equip(player: Player, gunId: string, line: string)
 						latest.onb.skinEquipped = true
 						return true
 					end,
-					true
+					true,
+					"Locker"
 				)
 				if ok then
 					Telemetry.onboarding(player, 16)
@@ -287,7 +288,8 @@ local function onRequest(player: Player, action: unknown, gunId: unknown, line: 
 				movedFrom = fromGun
 				return true
 			end,
-			true
+			true,
+			"Locker"
 		)
 		if saved and player.Parent == Players then
 			LobbyNet.event("LockerRequest")
@@ -315,7 +317,7 @@ local function onRequest(player: Player, action: unknown, gunId: unknown, line: 
 				return false, "nothing"
 			end
 			return true
-		end)
+		end, nil, "Locker")
 		return
 	end
 	if typeof(action) ~= "string" or action ~= "equip" then
@@ -390,7 +392,7 @@ local function saveModChoice(player: Player, idArg: unknown, equippedArg: unknow
 		end
 		latest.mods.equipped[id] = if equipped then true else nil
 		return true
-	end)
+	end, nil, "Locker")
 	savingMods[player] = nil
 	return saved
 end
@@ -508,7 +510,9 @@ local function gunChoice(
 				return false, "notOwned"
 			end
 			return true
-		end
+		end,
+		nil,
+		"Locker"
 	)
 	savingGuns[player] = nil
 	if ok and action == "level" then

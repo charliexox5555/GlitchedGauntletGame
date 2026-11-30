@@ -69,6 +69,7 @@ local function build(description: HumanoidDescription): Model?
 				applied:Destroy()
 			end
 			if complete then
+				MatchBody.clearTextures(model)
 				return model
 			end
 		end
@@ -175,6 +176,10 @@ local function storedAvatar(): Model?
 	end
 	local source: Model = choose(options)
 	storedUses[source] = true
+	local sourceId = source:GetAttribute("BackupUserId")
+	if typeof(sourceId) == "number" then
+		used[sourceId] = true -- nobody else wears this face this match
+	end
 	return source:Clone()
 end
 
@@ -348,7 +353,9 @@ function Identity.avatar(name: string, needed: () -> boolean): (Model?, string, 
 	end
 	local cached = storedAvatar()
 	if cached then
-		return cached, "Stored", nil
+		-- its own portrait too: a blank one among real faces gives a bot away (owner 2026-11-29)
+		local id = cached:GetAttribute("BackupUserId")
+		return cached, "Stored", if typeof(id) == "number" then id else nil
 	end
 	local fallback = fallbackRig:Clone()
 	local colors = fallback:FindFirstChildOfClass("BodyColors") :: BodyColors
@@ -358,7 +365,18 @@ function Identity.avatar(name: string, needed: () -> boolean): (Model?, string, 
 	colors.HeadColor3, colors.LeftArmColor3, colors.RightArmColor3 = skin, skin, skin
 	colors.TorsoColor3 = top
 	colors.LeftLegColor3, colors.RightLegColor3 = pants, pants
-	return fallback, "Generated", nil
+	-- no look at all in time: still a face on the score bar, never a blank one
+	local faces = {}
+	for _, id in Config.BACKUP_USER_IDS do
+		if not playerSeen[id] and not used[id] then
+			table.insert(faces, id)
+		end
+	end
+	local face = if #faces > 0 then choose(faces) else nil
+	if face then
+		used[face] = true
+	end
+	return fallback, "Generated", face
 end
 
 -- The bundled body in one plain training colour (the practice lane's rival): no lookup, no wait.

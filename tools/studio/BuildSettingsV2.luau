@@ -211,7 +211,7 @@ end
 local inspect = need(canvas, "Inspect") :: Frame
 local note = inspect:FindFirstChild("Note") :: TextLabel?
 if note then
-	note.Text = "SAVED TO YOUR PROFILE. MOST OF THESE START WORKING IN A LATER UPDATE."
+	note.Text = "SAVED TO YOUR PROFILE."
 end
 
 ------------------------------------------------------------------------------

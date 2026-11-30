@@ -387,6 +387,12 @@ function TopBarController.start()
 		if math.abs(target - fit.Scale) > SCALE_STEP * fit.Scale then
 			fit.Scale = target
 		end
+		-- where the bar ends, at rest (screen px): the phone draft starts under it (Util/DraftScreen)
+		local foot =
+			math.round(origin.Y + home.Y.Scale * size.Y + home.Y.Offset + BAR_HEIGHT * fit.Scale)
+		if gui:GetAttribute("BarFoot") ~= foot then
+			gui:SetAttribute("BarFoot", foot)
+		end
 		if infoLine and infoLine:IsA("GuiObject") then
 			-- (tablets: 15 px design drew at 10.5 px on an iPad)
 			infoLine.Visible = not phone and infoLabel.TextSize * fit.Scale >= MIN_TEXT

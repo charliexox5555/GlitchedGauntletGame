@@ -70,7 +70,7 @@ local function onClaim(player: Player)
 		data.login = { last = today, step = step }
 		claimedStep = step
 		return true
-	end)
+	end, nil, "Login")
 	local step = claimedStep
 	if ok and step then
 		Telemetry.event(player, "Login reward claimed", 1, tostring(step))
