@@ -2235,6 +2235,27 @@ local function lockedMap(): string?
 	return nil
 end
 
+-- Everyone real here is new: one of Config/Match STARTER_MAPS (nil: they vote).
+local function starterMap(size: number, fits: { string }): string?
+	local list: { string }? = Config.STARTER_MAPS[size]
+	if not list then
+		return nil
+	end
+	for _, player in Players:GetPlayers() do
+		local matches = StateValues.get(player, "Matches")
+		if typeof(matches) ~= "number" or matches >= Config.STARTER_MAPS.below then
+			return nil
+		end
+	end
+	local open: { string } = {}
+	for _, id in list do
+		if table.find(fits, id) then
+			table.insert(open, id)
+		end
+	end
+	return if #open > 0 then open[math.random(1, #open)] else nil
+end
+
 local function pickMap(): string?
 	local locked = lockedMap()
 	if locked then
@@ -2260,6 +2281,10 @@ local function pickMap(): string?
 		return nil
 	elseif #fits == 1 or #Players:GetPlayers() == 0 then
 		return fits[math.random(1, #fits)]
+	end
+	local starter = starterMap(size, fits)
+	if starter then
+		return starter
 	end
 	HealthLog.stage("vote open", nil, `{Context.id} {#fits} maps`)
 	return MapVoteService.run(fits, size, MatchState.botSeats(), matchMode())

@@ -6,7 +6,8 @@
 --  * Tickets (sorted map GQ_Tickets_v2, key = ticket GUID, sort key = when the group started waiting): one per
 --    queued group: { state = "waiting" | "matched", mode, users = { userId }, since = os.time(), server, match? }.
 --    The home server refreshes its tickets' TTL; a server that dies leaves tickets that expire on their own.
---  * One matchmaker at a time (lease key "leader" in GQ_Lease_v2, renewed every LEASE_RENEW s, TTL LEASE_TTL): it
+--  * One matchmaker at a time (lease key "leader" in GQ_Lease_v2, renewed every LEASE_RENEW s, TTL LEASE_TTL, given up on
+--    shutdown; only a server with a search of its own asks for it): it
 --    reads the waiting tickets, runs the same rules as before (Matchmaking/Matchmaker: full teams first, bots after
 --    the oldest group waited botFillAfter) and claims each picked ticket with a compare-and-set UpdateAsync (a
 --    ticket cancelled meanwhile undoes the whole pick). A match = one reserved server id shared by every server
@@ -53,12 +54,15 @@ local LEASE = "GQ_Lease_v2"
 local TICKET_TTL = 60 -- s; refreshed every HEARTBEAT while waiting
 local HEARTBEAT = 15
 local MATCHED_TTL = 60 -- s a matched ticket lives (the home server removes it sooner)
-local LEASE_TTL = 15
-local LEASE_RENEW = 5
+-- Short, and given up on shutdown: it was 15 s and never released, so each time the leading lobby server closed (its last
+-- player had just teleported into a match: all day, with 1-2 players a server) nobody anywhere was matched for up to
+-- 20 s (2026-11-30; a Studio search waited 9.9 s behind a dead server's lease).
+local LEASE_TTL = 5
+local LEASE_RENEW = 1.5
 -- Was 2 / 1.5: up to 3.5 s on top of every bot-fill wait (measured 2026-11-30: 7.5 s with a 4 s fill). Only the leader
 -- passes this often; everyone else reads the counts every FOLLOW_CYCLE. Well inside 1,000 + 120 a player requests a minute.
 local CYCLE = 1 -- s between matchmaker passes
-local FOLLOW_CYCLE = 4
+local FOLLOW_CYCLE = 5 -- ...by a server with nobody searching; one with its own tickets asks for the lease every CYCLE
 local COUNTS_EVERY = 4 -- s between the leader's writes of the counts
 local POLL = 0.6 -- s between checks of our own tickets (at once when our own pass matched one)
 local COUNTS_TTL = 10
@@ -289,18 +293,21 @@ local function holdLease(): boolean
 	return ok and result ~= nil
 end
 
+local leading = false
+local closing = false
+
 local function leaderLoop()
-	local leading = false
 	local renewAt = 0
-	while true do
+	while not closing do
 		local now = os.clock()
-		if now >= renewAt then
+		local searching = next(mine) ~= nil
+		if now >= renewAt and (leading or searching) then
 			leading = holdLease()
-			renewAt = now + LEASE_RENEW
+			renewAt = now + (if leading then LEASE_RENEW else 0)
 		end
 		if leading then
 			matchPass()
-		else
+		elseif not searching then
 			local ok, value = tryCall("read counts", function()
 				-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
 				return (lease :: MemoryStoreSortedMap):GetAsync("counts")
@@ -309,7 +316,11 @@ local function leaderLoop()
 				counts = value
 			end
 		end
-		task.wait(if leading then CYCLE else FOLLOW_CYCLE)
+		-- A server with nobody searching wakes as soon as somebody does.
+		local by = os.clock() + (if leading or searching then CYCLE else FOLLOW_CYCLE)
+		while os.clock() < by and not closing and (searching or next(mine) == nil) do
+			task.wait(0.1)
+		end
 	end
 end
 
@@ -426,13 +437,27 @@ end
 -- the leader doesn't match other servers' players against groups that are gone.
 local RELEASE_WAIT = 5
 function GlobalQueue.releaseAll()
+	closing = true
+	local leaseMap = lease
+	local leaseHeld = false
+	if leading and leaseMap then
+		leading = false
+		leaseHeld = true
+		task.spawn(function()
+			tryCall("release lease", function()
+				-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
+				leaseMap:RemoveAsync("leader")
+			end)
+			leaseHeld = false
+		end)
+	end
 	local map = tickets
 	local ids: { string } = {}
 	for id in mine do
 		table.insert(ids, id)
 	end
 	table.clear(mine)
-	if not map or #ids == 0 then
+	if not map then
 		return
 	end
 	local left = #ids
@@ -446,7 +471,7 @@ function GlobalQueue.releaseAll()
 		end)
 	end
 	local t = os.clock()
-	while left > 0 and os.clock() - t < RELEASE_WAIT do
+	while (left > 0 or leaseHeld) and os.clock() - t < RELEASE_WAIT do
 		task.wait(0.1)
 	end
 end

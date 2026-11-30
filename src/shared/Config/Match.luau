@@ -107,6 +107,15 @@ return table.freeze({
 		chosenSeconds = 1.5, -- the picked map is shown, then the map loads
 		random = "Random", -- the Random card's option name
 	}),
+	-- No vote while every real player in the match has played fewer than `below` (2026-11-30: 12 strange maps and 8.5 s
+	-- between a new player and their second fight; Beginner has its own map above): one of these instead, the light,
+	-- easy-to-read ones, by the bigger team's size.
+	STARTER_MAPS = table.freeze({
+		below = 3,
+		[1] = table.freeze({ "Pier", "Wharf", "CanyonOutpost" }),
+		[2] = table.freeze({ "Pier", "Wharf", "CanyonOutpost" }),
+		[3] = table.freeze({ "BigArena", "Dockyard" }),
+	}) :: { [any]: any },
 
 	ROUNDS_TO_WIN = 5,
 	-- Beginner is a regular match (owner 2026-11-29): first to 5 and the normal draft, always on the Arena (below).

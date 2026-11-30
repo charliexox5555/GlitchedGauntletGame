@@ -19,6 +19,7 @@ local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
+local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
 local MapLoadController = {}
 
@@ -31,6 +32,10 @@ local picturesDone = false
 -- This match votes for its map (not the practice lane, not a mode with one fixed map: Config/Match MAP_BY_MODE).
 local function votes(): boolean
 	local mode = MatchState.get("Mode")
+	local matches = StateValues.get(player, "Matches")
+	if typeof(matches) == "number" and matches < MatchConfig.STARTER_MAPS.below then
+		return false -- new: no vote (STARTER_MAPS), or a late picture in one with somebody who votes
+	end
 	return mode ~= LessonConfig.MODE
 		and (typeof(mode) ~= "string" or MatchConfig.MAP_BY_MODE[mode] == nil)
 end
