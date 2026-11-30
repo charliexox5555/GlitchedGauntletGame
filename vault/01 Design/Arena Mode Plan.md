@@ -1,6 +1,6 @@
 # Arena Mode Plan (2026-11-30)
 
-The new main game: a drop-in free-for-all where you grow a power build as you go. Status: **plan, waiting for the owner's go. Nothing built, nothing locked in Home yet.** Why: [Deep Dive 2026-11-30](../05%20Production/Deep%20Dive%202026-11-30.md).
+The new main game: a drop-in free-for-all where you grow a power build as you go. Status: **approved by the owner 2026-11-30 ("let's start building this"); step 1 being built.** Why: [Deep Dive 2026-11-30](../05%20Production/Deep%20Dive%202026-11-30.md).
 
 **D** = the owner decided (2026-11-30). **P** = proposed here, the owner can change it.
 
@@ -15,7 +15,7 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 | Duel a player you clicked | Private reserved server for the two (D) |
 | Arcade (gun game, rotating guns) | Its own server type, later (D) |
 
-- Public server size 25 → **16 (P)**, so each server is one lively arena. Owner's Creator Hub setting, at release.
+- Public server size 25 → **16**, so each server is one lively arena. The owner lowers it at release (D).
 - The lobby's Duels bays and pads go. **A portal stands there (D).** Walk in = join the arena.
 
 ## 3. A match
@@ -27,15 +27,21 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 - Join any time, leave any time, no penalty. 45 s without input: back to the lobby.
 
 ## 4. Powers come when you die (the owner's rule, D)
-- **Nothing pops up while you play.** Each stage that starts owes you one pick. You get it on your **next death**, on the respawn screen.
-- **Start:** one power, picked on the way in (P: so nobody plays the first minute without the game's hook).
-- **The picks:** stages 1-3 a new power each (Q, E, T); stage 4 on, upgrades (level 2 A or B, level 3).
+- **Nothing pops up while you play.** Each stage that starts owes you one pick. You get it on your **next death** after that, on the respawn screen. **Not every death gives one (D):** die again in the same stage and you just respawn.
+- **You keep every power you drafted for the whole match (D).** Leave and come back to the same match, the lobby or a rejoin: same powers and levels, and the picks owed since (D). Kept per player per match on the server; gone when the match ends.
+- **Start:** one power, picked on the way in (D).
+- **The picks:** the first on the way in is stage 1's; stages 2 and 3 a new power each (Q, E, T filled); stage 4 on, upgrades (level 2 A or B, level 3).
 - **Owed picks wait.** Not died yet? They add up, one per death, never lost. The HUD shows a quiet "POWER READY · ON RESPAWN" (P).
 - Why it is good: dying is never only bad, and the player who never dies is the one without the new power. The leader is kept in check without a rule anyone has to read.
 - **Glitched powers turn up in normal picks (D), no Glitch Round (D).** A level-1 power has the usual chance of a Glitched card from stage 3. The bottom third of the table gets one for certain at stage 4 (P, the underdog rule duels have).
-- **Late joiners** pick two at once on the way in, and are owed the rest (P).
+- **Late joiners** pick two at once on the way in, and are owed the rest (P). A returning player gets theirs back instead.
 - The respawn screen: your killer's name and what they used, three cards, LOCK IN, 8 s, then the first card is taken. Nothing owed: just the 3 s count.
 - Everyone starts a match with no powers. Nothing carries over.
+
+### Screens (D)
+- **Top bar:** the timer as it is. Either side of it one row of **single square player cards**, best score first, up to ten; yours always shown, marked. **The leader wears a small crown on their card.** A card dims while that player is dead.
+- **Tab leaderboard:** rebuilt for one list: place, crown, portrait, name, level, eliminations, deaths, assists, points, the powers they hold. No teams. Touch: the same list from the scoreboard button.
+- Build as real ScreenGuis the owner can edit, `gauntlet-ui-style`, checked on iPhone 7, iPad and desktop.
 
 ## 5. Guns
 **Your own (D): Locker primary, sidearm, knife, with skins.** Ammo refills on respawn. Shop, skins, gun levels and the pass keep their worth. Rotating guns: later.
@@ -49,13 +55,20 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 3. Later, arcade server: gun game, rotating guns.
 
 ## 8. Menus
+- **Queues stay (D): 1v1, 2v2, 3v3 and Beginner 2v2, bots and all.** Bot fill 4 s → **30 s, in step 2, only once the arena is the main game (D)**: with nothing else to do, people gave up at 4.6 s. **Queue while you play the arena (P)**, so the 30 s are never spent waiting.
 - **PLAY:** JOIN ARENA large at the top with the map and how many are playing; scroll down for the duel queues. Nothing to queue for the arena.
 - **Click a player** (body in the lobby, or their row in the player list) → profile card → **DUEL** → they get ACCEPT / DECLINE (10 s) → both to a private server. Not while either is in a fight; one open invite at a time; can be switched off in Settings.
 - Parties join the arena together; in team modes on one team.
 
 ## 9. New players
 - **The training stays, as an A/B test (D).** By UserId: half get the practice, then the arena; half go straight into the arena with the same cues on the real fight.
-- Judged on: played 5 minutes, second match started, D1. Decided when each half has 300 players.
+- **Judged past the tutorial (D):** somebody who finishes it may stay longer, so its own finish rate decides nothing. Each player carries their side (A practice first, B straight in) on every event for good, and the two sides are compared **from the moment they were put on a side**, everyone counted, quitters in the practice too:
+  1. first arena fight; first elimination; first pick
+  2. minutes played in the first session (3, 5, 10, 20) and in the first day
+  3. arena matches finished: 1, 2, 3, 5, 10
+  4. came back: D1, D3, D7, sessions in the first week
+  5. eliminations and deaths in the first match, powers used a match (does training make better players?), duels queued, first purchase
+- Read two ways: per player put on a side (which flow is better for the game) and per player who reached the arena (does training keep them longer). Decided at 300 a side and 7 days, on first-day minutes and D1; the rest explains why.
 - Beginner 2v2 leaves the first session. The first-gun offer and the pack stay after the first match. **Shop open from the first visit (P)** (today only 15-26% ever see it).
 
 ## 10. Maps
@@ -124,8 +137,5 @@ After step 2, two weeks or 300 Home players, whichever is later. Three of four: 
 - **Bots feel empty:** one server, one arena, so 13 people meet; bots only fill.
 - **Two games to keep up:** duels get fixes only until the arena is judged.
 
-## 17. For the owner to answer (defaults are used otherwise)
-1. Start with one power, or none? (default: one)
-2. Match length? (default: six stages of 60 s, 6 minutes)
-3. 3v3 queue: keep, or hide while few play? (default: keep)
-4. Which maps (§10)?
+## 17. Still open
+Which maps (§10): the owner will look and say. BigArena for step 1.
