@@ -86,3 +86,9 @@ Keep the closing line from the current description.
 - **Beginner 2v2 on the Arena, no vote.** Rooftops out of every mode's pool.
 - **Four brand-new clients on one server:** four practice lanes at once (slots 1-4), all back to the lobby, all queued, matched as 4 players with no bots, Arena, 2 v 2 live. No script errors in any client. Studio plays the match in the same server; **live** it is a teleport to a reserved server, not tested.
 - **Bots:** first matches may climb to Easy (2, was 1.5). Aim for the player is a little better than even; not yet measured on real players.
+
+## After publishing (2026-11-30; v1556 published 04:47 UTC)
+- **Owner: 30 Welcome badges, 7 Ready to Duel.** Not a completion rate: Welcome goes to **every** player on their next join, returning ones too; Ready to Duel only to a brand-new save that **finishes** practice (skipping or leaving gives none), or a replay. First Win already had 9, so returning players are in there. Read `FS4 lane` / `control` / `skip` / `lesson` instead (the Studio assistant has no `universe.analytics:read`, so not read yet).
+- **Practice bar (owner: too low on phones):** pips and band now at the very top (`MatchHudController LESSON_TOP`; pips in Studio), SKIP smaller and in line with the round buttons; on iPad it lay over them.
+- **Tasks in the Range / a match on phones:** start under the HUD's buttons, above the joystick, no bonus line (`TaskPanelView place`). The lobby's spot is unchanged.
+- Checked: practice on iPhone 14, iPhone 7, Galaxy A06, iPad and desktop; Range on iPhone 7, A06 (measured) and iPad; Range and back. Test save's tasks faked open. No real phone.

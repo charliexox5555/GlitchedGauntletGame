@@ -4,10 +4,12 @@
 -- Client only, read only: the Path is the player's "Tasks" StringValue (Shared/PlayerData). Used by the lobby
 -- (LobbyClient Controllers/TaskPanel) and the match (Controllers/MatchTasksController).
 
+local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
 local Tasks = require(ReplicatedStorage.Shared.Config.Tasks)
@@ -69,6 +71,10 @@ local PHONE: Layout = table.freeze({
 }) :: any
 local PHONE_BOOST = 1.2 -- the panel's share of the screen on a phone (UiLayout <Family>Boost)
 local PHONE_POSITION = UDim2.fromOffset(24, 160)
+-- With a gun out (the Range, a match) a phone has its own buttons under Roblox's bar (scoreboard, inspect, leave,
+-- settings: 34 px): the panel starts this many px below that bar, between them and the joystick (owner 2026-11-29:
+-- "the tasks are over some of those buttons").
+local PHONE_ARMED_DROP = 42
 
 local GOLD = Color3.fromHex("FFC83D")
 local ALLY = Color3.fromHex("3FE0F2")
@@ -256,6 +262,20 @@ local function arrange(v: View)
 	end
 end
 
+-- A phone's spot: under the HUD's buttons while armed, else the lobby's.
+local function place(v: View, armed: boolean)
+	local at = PHONE_POSITION
+	local fit = v.panel.Parent and v.panel.Parent:FindFirstChildOfClass("UIScale")
+	if armed and fit and fit.Scale > 0 then
+		local top = (GuiService:GetGuiInset().Y + PHONE_ARMED_DROP) / fit.Scale
+		at = UDim2.fromOffset(PHONE_POSITION.X.Offset, math.max(top, PHONE_POSITION.Y.Offset))
+	end
+	v.panel:SetAttribute("PhonePosition", at) -- (UiLayout puts it back on a resize)
+	if UiLayout.family() == "Phone" and v.panel.Position ~= at then
+		v.panel.Position = at
+	end
+end
+
 local function fillRow(row: Frame, task: Tasks.Task, have: number, coins: number)
 	local done = have >= task.target
 	local words = label(row, "Words")
@@ -338,6 +358,8 @@ function TaskPanelView.render(
 		return false
 	end
 	arrange(v)
+	local armed = PlayZone.isArmed(player)
+	place(v, armed)
 	local level = num(player, "Level", 1)
 	v.setLabel.Text = set.name
 	v.partLabel.Text = `PART {s.part} / {#set.parts}`
@@ -370,7 +392,8 @@ function TaskPanelView.render(
 			pad.PaddingRight = UDim.new(0, 14)
 		end
 		bonus.Text = text
-		bonus.Visible = true
+		-- armed on a phone: only the tasks, clear of the joystick
+		bonus.Visible = not (armed and o == PHONE)
 	end
 	if v.rangeWrap then
 		v.rangeWrap.Visible = (showRangeAction == true) and hasPendingRangeTask(s, part, level)

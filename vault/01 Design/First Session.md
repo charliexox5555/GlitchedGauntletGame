@@ -1,6 +1,6 @@
 # First Session
 
-What a brand-new player meets, in order (owner's approved direction 2026-11-29: [Claude Handoff](../05%20Production/Claude%20Handoff%20-%20First%20Session%20and%20Beginner%20Duels%202026-11-29.md)). Replaces the auto-queue, the bot-only first match, the hidden round 1 and NEXT MATCH of [First Ten Minutes](First%20Ten%20Minutes.md) §13. Built 2026-11-29, **not published**. Tests: [First Session playtest](../05%20Production/Playtests/2026-11-29%20First%20Session.md).
+What a brand-new player meets, in order (owner's approved direction 2026-11-29: [Claude Handoff](../05%20Production/Claude%20Handoff%20-%20First%20Session%20and%20Beginner%20Duels%202026-11-29.md)). Replaces the auto-queue, the bot-only first match, the hidden round 1 and NEXT MATCH of [First Ten Minutes](First%20Ten%20Minutes.md) §13. Built 2026-11-29, published 2026-11-30. Tests: [First Session playtest](../05%20Production/Playtests/2026-11-29%20First%20Session.md).
 
 Join → practice lane → lobby, PLAY → Beginner 2v2 (real people first) → results, CONTINUE → lobby, first gun → full mode menu.
 
@@ -24,6 +24,7 @@ A missed throw comes straight back with a ring under the rival. Each pick puts t
 - **The rival** (`BotService.setPassive`) is the range's training bot: the standard body every fighter has (so its arms, gun hold and run are right) in one blue, no face. It never shoots, can't go down before its step, lights up while Frost slows it and **stops dead while frozen** (`Brain.act`, every bot).
 - **Rival starts 11° right of the first view.** Straight ahead, a phone's AUTO SHOOT landed the first hit before the player touched anything.
 - **The back wall is 10 studs behind the rival** (Frost's burst is 11): a level or long throw bounces back and still slows them.
+- The pips and the words sit at the very top of the screen (no score bar here), beside Roblox's buttons.
 - Words follow touch / keyboard / controller and the player's bindings. Numbers: `Config/Lesson`. Service: `Services/LessonService`. Screen: `Controllers/LessonController`, `UI.Match.Lesson`, and the match's own band. Geometry: `ServerStorage.Maps.PracticeLane`, built by `tools/studio/BuildPracticeLane.luau` from the Arena's own parts (5-stud module, two greys; 16 parts, no overlaps).
 
 ## 2. Back in the lobby: PLAY

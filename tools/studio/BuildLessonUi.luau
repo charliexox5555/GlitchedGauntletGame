@@ -38,12 +38,10 @@ local root = make("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), Backgr
 local pips = make("Frame", {
 	Name = "Pips",
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.fromScale(0.5, 0.085),
+	Position = UDim2.new(0.5, 0, 0, 10), -- right over the band (MatchHudController LESSON_TOP)
 	Size = UDim2.fromOffset(184, 8),
 	BackgroundTransparency = 1,
 }, root)
-pips:SetAttribute("PhonePosition", UDim2.fromScale(0.5, 0.245)) -- the phone's band sits lower
-pips:SetAttribute("TabletPosition", UDim2.fromScale(0.5, 0.15))
 make("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
 	HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -79,7 +77,7 @@ local skip = make("TextButton", {
 -- touch: the left column under the scoreboard row (the right side is the weapons and the thumb)
 for _, family in { "Phone", "Tablet" } do
 	skip:SetAttribute(family .. "AnchorPoint", Vector2.new(0, 0))
-	skip:SetAttribute(family .. "Position", UDim2.new(0, 4, 0, 100))
+	skip:SetAttribute(family .. "Position", UDim2.new(0, 12, 0, if family == "Tablet" then 124 else 96))
 	skip:SetAttribute(family .. "Size", UDim2.fromOffset(104, 44))
 end
 local face = make("ImageLabel", {
@@ -95,6 +93,12 @@ local face = make("ImageLabel", {
 	ImageColor3 = INK,
 	ImageTransparency = 0.15,
 }, skip)
+-- touch: a smaller plate in the same 44 px hit area, in line with the round buttons over it
+for _, family in { "Phone", "Tablet" } do
+	face:SetAttribute(family .. "AnchorPoint", Vector2.new(0, 0))
+	face:SetAttribute(family .. "Position", UDim2.fromScale(0, 0))
+	face:SetAttribute(family .. "Size", UDim2.fromOffset(84, 34))
+end
 make("UIScale", { Name = "Pop" }, face)
 make("TextLabel", {
 	Name = "Label",

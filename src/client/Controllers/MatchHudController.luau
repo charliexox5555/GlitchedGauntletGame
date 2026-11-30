@@ -69,6 +69,8 @@ type Ui = {
 	titleShadow: TextLabel,
 	sub: TextLabel,
 	full: UDim2, -- the band's open size (Scale)
+	root: Frame,
+	home: UDim2, -- the band's own spot in the root
 	shown: string,
 	token: number,
 }
@@ -108,6 +110,8 @@ local function bind(): Ui
 		titleShadow = need(band, "Shadow") :: TextLabel,
 		sub = need(band, "Sub") :: TextLabel,
 		full = band.Size,
+		root = root,
+		home = band.Position,
 		shown = "",
 		token = 0,
 	}
@@ -180,14 +184,32 @@ local alertTitle, alertSub, alertTone, alertUntil = "", "", "danger" :: Tone, -m
 
 -- The practice lane's cue (Controllers/LessonController): while set, the band shows only this ("" hides it).
 local lessonTitle: string? = nil
+local LESSON_TOP = 22 -- px from the top of the screen (the pips are in the 10 above)
 local lessonSub, lessonTone = "", "neutral" :: Tone
 function MatchHudController.setLesson(title: string?, sub: string, tone: string)
 	lessonTitle, lessonSub = title, sub
 	lessonTone = (if TONE[tone :: any] then tone else "neutral") :: any
 end
 
+-- The practice lane has no score bar, so its band goes right to the top, under the step pips (owner 2026-11-29: "too
+-- low on the screen"), beside Roblox's buttons and off the fight.
+local function place(ui: Ui, lesson: boolean)
+	local at = ui.home
+	if lesson then
+		local up = ui.gui.AbsolutePosition.Y + LESSON_TOP - ui.root.AbsolutePosition.Y
+		at = UDim2.new(
+			at.X,
+			UDim.new(at.Y.Scale, at.Y.Offset + math.round(up / math.max(ui.fit.Scale, 0.01)))
+		)
+	end
+	if ui.band.Position ~= at then
+		ui.band.Position = at
+	end
+end
+
 local function refresh(ui: Ui)
 	local cue = lessonTitle
+	place(ui, cue ~= nil)
 	if cue then
 		show(ui, "", cue, lessonSub, lessonTone)
 		return
