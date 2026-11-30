@@ -7,27 +7,27 @@ export type Badge = { id: number, name: string, description: string }
 
 local badges: { [string]: Badge } = {
 	Welcome = {
-		id = 0,
+		id = 442201979869592,
 		name = "Welcome to Draft Duels",
 		description = "Join Draft Duels for the first time.",
 	},
 	Practice = {
-		id = 0,
+		id = 2480391991207977,
 		name = "Ready to Duel",
 		description = "Finish the practice duel.",
 	},
 	FirstWin = {
-		id = 0,
+		id = 1094260133084195,
 		name = "First Win",
 		description = "Win your first match.",
 	},
 	Season1 = {
-		id = 0,
+		id = 3701221098770889,
 		name = "Season 1",
 		description = "Unlock the Season 1 Premium Pass.",
 	},
 	Glitched = {
-		id = 0,
+		id = 4272923443784736,
 		name = "Glitched",
 		description = "Win a match after picking a Glitched power.",
 	},

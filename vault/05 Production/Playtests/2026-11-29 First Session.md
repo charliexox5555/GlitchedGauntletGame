@@ -79,4 +79,4 @@ Keep the closing line from the current description.
 - **Beginner 2v2 as a normal match:** vote (12 maps), three-card draft.
 - **Spotlight:** Locker, unlock card, loadout, X, PLAY, Backpack, pack, OPEN on iPhone 7 size; Locker, unlock card and KEEP on desktop. Found and fixed: the Locker switches every other screen off each frame (words never redrew; the notification tray was hidden there too).
 - **Map vote** on small phones: grid right under the score bar, whole names.
-- **Badges:** new full-bleed art in `art-source/badges/final/` (`make_badges.py`). **Not created yet:** Studio refused, the Open Cloud scope `legacy-universe.badge:manage-and-spend-robux` isn't granted. Ids in `Config/Badges` are still 0.
+- **Badges:** new full-bleed art in `art-source/badges/final/` (`make_badges.py`). **All five created** (free, enabled), ids in `Config/Badges`. Awarding one needs a live server.
