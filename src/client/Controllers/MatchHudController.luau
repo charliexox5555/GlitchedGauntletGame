@@ -193,6 +193,11 @@ function MatchHudController.setLesson(title: string?, sub: string, tone: string)
 	lessonTone = (if TONE[tone :: any] then tone else "neutral") :: any
 end
 
+-- A cue is on the band now (the arena's hint under its clock steps aside).
+function MatchHudController.cueUp(): boolean
+	return lessonTitle ~= nil and lessonTitle ~= ""
+end
+
 -- The practice lane has no score bar, so its band goes right to the top, under the step pips (owner 2026-11-29: "too
 -- low on the screen"), beside Roblox's buttons and off the fight.
 local function place(ui: Ui, lesson: boolean)

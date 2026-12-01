@@ -39,6 +39,7 @@ local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local CameraController = require(script.Parent.CameraController)
 local DraftController = require(script.Parent.DraftController)
 local HudController = require(script.Parent.HudController)
+local MatchHudController = require(script.Parent.MatchHudController)
 local InputController = require(script.Parent.InputController)
 local SpectateController = require(script.Parent.SpectateController)
 local TopBarController = require(script.Parent.TopBarController)
@@ -554,7 +555,7 @@ local function startTopBar()
 		end
 		local owed = StateValues.get(player, "ArenaOwed")
 		local n = if typeof(owed) == "number" then owed else 0
-		hint.Visible = n > 0 and Health.isAlive(myBody())
+		hint.Visible = n > 0 and Health.isAlive(myBody()) and not MatchHudController.cueUp()
 		hintLabel.Text = if n > 1 then `{n} POWERS READY` else "POWER READY"
 		if n > wasOwed and hint.Visible then
 			hint.GroupTransparency = 1

@@ -311,15 +311,20 @@ function LessonController.start()
 		end
 	end)
 
+	local held = false -- the band is this lane's
 	RunService.RenderStepped:Connect(function()
 		local s = if isLesson() then state() else nil
 		local on = s ~= nil and s.step ~= "arrive" and clear()
 		ui.gui.Enabled = on
 		if not s or not on then
-			MatchHudController.setLesson(if s then "" else nil, "", "neutral")
+			if s or held then -- (elsewhere the band isn't the lane's: ArenaCueController)
+				held = s ~= nil
+				MatchHudController.setLesson(if s then "" else nil, "", "neutral")
+			end
 			showRing(false)
 			return
 		end
+		held = true
 		if s.step ~= seen then
 			-- the step just passed: the same cues a match uses for a point and a win
 			if seen == "hit" or THROWS[seen] or seen == "move" then

@@ -592,6 +592,17 @@ function Telemetry.arena(player: Player, id: string, label: string?)
 		arenaSent[player] = sent
 	end
 	local side = sides[player]
+	-- Roblox shows a skipped step as passed (a first death before a first kill), so each first is an event too: count
+	-- those ("AR <step>", the value is seconds since they joined). New saves on a side only.
+	if side and not sent["AR " .. id] and id ~= "join" then
+		sent["AR " .. id] = 1
+		Telemetry.event(
+			player,
+			"AR " .. id,
+			math.floor(os.clock() - (joinedAt[player] or os.clock())),
+			label
+		)
+	end
 	for _, f in arenaFunnels do
 		local step = f.at[id]
 		if

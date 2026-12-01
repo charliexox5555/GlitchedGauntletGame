@@ -166,6 +166,9 @@ function ArenaCueController.start()
 	while StateValues.get(player, "DataReady") ~= true do
 		task.wait(0.5)
 	end
+	while not clear() do
+		task.wait(0.2) -- (their side is in the save by then)
+	end
 	local list = due()
 	for _, cue in list do
 		while not clear() or (cue.ready ~= nil and not cue.ready()) do

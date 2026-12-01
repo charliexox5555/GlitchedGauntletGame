@@ -25,7 +25,7 @@ return table.freeze({
 	SIDES = table.freeze({ on = true, practice = 0.5 }),
 	-- The cues of a first arena match (client ArenaCueController).
 	CUES = table.freeze({
-		moveStuds = 12,
+		moveStuds = 8,
 		longest = 14, -- seconds one stays up, whatever happens
 		beat = 0.8, -- between two
 	}),

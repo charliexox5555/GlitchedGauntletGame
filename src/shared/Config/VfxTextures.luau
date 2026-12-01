@@ -132,4 +132,16 @@ return table.freeze({
 	TEMPEST_WATER_RIBBON = "rbxassetid://107153772972177", -- laminar ribbon, tiles left to right
 	TEMPEST_GLOW_BAND = "rbxassetid://97366507211773", -- soft white band, hot core line, even along U (tools/vfx/make_katana_vfx.py; decal 83697426300765)
 	TEMPEST_WATER_TRACER = "rbxassetid://113759566097094", -- razor streak, head on the right, droplets trailing
+
+	-- The arena portal (tools/vfx/make_portal_vfx.py → art-source/vfx/portal/): white, tinted gold in code;
+	-- the pictures are our map-vote pictures cut to the card's slanted outline.
+	PORTAL_FRAME = "rbxassetid://106730229186325", -- one card frame, 820 x 1024 (decal 81584154716818)
+	PORTAL_CARD = "rbxassetid://82179267588135", -- the whole card, filled (decal 109388425936165)
+	PORTAL_MINI = "rbxassetid://130747401601290", -- a small card (particle; decal 106370767042186)
+	PORTAL_FLOW = "rbxassetid://83661732626758", -- thin strokes running up, seamless in V (decal 128751600690941)
+	PORTAL_DEAL = "rbxassetid://105166439140433", -- card outlines adrift, seamless (decal 123349227261107)
+	PORTAL_PIC_BIG_ARENA = "rbxassetid://137381377198297", -- decal 104705536615091
+	PORTAL_PIC_DOCKYARD = "rbxassetid://120912907648326", -- decal 81394116360909
+	PORTAL_PIC_CANYON = "rbxassetid://138203003995593", -- decal 90212873910126
+	PORTAL_PIC_FOUNDRY = "rbxassetid://134315793740342", -- decal 134906320093269
 })
