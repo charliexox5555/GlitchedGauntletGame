@@ -50,6 +50,7 @@ local RELIABLE = {
 	"MapVote",
 	"Device",
 	"Lesson", -- the practice lane: "Skip" (client -> server, LessonService)
+	"Arena", -- the arena (ArenaService): "Ready" | "Sync" | "Leave" | "Vote" (client -> server); "Table" | "Down" (server -> its players)
 }
 -- Look: a fighter's aim timeline (client -> server); LookRelay: relayed only
 -- to that fighter's spectators (server -> client). Services/LookStream.

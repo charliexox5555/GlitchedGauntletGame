@@ -27,6 +27,7 @@ local Telemetry = require(game:GetService("ServerScriptService").LobbyServer.Tel
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 
 local BotsConfig = require(ReplicatedStorage.Shared.Config.Bots)
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local Pawns = require(ReplicatedStorage.Shared.Simulation.Pawns)
 local CharacterService = require(script.Parent.CharacterService)
@@ -37,6 +38,8 @@ local MatchHost = {}
 
 -- The match-flow services every match runs its own copy of.
 MatchHost.KIT_SERVICES = {
+	"ArenaService",
+	"ArenaSpawns",
 	"BotService",
 	"DevModService",
 	"DraftService",
@@ -66,6 +69,19 @@ MatchHost.LESSON_SERVICES = {
 	"BotService",
 	"DraftService",
 	"LessonService",
+	"MapService",
+	"ModRecall",
+	"ModService",
+	"ModSim",
+	"ModWalls",
+}
+
+-- The arena (startArena): one always-on free-for-all, its own loop (ArenaService), no MatchService, stats or saves.
+MatchHost.ARENA_SERVICES = {
+	"ArenaService",
+	"ArenaSpawns",
+	"BotService",
+	"DraftService",
 	"MapService",
 	"ModRecall",
 	"ModService",
@@ -113,6 +129,7 @@ type Running = {
 	ending: boolean,
 	emptySince: number?,
 	practice: boolean?,
+	arena: boolean?,
 	lesson: ((outcome: string) -> ())?, -- the practice lane: told once how it ended
 	hosted: boolean?,
 	plan: Plan?,
@@ -183,8 +200,8 @@ function MatchHost.started(id: string, context: any, cleanPlayer: ((Player) -> (
 	if entry then
 		entry.context = context
 		entry.cleanPlayer = cleanPlayer
-		-- a hosted match's players who arrived while its runner was starting
-		if entry.hosted then
+		-- a hosted match's players who arrived while its runner was starting (the arena's too)
+		if entry.hosted or entry.arena then
 			for _, p in entry.players do
 				if p.Parent == Players and not context.has(p) then
 					context.addPlayer(p)
@@ -670,12 +687,142 @@ local function startPractice()
 	entry.runner = launchRunner(id)
 end
 
+-- The arena (vault/01 Design/Arena Mode Plan.md §13): started once, then players come and go. Step 1 runs it in Studio
+-- only, with the Workspace attribute ArenaTest on.
+local function arenaEntry(): Running?
+	local entry = running[ArenaConfig.ID]
+	return if entry and not entry.ending then entry else nil
+end
+
+function MatchHost.arenaOn(): boolean
+	return arenaEntry() ~= nil
+end
+
+function MatchHost.startArena()
+	local id = ArenaConfig.ID
+	if not ServerRole.isLobby() or ServerRole.isHosted() or running[id] then
+		return
+	end
+	if folder(ReplicatedStorage, MatchState.MATCHES):FindFirstChild(id) then
+		task.delay(1, MatchHost.startArena) -- the last one is still being taken down
+		return
+	end
+	local slot = freeSlot()
+	local stateFolder = MatchState.createFolder(folder(ReplicatedStorage, MatchState.MATCHES), id)
+	local world = folder(folder(workspace, "Matches"), id)
+	local entry: Running = {
+		id = id,
+		runner = nil :: any,
+		stateFolder = stateFolder,
+		world = world,
+		slot = slot,
+		players = {},
+		context = nil,
+		ownsServer = false,
+		ending = false,
+		arena = true,
+	}
+	running[id] = entry
+	specs[id] = {
+		stateFolder = stateFolder,
+		only = MatchHost.ARENA_SERVICES,
+		context = {
+			id = id,
+			ownsServer = false,
+			padDuel = false,
+			mapOrigin = arenaOrigin(slot),
+			world = world,
+			plan = nil,
+			players = {},
+			finish = nil,
+			arena = true,
+			sendHome = function(player: Player)
+				MatchHost.leaveArena(player)
+			end,
+		},
+	}
+	entry.runner = launchRunner(id)
+	print(`[MatchHost] arena in slot {slot}`)
+end
+
+function MatchHost.stopArena()
+	local entry = arenaEntry()
+	if entry then
+		teardown(entry)
+	end
+end
+
+-- Takes a player out of the arena's context (home, or into another match that has them already).
+local function dropFromArena(entry: Running, player: Player)
+	local at = table.find(entry.players, player)
+	if at then
+		table.remove(entry.players, at)
+	end
+	if entry.cleanPlayer then
+		entry.cleanPlayer(player)
+	end
+	if entry.context then
+		entry.context.removePlayer(player)
+	end
+end
+
+-- From the lobby into the arena. False when it can't be now (not in the lobby, full, not running).
+function MatchHost.joinArena(player: Player): boolean
+	local entry = arenaEntry()
+	if
+		not entry
+		or player.Parent ~= Players
+		or PlayZone.get(player) ~= "Lobby"
+		or #entry.players >= ArenaConfig.MAX_FIGHTERS
+		or table.find(entry.players, player) ~= nil
+	then
+		return false
+	end
+	table.insert(entry.players, player)
+	-- Put into another match meanwhile (a queue's): that match has them, the arena lets go.
+	local moved: RBXScriptConnection
+	moved = player:GetAttributeChangedSignal(PlayZone.MATCH_ID):Connect(function()
+		local now = PlayZone.matchId(player)
+		if now ~= entry.id then
+			moved:Disconnect()
+			if now ~= nil and table.find(entry.players, player) then
+				dropFromArena(entry, player)
+			end
+		end
+	end)
+	PlayZone.set(player, "Match", entry.id)
+	if entry.context then
+		entry.context.addPlayer(player)
+	end
+	return true
+end
+
+-- Back to the lobby, any time.
+function MatchHost.leaveArena(player: Player): boolean
+	local entry = arenaEntry()
+	local at = entry and table.find(entry.players, player)
+	if not entry or not at then
+		return false
+	end
+	table.remove(entry.players, at)
+	if player.Parent == Players and PlayZone.matchId(player) == entry.id then
+		sendHome(entry, player)
+	end
+	return true
+end
+
 -- Matches running in this lobby server now (pad duels; not the range, not one that is ending). watchLoad logs
 -- it when the server runs slow.
 function MatchHost.activeDuels(): number
 	local n = 0
 	for _, r in running do
-		if not r.practice and not r.ending and not r.ownsServer and not r.lesson then
+		if
+			not r.practice
+			and not r.arena
+			and not r.ending
+			and not r.ownsServer
+			and not r.lesson
+		then
 			n += 1
 		end
 	end
@@ -765,6 +912,24 @@ function MatchHost.start()
 		return
 	end
 	startPractice()
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local entry = arenaEntry()
+		local at = entry and table.find(entry.players, player)
+		if entry and at then
+			table.remove(entry.players, at)
+		end
+	end)
+	if RunService:IsStudio() then
+		local function arenaTest()
+			if workspace:GetAttribute(ArenaConfig.TEST_ATTRIBUTE) == true then
+				MatchHost.startArena()
+			else
+				MatchHost.stopArena()
+			end
+		end
+		workspace:GetAttributeChangedSignal(ArenaConfig.TEST_ATTRIBUTE):Connect(arenaTest)
+		arenaTest()
+	end
 	if ServerRole.isHosted() then
 		Players.PlayerAdded:Connect(hostedArrival)
 		for _, p in Players:GetPlayers() do
@@ -776,7 +941,7 @@ function MatchHost.start()
 		task.wait(1)
 		local now = os.clock()
 		for _, entry in running do
-			if entry.ownsServer or entry.ending or entry.practice then
+			if entry.ownsServer or entry.ending or entry.practice or entry.arena then
 				continue
 			end
 			local anyone = false

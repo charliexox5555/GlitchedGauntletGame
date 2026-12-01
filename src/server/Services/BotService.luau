@@ -138,6 +138,8 @@ end
 
 -- This match's bot level per side on the skill ladder (BotService.setAuto from MatchService, Bots/AutoDifficulty).
 local autoLevels: { number }? = nil
+-- The arena's: one level for every bot, whatever its team (BotService.setLevel).
+local sharedLevel: number? = nil
 
 -- A whole profile between two others: 0 = a, 1 = b, every number on the way.
 local function mixProfiles(a: any, b: any, t: number): any
@@ -165,7 +167,7 @@ end
 -- A bot's level: its side's, a little up or down so bots differ (bot.persona).
 local function botLevel(team: number, persona: number): number?
 	local levels = autoLevels
-	local level = levels and levels[team]
+	local level = (levels and levels[team]) or sharedLevel
 	return if level
 		then math.clamp(level + persona, BotsConfig.SKILL.floor, #BotsConfig.SKILL.ladder - 1)
 		else nil
@@ -817,6 +819,16 @@ function BotService.setRoamPoints(map: Model?, forTeam1: Vector3?, forTeam2: Vec
 	end
 end
 
+-- The arena: no ends to head for, just points to go round.
+function BotService.setPatrol(map: Model?, points: { Vector3 })
+	Nav.setMap(map)
+	table.clear(roamPoints)
+	table.clear(patrol)
+	for _, point in points do
+		table.insert(patrol, point)
+	end
+end
+
 function BotService.roamPoint(team: number): Vector3?
 	return roamPoints[team]
 end
@@ -1241,6 +1253,35 @@ function BotService.setAuto(levels: { number })
 	end
 end
 
+-- One level for every bot (the arena: there are no sides). Bots made later play at it too.
+function BotService.setLevel(level: number)
+	sharedLevel = level
+	for _, bot in bots do
+		if StateValues.get(bot.owner, "AdminDifficulty") == nil then
+			local nextProfile, name, at = profile(bot.team, bot.persona)
+			bot.level, bot.baseProfile, bot.profile = at, nextProfile, nextProfile
+			StateValues.set(bot.seat, "Difficulty", name)
+		end
+	end
+end
+
+-- What the arena's table shows of a bot.
+function BotService.infoOf(
+	key: any
+): { id: string, name: string, level: number, portraitUserId: number? }?
+	local bot = byKey[key]
+	if not bot then
+		return nil
+	end
+	local level = StateValues.get(bot.owner, "Level")
+	return {
+		id = "b" .. tostring(StateValues.get(bot.owner, "BotId")),
+		name = bot.name,
+		level = if typeof(level) == "number" then level else 1,
+		portraitUserId = bot.portraitUserId,
+	}
+end
+
 function BotService.add(team: number, count: number, options: BotOptions?): { any }
 	local keys = {}
 	for _ = 1, count do
@@ -1520,6 +1561,14 @@ function BotService.giveShield(key: any, amount: number)
 	local humanoid = bot and bot.humanoid
 	if humanoid then
 		StateValues.set(humanoid, Combat.SHIELD_ATTRIBUTE, amount)
+	end
+end
+
+-- One bot's charges (an arena respawn).
+function BotService.refillOne(key: any)
+	local bot = byKey[key]
+	if bot then
+		BotMods.refill(bot)
 	end
 end
 

@@ -1,0 +1,1323 @@
+--!strict
+-- The arena (vault/01 Design/Arena Mode Plan.md; rules Shared/ArenaRules, numbers Config/Arena): a drop-in free-for-all
+-- in the lobby server. It runs only in the arena's own instance (MatchHost.startArena), on the same guns, hits, draft
+-- cards, powers and bots a duel uses, with its own loop: no MatchService, StatsService, results or saves.
+--
+-- A match is STAGES stages of STAGE_TIME seconds with no stop. Every fighter is their own team. Each stage that starts
+-- owes one power pick; it is given on the next death after that, on the respawn screen (one per death, they add up).
+-- People join and leave while it runs: what they hold is kept by UserId until the match ends (`kept`), bots fill the
+-- empty seats and give one up (on its next death, never mid-fight) for each person who joins.
+--
+-- MatchState: Mode "arena"; Phase "Live" in a match, "Intermission" between two, "Waiting" with nobody here; EndsAt the
+-- match's end (or the intermission's); `Arena` the rest. Per player: ArenaOwed (picks owed), ArenaPick (the open pick's
+-- number, 0 none). Remote `Arena`: "Ready" | "Sync" | "Leave" | "Vote" (client -> server); "Table" | "Down" (server ->
+-- its players). Picks themselves are DraftService's (`DraftPick` / `DraftOffer`).
+
+local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Context)
+local Globals =
+	game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
+local Players = Context.players
+local PlayersService = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
+local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local Config = require(ReplicatedStorage.Shared.Config.Arena)
+local GunLoadout = require(ReplicatedStorage.Shared.GunLoadout)
+local Health = require(ReplicatedStorage.Shared.Health)
+local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
+local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
+local MatchState = require(script.Parent.Parent.MatchState)
+local ModsConfig = require(ReplicatedStorage.Shared.Config.Mods)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
+local StateValues = require(ReplicatedStorage.Shared.StateValues)
+local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
+local Validate = require(ReplicatedStorage.Shared.Util.Validate)
+local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
+
+local ArenaSpawns = require(script.Parent.ArenaSpawns)
+local AutoDifficulty = require(script.Parent.Parent.Bots.AutoDifficulty)
+local BotService = require(script.Parent.BotService)
+local CharacterService = require(Globals.CharacterService)
+local DraftService = require(script.Parent.DraftService)
+local HealthService = require(Globals.HealthService)
+local MapService = require(script.Parent.MapService)
+local ModService = require(script.Parent.ModService)
+local MovementGuard = require(Globals.MovementGuard)
+local WeaponService = require(Globals.WeaponService)
+local PlayerDataService = require(
+	game:GetService("ServerScriptService")
+		:WaitForChild("LobbyServer")
+		:WaitForChild("Services")
+		:WaitForChild("PlayerDataService") :: ModuleScript
+) :: any
+local Net = Context.net
+
+local ArenaService = {}
+
+-- "entering": on the way in (cards, then a body). "up": fighting. "down": dead, coming back.
+type State = "entering" | "up" | "down"
+
+type Fighter = {
+	id: string, -- "p<UserId>" or "b<BotId>"
+	key: any, -- DraftService's seat: the Player or the bot's key
+	player: Player?,
+	bot: any?,
+	team: number,
+	name: string,
+	userId: number?,
+	level: number,
+	order: number,
+	points: number,
+	reachedAt: number,
+	eliminations: number,
+	deaths: number,
+	assists: number,
+	taken: number, -- picks taken this match
+	glitchDue: boolean, -- a Glitched card for certain on the next pick that can have one
+	state: State,
+	life: number, -- every enter, death and leave bumps it: an older flow stops
+	body: Model?,
+	hurtBy: { [string]: number },
+	shieldUntil: number,
+	owedNow: boolean, -- this death gives a pick
+	credited: boolean, -- this life's end was somebody's elimination
+	retiring: boolean, -- a bot that leaves on its next death
+	ready: boolean, -- their screens are up
+	leftAt: number,
+	activeAt: number,
+	seenAt: CFrame?,
+}
+
+local ACTIONS = { Ready = true, Sync = true, Leave = true, Vote = true }
+local BODY_WAIT = 2 -- seconds a fresh body may take to be prepared
+local STREAM_WAIT = 6
+
+local limiter = RateLimit.new(Config.RATE)
+local rng = Random.new()
+local remote: any = nil
+
+local fighters: { [string]: Fighter } = {}
+local kept: { [number]: Fighter } = {} -- who left this match, by UserId
+local teamSerial = 0
+local orderSerial = 0
+local pickSerial = 0
+local spawnSerial = 0
+local joinsDue = 0 -- bots on their way in
+
+local map: Config.MapEntry = Config.MAPS[1]
+local matchNo = 0
+local live = false
+local started = 0 -- os.clock() this match went live
+local stage = 0
+local part: string? = nil -- of the intermission: "results" | "vote" | "load"
+local partEnds = 0
+local results: { any } = {}
+local votes: { [Player]: string } = {}
+
+local dirty = false
+local sentAt = 0
+
+local function serverNow(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function stageTime(): number
+	local test = if RunService:IsStudio()
+		then workspace:GetAttribute(Config.STAGE_ATTRIBUTE)
+		else nil
+	return if typeof(test) == "number" and test >= 5 then test else Config.STAGE_TIME
+end
+
+local function fillTo(): number
+	local test = if RunService:IsStudio()
+		then workspace:GetAttribute(Config.FIGHTERS_ATTRIBUTE)
+		else nil
+	return if typeof(test) == "number"
+		then math.clamp(math.floor(test), 1, Config.MAX_FIGHTERS)
+		else Config.FILL_TO
+end
+
+local function between(range: { number }): number
+	return rng:NextNumber(range[1], range[2])
+end
+
+-- Who is here --------------------------------------------------------------------------
+
+local function list(): { Fighter }
+	local out: { Fighter } = {}
+	for _, f in fighters do
+		table.insert(out, f)
+	end
+	return out
+end
+
+local function people(): number
+	local n = 0
+	for _, f in fighters do
+		if f.player then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function fighterOf(body: Instance?): Fighter?
+	if not body then
+		return nil
+	end
+	local owner: Player? = if body:IsA("Player")
+		then body
+		elseif body:IsA("Model") then PlayersService:GetPlayerFromCharacter(body)
+		else nil
+	if owner then
+		return fighters["p" .. owner.UserId]
+	end
+	local botId = StateValues.get(body, "BotId")
+	return if botId ~= nil then fighters["b" .. tostring(botId)] else nil
+end
+
+local function bodyOf(f: Fighter): Model?
+	local player = f.player
+	if player then
+		return if player.Character == f.body then f.body else nil
+	end
+	return if f.bot then BotService.modelOf(f.bot) else nil
+end
+
+local function isUp(f: Fighter): boolean
+	local body = bodyOf(f)
+	return f.state == "up" and body ~= nil and body.Parent ~= nil and Health.isAlive(body)
+end
+
+local function setLocked(player: Player, locked: boolean)
+	StateValues.set(player, MatchState.COMBAT_LOCKED, locked)
+end
+
+local function publishOwed(f: Fighter)
+	local player = f.player
+	if player then
+		local owed = if live then ArenaRules.owed(stage, f.taken) else 0
+		StateValues.set(player, "ArenaOwed", owed)
+	end
+end
+
+-- The table and the state ------------------------------------------------------------------
+
+local function ranked(): { Fighter }
+	return ArenaRules.ranked(list()) :: any
+end
+
+local function rows(): { any }
+	local out: { any } = {}
+	for _, f in ranked() do
+		local level = if f.player then StateValues.get(f.player, "Level") else f.level
+		local info = if f.bot then BotService.infoOf(f.bot) else nil
+		table.insert(out, {
+			id = f.id,
+			name = f.name,
+			userId = f.userId,
+			portrait = f.userId or (if info then info.portraitUserId else nil),
+			level = if typeof(level) == "number" then level else f.level,
+			points = f.points,
+			eliminations = f.eliminations,
+			deaths = f.deaths,
+			assists = f.assists,
+			alive = f.state == "up",
+			kit = DraftService.kitOf(f.key),
+		})
+	end
+	return out
+end
+
+local function publish()
+	MatchState.set("Arena", {
+		id = matchNo,
+		stage = stage,
+		of = Config.STAGES,
+		map = map.id,
+		part = part,
+		partEnds = partEnds,
+		results = if part then results else nil,
+		options = if part == "vote"
+			then (function()
+				local ids = {}
+				for _, m in Config.MAPS do
+					table.insert(ids, m.id)
+				end
+				return ids
+			end)()
+			else nil,
+	})
+end
+
+local function setPhase(phase: MatchState.Phase, seconds: number)
+	MatchState.set("EndsAt", serverNow() + seconds)
+	MatchState.set("Phase", phase)
+end
+
+local function sendTable(player: Player?)
+	if player then
+		remote:FireClient(player, "Table", rows())
+	else
+		dirty = false
+		sentAt = os.clock()
+		remote:FireAllClients("Table", rows())
+	end
+end
+
+local function addPoints(f: Fighter, points: number)
+	f.points += points
+	f.reachedAt = os.clock()
+	dirty = true
+end
+
+-- Bodies ---------------------------------------------------------------------------------
+
+local function enemiesOf(f: Fighter): { ArenaSpawns.Enemy }
+	local out: { ArenaSpawns.Enemy } = {}
+	for _, other in fighters do
+		if other ~= f and isUp(other) then
+			local body = bodyOf(other)
+			local root = body and body:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				table.insert(out, { position = root.Position })
+			end
+		end
+	end
+	return out
+end
+
+local function chooseSpot(f: Fighter): CFrame?
+	local ignore: { Instance } = {}
+	for _, p in PlayersService:GetPlayers() do
+		if p.Character then
+			table.insert(ignore, p.Character)
+		end
+	end
+	for _, name in { "Dummies", "GGBodyLimbs", "Effects" } do
+		local holder = workspace:FindFirstChild(name)
+		if holder then
+			table.insert(ignore, holder)
+		end
+	end
+	ArenaSpawns.ignore(ignore)
+	return ArenaSpawns.choose(enemiesOf(f))
+end
+
+-- Their own Locker guns, as saved now.
+local function gunsOf(player: Player): { [any]: string }
+	local primary, secondary =
+		GunLoadout.forRound(PlayerData.guns(player), MatchConfig.ROUNDS_TO_WIN)
+	return {
+		Primary = primary :: string,
+		Secondary = secondary,
+		Melee = Weapons.DEFAULT_LOADOUT.Melee,
+	}
+end
+
+local function shieldOf(loadout: { [any]: string }): number
+	return MatchState.shieldFor(MatchState.phaseFor(1).name, loadout.Primary or loadout.Secondary)
+end
+
+-- The powers they hold, in their slots.
+local function giveKit(f: Fighter)
+	local seat = DraftService.seat(f.key)
+	if f.bot then
+		local guns = seat.botGuns or GunLoadout.random(rng)
+		seat.botGuns = guns
+		BotService.applyDraft(f.bot, {
+			Primary = guns.primary,
+			Secondary = guns.secondary,
+			Melee = Weapons.DEFAULT_LOADOUT.Melee,
+		}, seat.kit, seat.levels, true)
+		return
+	end
+	local player = f.player
+	if not player then
+		return
+	end
+	for slot = 1, ModsConfig.SLOTS do
+		local id, level = seat.kit[slot], seat.levels[slot]
+		ModService.setSlot(
+			player,
+			slot,
+			if id ~= "" then id else nil,
+			if level ~= "" then level else MatchConfig.ABILITY_LEVEL
+		)
+	end
+end
+
+local function mark(f: Fighter, body: Model, at: CFrame)
+	spawnSerial += 1
+	f.body = body
+	body:SetAttribute("MatchId", Context.id)
+	body:SetAttribute("BodySeen", nil)
+	body:SetAttribute("ArenaCFrame", at)
+	body:SetAttribute("ArenaSpawn", at.Position)
+	body:SetAttribute("ArenaTry", spawnSerial)
+end
+
+local function shield(f: Fighter, body: Model?)
+	f.shieldUntil = os.clock() + Config.SHIELD_TIME
+	if body then
+		body:SetAttribute("SpawnShield", serverNow() + Config.SHIELD_TIME)
+	end
+end
+
+local function dropShield(f: Fighter)
+	if f.shieldUntil > os.clock() then
+		f.shieldUntil = 0
+		local body = bodyOf(f)
+		if body then
+			body:SetAttribute("SpawnShield", nil)
+		end
+	end
+end
+
+local function up(f: Fighter, body: Model?)
+	f.state = "up"
+	f.credited = false
+	table.clear(f.hurtBy)
+	f.activeAt = os.clock()
+	f.seenAt = nil
+	shield(f, body)
+	dirty = true
+end
+
+-- Whether the flow that began with `life` is still this fighter's.
+local function current(f: Fighter, life: number): boolean
+	return Context.alive and f.life == life and fighters[f.id] == f
+end
+
+local function spawnPerson(f: Fighter, life: number)
+	local player = f.player
+	if not player then
+		return
+	end
+	local loadout = gunsOf(player)
+	while current(f, life) and live and player.Parent == PlayersService do
+		local spot = chooseSpot(f)
+		if not spot then
+			return
+		end
+		local at = spot + Vector3.new(0, 3, 0)
+		WeaponService.setMatchLoadout(player, loadout)
+		task.spawn(function()
+			pcall(player.RequestStreamAroundAsync, player, spot.Position, STREAM_WAIT)
+		end)
+		player.ReplicationFocus = nil
+		local body = CharacterService.spawnBody(
+			player,
+			at,
+			MatchConfig.ARENA_SPAWN.ownWait,
+			function(new)
+				mark(f, new, at)
+			end
+		)
+		if not body then
+			local ok, err = pcall(CharacterService.loadCharacter, player, false)
+			body = player.Character
+			if ok and body then
+				body:PivotTo(at)
+				mark(f, body, at)
+			else
+				HealthLog.problem("arena spawn failed", player, tostring(err))
+			end
+		end
+		if not current(f, life) then
+			return
+		end
+		if body then
+			local humanoid = body:FindFirstChildOfClass("Humanoid")
+			local by = os.clock() + BODY_WAIT
+			while humanoid and body.Parent and not Health.isAlive(humanoid) and os.clock() < by do
+				task.wait()
+			end
+			if not current(f, life) then
+				return
+			end
+			if
+				humanoid
+				and body.Parent
+				and Health.isAlive(humanoid)
+				and player.Character == body
+			then
+				local arena = MapService.map()
+				if arena then
+					MovementGuard.bind(player, arena, at)
+				end
+				StateValues.set(humanoid, Combat.SHIELD_ATTRIBUTE, shieldOf(loadout))
+				WeaponService.giveLoadout(player)
+				ModService.refillCharges(player)
+				setLocked(player, not live)
+				up(f, body)
+				return
+			end
+		end
+		task.wait(1)
+	end
+end
+
+local function spawnBotBody(f: Fighter, life: number)
+	local spot = chooseSpot(f)
+	if not spot or not f.bot then
+		return
+	end
+	local before = BotService.modelOf(f.bot)
+	BotService.refillOne(f.bot)
+	BotService.spawnOne(f.bot, spot)
+	local by = os.clock() + Config.SPAWN_RETRY
+	local body = BotService.modelOf(f.bot)
+	while (not body or body == before or body.Parent == nil) and os.clock() < by do
+		task.wait()
+		if not current(f, life) then
+			return
+		end
+		body = BotService.modelOf(f.bot)
+	end
+	if not body or not current(f, life) then
+		return
+	end
+	local guns = DraftService.seat(f.key).botGuns
+	BotService.giveShield(f.bot, if guns then shieldOf({ Primary = guns.primary }) else 0)
+	f.body = body
+	up(f, body)
+end
+
+local function spawnFighter(f: Fighter, life: number)
+	if f.bot then
+		spawnBotBody(f, life)
+	else
+		spawnPerson(f, life)
+	end
+end
+
+-- Picks ----------------------------------------------------------------------------------
+
+-- One pick, start to end: cards dealt, locked in or the clock out, the power in its slot. Returns when it is over.
+local function runPick(f: Fighter, life: number): boolean
+	pickSerial += 1
+	local atStage = math.max(stage, 1)
+	local certain = f.glitchDue and atStage >= Config.UNDERDOG_STAGE
+	local endsAt = serverNow() + Config.PICK_TIME
+	local serial = pickSerial
+	local offered = DraftService.dealOne(f.key, {
+		id = serial,
+		endsAt = endsAt,
+		kind = ArenaRules.pickKind(f.taken + 1, Config.NEW_PICKS),
+		cards = Config.CARDS,
+		glitch = atStage >= Config.GLITCH_STAGE,
+		certain = certain,
+	})
+	if not offered then
+		return false
+	end
+	local seat = DraftService.seat(f.key)
+	if certain and seat.glitchReason == "underdog" then
+		f.glitchDue = false
+	end
+	if f.bot then
+		BotService.draft(f.bot, seat, nil)
+		task.wait(between(Config.BOT.pick))
+	else
+		local player = f.player :: Player
+		StateValues.set(player, "ArenaPick", serial)
+		local by = os.clock() + Config.PICK_TIME
+		while current(f, life) and not seat.locked and os.clock() < by do
+			task.wait(Config.POLL)
+		end
+		if player.Parent == PlayersService and current(f, life) then
+			StateValues.set(player, "ArenaPick", 0)
+		end
+	end
+	if not current(f, life) then
+		return false -- (whoever ended this flow closed the pick)
+	end
+	local id = DraftService.closeOne(f.key)
+	if id then
+		f.taken += 1
+		giveKit(f)
+		publishOwed(f)
+		dirty = true
+	end
+	return id ~= nil
+end
+
+local function dropPick(f: Fighter)
+	DraftService.closeOne(f.key, true)
+	local player = f.player
+	if player and player.Parent == PlayersService then
+		StateValues.set(player, "ArenaPick", 0)
+	end
+end
+
+-- Life ------------------------------------------------------------------------------------
+
+-- In through the door: the first cards (none for somebody coming back), then a body once the match is on.
+local function enter(f: Fighter)
+	f.life += 1
+	local life = f.life
+	f.state = "entering"
+	f.body = nil
+	local player = f.player
+	if player then
+		setLocked(player, true)
+		StateValues.set(player, "ArenaPick", 0)
+		StateValues.set(player, "DraftLocked", true)
+	end
+	publishOwed(f)
+	dirty = true
+	task.spawn(function()
+		if player then
+			local by = os.clock() + Config.READY_WAIT
+			while current(f, life) and not f.ready and os.clock() < by do
+				task.wait(Config.POLL)
+			end
+		else
+			task.wait(between(Config.BOT.enter))
+		end
+		-- (somebody who walks out and straight back in waits as long as a respawn)
+		local since = os.clock() - f.leftAt
+		if since < Config.RESPAWN then
+			task.wait(Config.RESPAWN - since)
+		end
+		while current(f, life) and part ~= nil and part ~= "load" do
+			task.wait(Config.POLL) -- between two matches: the cards come as the next map loads
+		end
+		if not current(f, life) then
+			return
+		end
+		for _ = 1, ArenaRules.entryPicks(stage, f.taken, Config.ENTRY_PICKS_LATE) do
+			if not current(f, life) or not runPick(f, life) then
+				break
+			end
+		end
+		while current(f, life) and not live do
+			task.wait(Config.POLL)
+		end
+		if current(f, life) then
+			giveKit(f)
+			spawnFighter(f, life)
+		end
+	end)
+end
+
+-- Down: the death camera, the pick this death gives (if one is owed), back in.
+local function comeBack(f: Fighter, life: number)
+	local downAt = os.clock()
+	local wait = Config.RESPAWN + (if f.bot then between(Config.BOT.respawn) else 0)
+	if f.owedNow then
+		task.wait(Config.PICK_DELAY)
+		if not current(f, life) then
+			return
+		end
+		runPick(f, life)
+	end
+	local left = wait - (os.clock() - downAt)
+	if left > 0 then
+		task.wait(left)
+	end
+	if current(f, life) and live then
+		spawnFighter(f, life)
+	end
+end
+
+local removeBot: (f: Fighter) -> ()
+
+local function onDowned(humanoid: Humanoid)
+	local body = humanoid.Parent
+	local f = body and fighterOf(body)
+	if not f or not body or not live or f.state ~= "up" or bodyOf(f) ~= body then
+		return
+	end
+	f.life += 1
+	local life = f.life
+	f.state = "down"
+	f.deaths += 1
+	f.owedNow = ArenaRules.owed(stage, f.taken) > 0
+	f.credited = false
+	dirty = true
+	if f.player then
+		setLocked(f.player, true)
+	end
+	-- after the hit's own listeners (onHit): whose elimination it was
+	task.defer(function()
+		if not f.credited then
+			local root = body:FindFirstChild("HumanoidRootPart")
+			local arena = MapService.map()
+			local depth = arena and StateValues.get(arena, "KillDepth")
+			local killY = if arena
+				then arena:GetPivot().Position.Y - (if typeof(depth) == "number"
+					then depth
+					else MatchConfig.KILL_DEPTH)
+				else -math.huge
+			if root and root:IsA("BasePart") and root.Position.Y < killY then
+				addPoints(f, Config.POINTS.fall)
+			end
+		end
+		if not current(f, life) then
+			return
+		end
+		if f.player then
+			remote:FireClient(f.player, "Down", {
+				respawnAt = serverNow() + Config.RESPAWN,
+				pick = f.owedNow,
+			})
+		end
+		if f.retiring then
+			task.wait(Config.RESPAWN)
+			if current(f, life) then
+				removeBot(f)
+			end
+			return
+		end
+		comeBack(f, life)
+	end)
+end
+
+-- Every hit: assists, eliminations, points. Returns the assisters (the kill feed).
+local function onHit(attacker: Instance, victim: Model, dealt: number, killed: boolean): { number }?
+	local a, v = fighterOf(attacker), fighterOf(victim)
+	if not live or not v then
+		return nil
+	end
+	if a then
+		dropShield(a)
+		a.activeAt = os.clock()
+	end
+	if not a or a == v then
+		return nil
+	end
+	if dealt > 0 then
+		v.hurtBy[a.id] = os.clock()
+	end
+	if not killed or v.credited then
+		return nil
+	end
+	v.credited = true
+	local leads = ArenaRules.leader(ranked()) == v.id
+	a.eliminations += 1
+	addPoints(a, ArenaRules.eliminationPoints(Config.POINTS, leads))
+	local assists: { number } = {}
+	for id, at in v.hurtBy do
+		local helper = fighters[id]
+		if helper and helper ~= a and os.clock() - at <= MatchConfig.ASSIST_WINDOW then
+			helper.assists += 1
+			addPoints(helper, Config.POINTS.assist)
+			table.insert(assists, helper.userId or 0)
+		end
+	end
+	table.clear(v.hurtBy)
+	return if #assists > 0 then assists else nil
+end
+
+-- Nothing hurts a fresh body, and nothing hurts anybody outside a match.
+local function damageGuard(victim: Model, _humanoid: Humanoid, amount: number): number
+	local f = fighterOf(victim)
+	if not live or (f and f.shieldUntil > os.clock()) then
+		return 0
+	end
+	return amount
+end
+
+-- Bots --------------------------------------------------------------------------------------
+
+local function newFighter(id: string, key: any, name: string): Fighter
+	teamSerial += 1
+	orderSerial += 1
+	return {
+		id = id,
+		key = key,
+		player = nil,
+		bot = nil,
+		team = Config.TEAM_FIRST + teamSerial,
+		name = name,
+		userId = nil,
+		level = 1,
+		order = orderSerial,
+		points = 0,
+		reachedAt = 0,
+		eliminations = 0,
+		deaths = 0,
+		assists = 0,
+		taken = 0,
+		glitchDue = false,
+		state = "entering",
+		life = 0,
+		body = nil,
+		hurtBy = {},
+		shieldUntil = 0,
+		owedNow = false,
+		credited = false,
+		retiring = false,
+		ready = false,
+		leftAt = -math.huge,
+		activeAt = os.clock(),
+		seenAt = nil,
+	}
+end
+
+-- The bots' level: what the people here play at (Bots/AutoDifficulty), the same for every bot.
+local function setBotLevel()
+	local sum, n, mobile = 0, 0, 0
+	for _, f in fighters do
+		local player = f.player
+		if player then
+			local data = PlayerDataService.get(player)
+			local prog = data and data.prog
+			local saved = prog and prog.bot
+			local device = StateValues.get(player, "Device")
+			if device == "Mobile" then
+				mobile += 1
+			end
+			sum += AutoDifficulty.prior({
+				saved = saved and saved.skill,
+				level = if prog then prog.level else 1,
+				device = if typeof(device) == "string" then device else nil,
+				matches = if prog then prog.matches else 0,
+				wins = if prog then prog.wins else 0,
+			})
+			n += 1
+		end
+	end
+	if n == 0 then
+		return
+	end
+	local limits = AutoDifficulty.limits({ mobile = mobile, players = n })
+	BotService.setLevel(math.clamp(sum / n, limits.min, limits.max))
+end
+
+local function addBot()
+	local team = Config.TEAM_FIRST + teamSerial + 1
+	local key = BotService.add(team, 1)[1]
+	local info = BotService.infoOf(key)
+	if not info then
+		return
+	end
+	local f = newFighter(info.id, key, info.name)
+	f.bot = key
+	f.level = info.level
+	fighters[f.id] = f
+	DraftService.seat(key)
+	BotService.setFighting(live and people() > 0)
+	enter(f)
+end
+
+function removeBot(f: Fighter)
+	f.life += 1
+	DraftService.closeOne(f.key, true)
+	DraftService.forget(f.key)
+	fighters[f.id] = nil
+	if f.bot then
+		BotService.remove(f.bot)
+	end
+	dirty = true
+end
+
+-- Bots up to the fill, one fewer for each person. A bot too many leaves on its next death; one that is already down or
+-- not in yet goes at once.
+local function balanceBots(now: boolean?)
+	local here: { Fighter } = {}
+	local staying = 0
+	for _, f in ranked() do
+		if f.bot then
+			table.insert(here, f)
+			if not f.retiring then
+				staying += 1
+			end
+		end
+	end
+	local wanted = if people() > 0 then ArenaRules.bots(people(), fillTo()) else 0
+	-- somebody left again: a bot about to go stays
+	for _, f in here do
+		if staying < wanted and f.retiring then
+			f.retiring = false
+			staying += 1
+		end
+	end
+	for _ = 1, wanted - staying - joinsDue do
+		if now then
+			addBot()
+		else
+			joinsDue += 1
+			task.delay(between(Config.BOT.join), function()
+				joinsDue -= 1
+				if Context.alive and people() > 0 then
+					local total = 0
+					for _, f in fighters do
+						if not f.retiring then
+							total += 1
+						end
+					end
+					if total < fillTo() then
+						addBot()
+					end
+				end
+			end)
+		end
+	end
+	-- too many: the lowest in the table first
+	for i = #here, 1, -1 do
+		if staying <= wanted then
+			break
+		end
+		local f = here[i]
+		if not f.retiring then
+			staying -= 1
+			if f.state == "up" and live then
+				f.retiring = true
+			else
+				removeBot(f)
+			end
+		end
+	end
+end
+
+-- People ---------------------------------------------------------------------------------------
+
+local function seatName(userId: number): string
+	return "kept:" .. userId
+end
+
+local function onJoin(player: Player)
+	local id = "p" .. player.UserId
+	if fighters[id] or not Context.has(player) or player.Parent ~= PlayersService then
+		return
+	end
+	-- no body until they are in (their screen shows the arena from above behind the cards)
+	setLocked(player, true)
+	WeaponService.setMatchLoadout(player, gunsOf(player))
+	local old = player.Character
+	player.Character = nil
+	if old then
+		old:Destroy()
+	end
+	local f = kept[player.UserId]
+	if f then
+		kept[player.UserId] = nil
+		DraftService.move(seatName(player.UserId), player)
+	else
+		f = newFighter(id, player, player.DisplayName)
+		DraftService.seat(player)
+	end
+	f.key = player
+	f.player = player
+	f.userId = player.UserId
+	f.name = player.DisplayName
+	f.ready = false
+	f.activeAt = os.clock()
+	fighters[id] = f
+	StateValues.set(player, Teams.ATTRIBUTE, f.team)
+	setBotLevel()
+	balanceBots()
+	BotService.setFighting(live)
+	enter(f)
+	dirty = true
+	-- ModService takes a moment to know them; the team is ours
+	task.defer(function()
+		if fighters[id] == f and f.player == player then
+			StateValues.set(player, Teams.ATTRIBUTE, f.team)
+		end
+	end)
+end
+
+local function onLeave(player: Player)
+	limiter:forget(player)
+	votes[player] = nil
+	local f = fighters["p" .. player.UserId]
+	if not f or f.player ~= player then
+		return
+	end
+	f.life += 1
+	dropPick(f)
+	fighters[f.id] = nil
+	f.player = nil
+	f.body = nil
+	f.leftAt = os.clock()
+	table.clear(f.hurtBy)
+	if player.Parent == PlayersService then
+		StateValues.set(player, "ArenaOwed", nil)
+		StateValues.set(player, "ArenaPick", nil)
+		StateValues.set(player, "DraftLocked", nil)
+	end
+	-- kept for this match: their powers and score, and what they are owed meanwhile
+	kept[player.UserId] = f
+	DraftService.move(player, seatName(player.UserId))
+	balanceBots()
+	if people() == 0 then
+		BotService.setFighting(false) -- nobody to fight for: the clock runs, the bots stand still
+	end
+	dirty = true
+end
+
+local function finiteVector(v: Vector3): boolean
+	return Validate.vector(v) ~= nil
+end
+
+-- The player's own screen shows their body with floor under it (Controllers/FloorHoldController).
+local function onBodyReady(player: Player, body: unknown, at: unknown)
+	if not limiter:allow(player, "BodyReady") then
+		return
+	end
+	local f = fighters["p" .. player.UserId]
+	if not f or typeof(body) ~= "Instance" or not body:IsA("Model") or body ~= f.body then
+		return
+	end
+	local spot = body:GetAttribute("ArenaSpawn")
+	if
+		typeof(spot) ~= "Vector3"
+		or typeof(at) ~= "Vector3"
+		or not finiteVector(at)
+		or (at - spot).Magnitude > 1
+	then
+		return
+	end
+	body:SetAttribute("BodySeen", true)
+end
+
+local function onRequest(player: Player, actionArg: unknown, arg: unknown)
+	if not limiter:allow(player, "Arena") then
+		return
+	end
+	local action = Validate.enum(actionArg, ACTIONS)
+	local f = fighters["p" .. player.UserId]
+	if not action or not f then
+		return
+	end
+	if action == "Ready" then
+		f.ready = true
+		sendTable(player)
+	elseif action == "Sync" then
+		sendTable(player)
+	elseif action == "Leave" then
+		local home = Context.sendHome
+		if home then
+			home(player)
+		end
+	elseif action == "Vote" and part == "vote" then
+		local id = Validate.string(arg, 32)
+		for _, m in Config.MAPS do
+			if m.id == id then
+				votes[player] = m.id
+			end
+		end
+	end
+end
+
+-- Standing still for too long: back to the lobby.
+local function checkIdle()
+	if RunService:IsStudio() and workspace:GetAttribute(Config.NO_IDLE_ATTRIBUTE) == true then
+		return
+	end
+	local now = os.clock()
+	for _, f in fighters do
+		local player = f.player
+		if not player then
+			continue
+		end
+		local body = if f.state == "up" then bodyOf(f) else nil
+		local root = body and body:FindFirstChild("HumanoidRootPart")
+		if not (root and root:IsA("BasePart")) then
+			f.activeAt = now
+			continue
+		end
+		local seen = f.seenAt
+		if
+			not seen
+			or (root.Position - seen.Position).Magnitude > 0.5
+			or root.CFrame.LookVector:Dot(seen.LookVector) < 0.999
+		then
+			f.seenAt = root.CFrame
+			f.activeAt = now
+		elseif now - f.activeAt >= Config.IDLE_KICK then
+			local home = Context.sendHome
+			if home then
+				HealthLog.stage("arena idle", player, Context.id)
+				home(player)
+			end
+		end
+	end
+end
+
+-- The match ------------------------------------------------------------------------------------
+
+-- The next match's map, empty table and first cards. `stayed`: whoever is here.
+local function prepare(nextMap: Config.MapEntry): boolean
+	for _, f in fighters do
+		f.life += 1
+		dropPick(f)
+	end
+	map = nextMap
+	if not MapService.load(map.id) then
+		return false
+	end
+	local arena = MapService.map() :: Model
+	local pivot = arena:GetPivot()
+	ArenaSpawns.load(pivot, map.spawns)
+	local points: { Vector3 } = {}
+	for _, p in map.patrol do
+		table.insert(points, pivot:PointToWorldSpace(p))
+	end
+	BotService.setPatrol(arena, points)
+	table.clear(kept)
+	table.clear(votes)
+	for _, f in fighters do
+		if f.player then
+			ModService.clearRound(f.player)
+		end
+	end
+	BotService.clearRound()
+	DraftService.reset()
+	matchNo += 1
+	stage = 1
+	for _, f in fighters do
+		f.points, f.reachedAt = 0, 0
+		f.eliminations, f.deaths, f.assists = 0, 0, 0
+		f.taken, f.glitchDue = 0, false
+		f.leftAt = -math.huge
+		DraftService.seat(f.key)
+		giveKit(f) -- empty slots
+	end
+	return true
+end
+
+local function startStage(n: number)
+	stage = n
+	if n == Config.UNDERDOG_STAGE then
+		local low = ArenaRules.bottomThird(ranked())
+		for _, f in fighters do
+			f.glitchDue = low[f.id] == true
+		end
+	end
+	for _, f in fighters do
+		publishOwed(f)
+		if Config.REFILL_ON_STAGE and n > 1 and f.player and isUp(f) then
+			ModService.refillCharges(f.player)
+		end
+	end
+	if Config.REFILL_ON_STAGE and n > 1 then
+		BotService.refillCharges()
+	end
+	publish()
+	dirty = true
+end
+
+local function stepTable()
+	if not dirty or os.clock() - sentAt < Config.TABLE_EVERY then
+		return
+	end
+	sendTable()
+end
+
+-- One match, start to end.
+local function runMatch()
+	live = true
+	part = nil
+	started = os.clock()
+	MatchState.set("Round", matchNo)
+	setPhase("Live", stageTime() * Config.STAGES)
+	BotService.setFighting(people() > 0)
+	startStage(1)
+	local length = stageTime() * Config.STAGES
+	while Context.alive do
+		local elapsed = os.clock() - started
+		if elapsed >= length then
+			break
+		end
+		local n = ArenaRules.stageAt(elapsed, stageTime(), Config.STAGES)
+		if n ~= stage then
+			startStage(n)
+		end
+		checkIdle()
+		stepTable()
+		task.wait(Config.POLL)
+	end
+end
+
+local function takeResults(): { any }
+	local out: { any } = {}
+	for place, row in rows() do
+		row.place = place
+		table.insert(out, row)
+	end
+	return out
+end
+
+local function setPart(name: string, seconds: number)
+	part = name
+	partEnds = serverNow() + seconds
+	publish()
+end
+
+local function waitOut(seconds: number)
+	local by = os.clock() + seconds
+	while Context.alive and os.clock() < by do
+		stepTable()
+		task.wait(Config.POLL)
+	end
+end
+
+local function winner(): Config.MapEntry
+	local counts: { [string]: number } = {}
+	for _, id in votes do
+		counts[id] = (counts[id] or 0) + 1
+	end
+	local best, most = Config.MAPS[1], -1
+	for _, m in Config.MAPS do
+		if (counts[m.id] or 0) > most then
+			best, most = m, counts[m.id] or 0
+		end
+	end
+	return best
+end
+
+-- Between two matches: the top three and your own line, the next map's vote, then it loads behind the first cards.
+local function intermission(): boolean
+	local I = Config.INTERMISSION
+	live = false
+	results = takeResults()
+	for _, f in fighters do
+		f.life += 1
+		f.state = "entering"
+		dropPick(f)
+		local player = f.player
+		if player then
+			setLocked(player, true)
+			publishOwed(f)
+		end
+	end
+	BotService.setFighting(false)
+	setPhase(Config.PHASE_BREAK :: any, I.results + I.vote + I.load)
+	setPart("results", I.results)
+	sendTable()
+	-- the bodies go: the results stand over the arena seen from above
+	for _, f in fighters do
+		local player = f.player
+		local body = player and player.Character
+		if player and body then
+			player.Character = nil
+			body:Destroy()
+		end
+		f.body = nil
+	end
+	waitOut(I.results)
+	setPart("vote", I.vote)
+	waitOut(I.vote)
+	if people() == 0 then
+		return false
+	end
+	if not prepare(winner()) then
+		return false
+	end
+	for _, f in list() do
+		if f.retiring then
+			removeBot(f)
+		end
+	end
+	setBotLevel()
+	balanceBots(true)
+	setPart("load", I.load)
+	for _, f in list() do
+		enter(f)
+	end
+	sendTable()
+	waitOut(I.load)
+	return true
+end
+
+local function clearOut()
+	for _, f in list() do
+		if f.bot then
+			removeBot(f)
+		end
+	end
+	BotService.clear()
+	table.clear(kept)
+	live = false
+	part = nil
+	results = {}
+	stage = 0
+	publish()
+	setPhase("Waiting", 0)
+end
+
+local function loop()
+	MatchState.set("Mode", Config.MODE)
+	MatchState.set("RoundsToWin", 1)
+	MatchState.set("OnboardingMatch", 0)
+	MatchState.set("Score1", 0)
+	MatchState.set("Score2", 0)
+	MatchState.set("WeaponPhase", MatchState.phaseFor(1).name)
+	clearOut()
+	while Context.alive do
+		-- nobody here: nothing runs
+		while Context.alive and people() == 0 do
+			task.wait(0.25)
+		end
+		if not Context.alive then
+			return
+		end
+		if prepare(Config.MAPS[1]) then
+			setBotLevel()
+			balanceBots(true)
+			for _, f in list() do
+				if f.state == "entering" then
+					enter(f)
+				end
+			end
+			local again = true
+			while again and Context.alive do
+				runMatch()
+				again = intermission()
+			end
+		else
+			task.wait(3)
+		end
+		clearOut()
+	end
+end
+
+function ArenaService.start()
+	if not Context.arena then
+		return -- a duel, the practice lane
+	end
+	remote = Net.event("Arena")
+	remote.OnServerEvent:Connect(onRequest)
+	Net.event("BodyReady").OnServerEvent:Connect(onBodyReady)
+	WeaponService.addDamageGuard(Context.filtered(1, damageGuard) :: any)
+	WeaponService.onHit(Context.filtered(2, onHit))
+	HealthService.onDowned(Context.filtered(1, onDowned))
+	WeaponService.onShot(Context.filtered(1, function(player: Player)
+		local f = fighters["p" .. player.UserId]
+		if f then
+			dropShield(f)
+			f.activeAt = os.clock()
+		end
+	end))
+	ModService.onUsed(function(player: Player)
+		local f = fighters["p" .. player.UserId]
+		if f then
+			dropShield(f)
+			f.activeAt = os.clock()
+		end
+	end)
+	Players.PlayerAdded:Connect(function(player: Player)
+		task.defer(onJoin, player) -- after ModService has seen them
+	end)
+	Players.PlayerRemoving:Connect(onLeave)
+	for _, player in Players:GetPlayers() do
+		task.defer(onJoin, player)
+	end
+	while Context.alive do
+		local ok, err = xpcall(loop, debug.traceback)
+		if not ok then
+			HealthLog.problem("arena error", nil, tostring(err))
+			task.wait(3)
+		end
+	end
+end
+
+return ArenaService

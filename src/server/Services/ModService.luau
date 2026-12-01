@@ -1016,6 +1016,9 @@ end
 
 -- Two teams by join order (fewest players first), until MatchService.
 local function assignTeam(player: Player)
+	if Context.arena then
+		return -- every fighter is their own team (ArenaService)
+	end
 	local counts = { 0, 0 }
 	for _, other in Players:GetPlayers() do
 		local t = Teams.of(other)

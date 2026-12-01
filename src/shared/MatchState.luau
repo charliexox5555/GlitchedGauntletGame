@@ -32,6 +32,7 @@ export type Phase =
 	| "RoundEnd"
 	| "Replay"
 	| "MatchEnd"
+	| "Intermission" -- the arena, between two matches (ArenaService)
 
 -- One upgrade card: ability `id` in `slot` to `level` (path A, B or G).
 export type UpgradeCard = {
@@ -59,6 +60,9 @@ export type DraftOffer = {
 	focus: boolean?,
 	hidden: boolean?,
 	glitchReason: string?, -- "underdog" | "glitchRound" | "roll"
+	-- The arena: this pick is this player's alone (`round` is the pick's own number, `endsAt` its own clock), whatever
+	-- the match's phase is.
+	solo: boolean?,
 	ownedGuns: { string }?, -- owned guns for this round's weapon slot (shown as swap bar when >= 2)
 	gunSlot: string?, -- "Primary" | "Secondary"
 	trialAbilities: { string }?, -- unowned power ids offered as match-only Wild Trials
@@ -98,6 +102,7 @@ local FIELD_NAMES = {
 	"RoundsToWin",
 	-- 1 or 2: a new player's first or second match, run by Config/Onboarding SCRIPT; 0 otherwise
 	"OnboardingMatch",
+	"Arena", -- the arena's match { id, stage, of, map, part, endsAt, results, options } (Services/ArenaService)
 	"Lesson", -- the practice lane's step { step, n, of, hint, at } (Services/LessonService)
 }
 

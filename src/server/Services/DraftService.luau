@@ -45,6 +45,16 @@ local ACTIONS = { Gun = true, Ability = true, Lock = true, Sync = true }
 
 -- What one side of the draft holds for the whole match (players and the test
 -- opponent alike; `key` is a Player or the opponent's marker table).
+-- One seat's own pick (the arena: people are dealt on their respawn, not all at once).
+export type Solo = {
+	id: number, -- this pick's number
+	endsAt: number, -- server time
+	kind: "new" | "grow", -- new powers, or upgrades of the ones held
+	cards: number, -- new powers shown
+	glitch: boolean, -- Glitched cards may turn up (at their usual chance)
+	certain: boolean, -- ...and one does, if a level-1 power is held
+}
+
 export type Seat = {
 	key: any,
 	kit: { string }, -- ability per slot, "" = empty
@@ -71,6 +81,7 @@ export type Seat = {
 	locked: boolean,
 	dealtRound: number, -- the round this seat was last dealt cards for (0: never)
 	offer: MatchState.DraftOffer?,
+	solo: Solo?, -- the arena: this seat's own pick, open on its own clock
 	focus: boolean, -- this draft follows the onboarding script (Config/Onboarding SCRIPT)
 	hidden: boolean, -- ...and has no pick screen
 }
@@ -174,6 +185,37 @@ local function card(id: string, slot: number, level: string): MatchState.Upgrade
 	return { key = id .. ":" .. level, id = id, slot = slot, level = level }
 end
 
+-- Whether a Glitched card turns up among the slots that could take one, by chance (the chance rises until one does)
+-- or for certain. Returns the slot.
+local function rollGlitch(s: Seat, eligible: { number }, certain: string?): number?
+	local glitch = Config.GLITCH
+	if #eligible == 0 then
+		s.glitchReason = nil
+		return nil
+	end
+	local chance = math.min(glitch.chance + s.glitchBonus, glitch.cap)
+	if certain or rng:NextNumber() < chance then
+		s.glitchBonus = 0
+		s.glitchReason = certain or "roll"
+		return eligible[rng:NextInteger(1, #eligible)]
+	end
+	s.glitchBonus += glitch.step
+	s.glitchReason = nil
+	return nil
+end
+
+-- The slots a Glitched card could go on: level-1 powers.
+local function glitchSlots(s: Seat): { number }
+	local out: { number } = {}
+	for slot = 1, ModsConfig.SLOTS do
+		local id = s.kit[slot]
+		if id ~= "" and s.levels[slot] == "L1" and Mods.isBuilt(id) then
+			table.insert(out, slot)
+		end
+	end
+	return out
+end
+
 -- The upgrade cards for a seat's filled slots: the next level of each ability,
 -- and at level 1 its two paths plus, by chance (or guaranteed on Glitch/underdog rounds), the glitch.
 local function rollUpgrades(
@@ -182,7 +224,6 @@ local function rollUpgrades(
 	isGlitchRound: boolean
 ): { MatchState.UpgradeCard }
 	local cards: { MatchState.UpgradeCard } = {}
-	local glitch = Config.GLITCH
 	local eligible: { number } = {}
 	local force = Dev.ALWAYS_GLITCH_CARDS and RunService:IsStudio()
 	for slot = 1, ModsConfig.SLOTS do
@@ -202,26 +243,18 @@ local function rollUpgrades(
 			table.insert(cards, card(id, slot, NEXT[level]))
 		end
 	end
-	local chance = math.min(glitch.chance + s.glitchBonus, glitch.cap)
-	local guaranteed = isUnderdog or isGlitchRound
 	if force then
 		s.glitchBonus = 0
 		s.glitchReason = nil
-	elseif #eligible > 0 then
-		if guaranteed or rng:NextNumber() < chance then
-			local slot = eligible[rng:NextInteger(1, #eligible)]
-			table.insert(cards, card(s.kit[slot], slot, "G2"))
-			s.glitchBonus = 0
-			s.glitchReason = if isUnderdog
-				then "underdog"
-				elseif isGlitchRound then "glitchRound"
-				else "roll"
-		else
-			s.glitchBonus += glitch.step
-			s.glitchReason = nil
-		end
 	else
-		s.glitchReason = nil
+		local slot = rollGlitch(
+			s,
+			eligible,
+			if isUnderdog then "underdog" elseif isGlitchRound then "glitchRound" else nil
+		)
+		if slot then
+			table.insert(cards, card(s.kit[slot], slot, "G2"))
+		end
 	end
 	return cards
 end
@@ -279,6 +312,7 @@ function DraftService.seat(key: any): Seat
 			glitchBonus = 0,
 			glitchReason = nil,
 			dealtRound = 0,
+			solo = nil,
 			focus = false,
 			hidden = false,
 		}
@@ -331,10 +365,12 @@ end
 -- Sends a player their seat's cards (and what's already selected for them).
 local function sendOffer(player: Player, s: Seat)
 	StateValues.set(player, "DraftLocked", s.locked)
+	local solo = s.solo
 	local offer: MatchState.DraftOffer = {
-		round = dealt.round,
-		phase = DraftService.phaseFor(dealt.round).name,
-		endsAt = dealt.endsAt,
+		round = if solo then solo.id else dealt.round,
+		phase = DraftService.phaseFor(if solo then 1 else dealt.round).name,
+		endsAt = if solo then solo.endsAt else dealt.endsAt,
+		solo = if solo then true else nil,
 		guns = s.guns,
 		ownedGuns = s.ownedGuns,
 		gunSlot = s.gunSlot,
@@ -344,7 +380,7 @@ local function sendOffer(player: Player, s: Seat)
 		upgrades = s.upgrades,
 		kit = s.kit,
 		levels = s.levels,
-		enemyKit = dealt.enemyKitOf(player),
+		enemyKit = if solo then {} else dealt.enemyKitOf(player),
 		ability = s.ability,
 		focus = s.focus or nil,
 		hidden = s.hidden or nil,
@@ -570,6 +606,93 @@ local function deal(key: any)
 	end
 end
 
+-- The arena: deals one seat its own cards, whatever the others are doing, and sends them (a player). Returns false
+-- when there is nothing to offer. `closeOne` ends it.
+function DraftService.dealOne(key: any, solo: Solo): boolean
+	local s = DraftService.seat(key)
+	local human = isPlayer(key)
+	local deck = deckOf(if human then PlayerData.mods(key) else nil, human)
+	s.guns, s.ownedGuns, s.gunSlot, s.gun = {}, {}, nil, nil
+	s.abilities, s.trialAbilities, s.upgrades = {}, {}, {}
+	s.locked, s.focus, s.hidden = false, false, false
+	s.glitchReason = nil
+	s.solo = solo
+	local emptySlots, heldTrials = 0, 0
+	for slot = 1, ModsConfig.SLOTS do
+		if s.kit[slot] == "" then
+			emptySlots += 1
+		elseif s.trialIds[s.kit[slot]] then
+			heldTrials += 1
+		end
+	end
+	local lockedPool: { string } = {}
+	if human then
+		for _, id in ModsConfig.ORDER do
+			if
+				Mods.isBuilt(id)
+				and not table.find(deck, id)
+				and not table.find(s.kit, id)
+				and not s.trialIds[id]
+			then
+				table.insert(lockedPool, id)
+			end
+		end
+	end
+	-- New powers: a row of them on a "new" pick; else one per slot still empty, beside the upgrades.
+	local wanted = if emptySlots == 0
+		then 0
+		elseif solo.kind == "new" then solo.cards
+		else emptySlots
+	local wantTrial = heldTrials == 0 and #lockedPool > 0 and emptySlots >= 2
+	for i = 1, wanted do
+		local id: string? = nil
+		local trial = wantTrial and i == wanted
+		if trial then
+			id = rollNewMod(s, lockedPool)
+		end
+		if not id then
+			trial = false
+			id = rollNewMod(s, deck)
+			if not id and #lockedPool > 0 then
+				trial = true
+				id = rollNewMod(s, lockedPool)
+			end
+		end
+		if id then
+			table.insert(s.abilities, id)
+			if trial then
+				table.insert(s.trialAbilities, id)
+			end
+		end
+	end
+	s.lastNewMods = table.clone(s.abilities)
+	if solo.kind == "grow" or #s.abilities == 0 then
+		s.upgrades = rollUpgrades(s, solo.certain, false)
+	elseif solo.glitch then
+		-- a Glitched card takes the last new power's place
+		local slot = rollGlitch(s, glitchSlots(s), if solo.certain then "underdog" else nil)
+		if slot then
+			if #s.abilities >= solo.cards then
+				local gone = table.remove(s.abilities)
+				local at = gone and table.find(s.trialAbilities, gone)
+				if at then
+					table.remove(s.trialAbilities, at)
+				end
+			end
+			s.upgrades = { card(s.kit[slot], slot, "G2") }
+		end
+	end
+	s.ability = s.abilities[1] or (s.upgrades[1] and s.upgrades[1].key)
+	if s.ability == nil then
+		s.solo, s.offer = nil, nil
+		return false
+	end
+	if human then
+		sendOffer(key, s)
+	end
+	return true
+end
+
 -- Shuffle seat order so the same side doesn't consistently get first pick of the Mod pools.
 function DraftService.open(
 	keys: { any },
@@ -649,6 +772,63 @@ function DraftService.allLocked(keys: { any }): boolean
 	return true
 end
 
+-- A seat's pick lands on its kit: the card selected, else the first. Returns the power and its level (nil: none).
+local function landPick(s: Seat): (string?, string?)
+	local first = s.abilities[1] or (s.upgrades[1] and s.upgrades[1].key)
+	local pick = s.ability or first
+	local def = pick and Mods.def(pick)
+	local upgrade = pick and upgradeByKey(s, pick)
+	local free = firstFree(s.kit)
+	local id: string?, level: string? = nil, nil
+	if def and free and table.find(s.abilities, def.id) and not table.find(s.kit, def.id) then
+		s.kit[free] = def.id
+		s.levels[free] = Config.ABILITY_LEVEL
+		if table.find(s.trialAbilities, def.id) then
+			s.trialIds[def.id] = true
+		end
+		id, level = def.id, Config.ABILITY_LEVEL
+	elseif upgrade and s.kit[upgrade.slot] == upgrade.id then
+		s.levels[upgrade.slot] = upgrade.level
+		id, level = upgrade.id, upgrade.level
+	end
+	if id and level then
+		tellPick(s.key, id, level)
+	end
+	s.locked = true
+	return id, level
+end
+
+-- Ends one seat's own pick (dealOne). `drop`: nothing is taken (they left, or the match is over).
+function DraftService.closeOne(key: any, drop: boolean?): (string?, string?)
+	local s = seats[key]
+	if not s or not s.solo then
+		return nil, nil
+	end
+	local id: string?, level: string? = nil, nil
+	if drop then
+		s.locked = true
+	else
+		id, level = landPick(s)
+	end
+	s.solo, s.offer = nil, nil
+	s.abilities, s.trialAbilities, s.upgrades, s.ability = {}, {}, {}, nil
+	if isPlayer(key) then
+		StateValues.set(key, "DraftLocked", true)
+	end
+	return id, level
+end
+
+-- The arena: a seat kept for somebody who left (`to` a plain key), and given back (`to` the player). Their powers stay
+-- as they are, whatever is in their deck by then.
+function DraftService.move(from: any, to: any)
+	local s = seats[from]
+	if s then
+		seats[from] = nil
+		s.key = to
+		seats[to] = s
+	end
+end
+
 -- Ends the draft: unlocked seats get their last click or the first card. Kits
 -- and guns are updated, and MatchService gives them out.
 function DraftService.close(keys: { any })
@@ -679,24 +859,7 @@ function DraftService.close(keys: { any })
 		end
 		s.primary, s.sidearm = GunLoadout.forRound(guns, dealt.round)
 		s.shield = MatchState.shieldFor(phaseName, s.primary or s.sidearm)
-		-- Your pick, else the first card.
-		local first = s.abilities[1] or (s.upgrades[1] and s.upgrades[1].key)
-		local pick = s.ability or first
-		local def = pick and Mods.def(pick)
-		local upgrade = pick and upgradeByKey(s, pick)
-		local free = firstFree(s.kit)
-		if def and free and table.find(s.abilities, def.id) and not table.find(s.kit, def.id) then
-			s.kit[free] = def.id
-			s.levels[free] = Config.ABILITY_LEVEL
-			if table.find(s.trialAbilities, def.id) then
-				s.trialIds[def.id] = true
-			end
-			tellPick(key, def.id, Config.ABILITY_LEVEL)
-		elseif upgrade and s.kit[upgrade.slot] == upgrade.id then
-			s.levels[upgrade.slot] = upgrade.level
-			tellPick(key, upgrade.id, upgrade.level)
-		end
-		s.locked = true
+		landPick(s)
 	end
 end
 
@@ -709,10 +872,11 @@ local function onPick(player: Player, actionArg: unknown, idArg: unknown)
 		return
 	end
 	local s = seats[player]
-	if not open or not s then
+	if not s or not (open or s.solo) then
 		return
 	end
-	if action ~= "Sync" and workspace:GetServerTimeNow() > dealt.endsAt then
+	local endsAt = if s.solo then s.solo.endsAt else dealt.endsAt
+	if action ~= "Sync" and workspace:GetServerTimeNow() > endsAt then
 		return -- past the deadline (the loop closes the draft on its next poll)
 	end
 	if action == "Sync" then

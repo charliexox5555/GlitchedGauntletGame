@@ -54,6 +54,9 @@ Context.requeue = nil :: ((player: Player, mode: string) -> ())?
 -- FirstSessionService how it goes.
 export type Lesson = { step: (name: string) -> (), finish: (outcome: string) -> () }
 Context.lesson = nil :: Lesson?
+-- The arena (MatchHost.startArena): one always-on free-for-all whose players come and go; every fighter is their own
+-- team (ArenaService gives out the TeamIds).
+Context.arena = false
 
 local members: { [Player]: boolean } = {}
 local addedEvent = Instance.new("BindableEvent")
@@ -261,6 +264,7 @@ export type Spec = {
 	noRematch: boolean?,
 	requeue: ((player: Player, mode: string) -> ())?,
 	lesson: Lesson?,
+	arena: boolean?,
 }
 
 function Context.setup(spec: Spec)
@@ -276,6 +280,7 @@ function Context.setup(spec: Spec)
 	Context.noRematch = spec.noRematch == true
 	Context.requeue = spec.requeue
 	Context.lesson = spec.lesson
+	Context.arena = spec.arena == true
 	for _, p in spec.players do
 		members[p] = true
 	end
