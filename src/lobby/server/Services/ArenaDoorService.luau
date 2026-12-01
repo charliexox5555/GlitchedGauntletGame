@@ -164,8 +164,8 @@ local function enterWithParty(player: Player, how: string)
 	end
 end
 
-local function onRequest(player: Player)
-	if limiter:allow(player, "ArenaTravel") then
+local function onRequest(player: Player, ...: unknown)
+	if limiter:allow(player, "ArenaTravel") and select("#", ...) == 0 then
 		Telemetry.event(player, "PlayMenu", 1, "join")
 		enterWithParty(player, "play")
 	end

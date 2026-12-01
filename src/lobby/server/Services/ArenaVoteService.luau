@@ -6,8 +6,8 @@
 -- Going (Player attribute `ArenaIn`): whoever played the last match, and anybody who votes. ("in", false) sits out,
 -- ("in", true) is in without a vote. Nobody whose duel was found is taken; a search runs on in the arena.
 --
--- Remote LobbyNet "ArenaVote" (client -> server): ("vote", option) | ("in", boolean); (server -> one client): its own
--- voter number. State: LobbyNet folder attribute `ArenaVote` (JSON): { id, options, endsAt, length, winner?, voters =
+-- Remote LobbyNet "ArenaVote" (client -> server): ("vote", option, ballotId) | ("in", boolean, ballotId).
+-- Server replies with the player's voter number and ballot id. State: LobbyNet folder attribute `ArenaVote` (JSON): { id, options, endsAt, length, winner?, voters =
 -- { { id, portrait, map } } in the order they voted } (nil: no vote). A voter's id is only a number: whose it is stays
 -- here, and each player is told theirs.
 
@@ -82,7 +82,12 @@ end
 
 local function cast(who: string, portrait: number?, map: string)
 	local b = ballot
-	if not b or b.winner or not table.find(b.options, map) then
+	if
+		not b
+		or b.winner
+		or workspace:GetServerTimeNow() >= b.endsAt
+		or not table.find(b.options, map)
+	then
 		return
 	end
 	local id = numberOf(who)
@@ -223,6 +228,7 @@ function ArenaVoteService.finish(bring: boolean)
 	for _, player in list do
 		if player:GetAttribute(ArenaVoteService.HOLD) == true then
 			-- a new player with a guide's page open (OnboardingService): their seat waits for it
+			local declinedBefore = declinedAt[player]
 			task.spawn(function()
 				local by = os.clock() + OnbConfig.GUIDE.holdMax
 				while
@@ -231,6 +237,9 @@ function ArenaVoteService.finish(bring: boolean)
 					and os.clock() < by
 				do
 					task.wait(0.25)
+				end
+				if not free(player) or declinedAt[player] ~= declinedBefore then
+					return
 				end
 				if between then
 					setIn(player, true)
@@ -249,19 +258,26 @@ local function arenaStats(): any
 	return require(services:WaitForChild("ArenaStats") :: ModuleScript) :: any
 end
 
-local function onRequest(player: Player, actionArg: unknown, arg: unknown)
+local function onRequest(player: Player, actionArg: unknown, arg: unknown, ballotId: unknown)
 	if not limiter:allow(player, "ArenaVote") then
 		return
 	end
 	local action = Validate.enum(actionArg, ACTIONS)
 	local b = ballot
-	if not action or not b or b.winner or PlayZone.get(player) ~= "Lobby" then
+	if
+		not action
+		or not b
+		or b.winner
+		or ballotId ~= b.id
+		or workspace:GetServerTimeNow() >= b.endsAt
+		or not free(player)
+	then
 		return
 	end
 	if action == "vote" then
 		local map = Validate.string(arg, 48)
 		if map and table.find(b.options, map) then
-			remote:FireClient(player, numberOf("p" .. player.UserId))
+			remote:FireClient(player, numberOf("p" .. player.UserId), b.id)
 			cast("p" .. player.UserId, player.UserId, map)
 			setIn(player, true)
 			arenaStats().voted(player, map)

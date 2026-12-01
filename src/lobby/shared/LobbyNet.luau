@@ -200,7 +200,7 @@ local EVENTS = {
 	"SeasonEvent", -- server -> one client: what a claim paid, or why it failed
 	"GroupRewardClaim", -- client -> server: claim the Free Rewards gift (LobbyServer Services/GroupRewardService)
 	"ArenaDoor", -- client -> server, no payload: into the arena (LobbyServer Services/ArenaDoorService)
-	"ArenaVote", -- client -> server: ("vote", option) | ("in", boolean); back: your voter number (LobbyServer Services/ArenaVoteService)
+	"ArenaVote", -- ("vote", option, ballotId) | ("in", boolean, ballotId); back: (your voter number, ballotId)
 	"GroupRewardEvent", -- server -> one client: what the gift paid, or why not
 }
 

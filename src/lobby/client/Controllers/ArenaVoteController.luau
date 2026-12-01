@@ -158,7 +158,10 @@ function ArenaVoteController.start()
 	local myNumber = 0 -- my voter id in this ballot
 
 	local function open(): boolean
-		return shown and ballot ~= nil and ballot.winner == nil
+		return shown
+			and ballot ~= nil
+			and ballot.winner == nil
+			and Workspace:GetServerTimeNow() < ballot.endsAt
 	end
 
 	local function cast(i: number)
@@ -173,7 +176,7 @@ function ArenaVoteController.start()
 		tween(c.flash, 0.35, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
 		c.zoom.Scale = 1.12
 		tween(c.zoom, 0.4, { Scale = 1 })
-		remote:FireServer("vote", id)
+		remote:FireServer("vote", id, b.id)
 	end
 
 	for i = 1, 3 do
@@ -209,12 +212,13 @@ function ArenaVoteController.start()
 		end, { card = true, enabled = open })
 	end
 	UiMotion.button(going, need(goingFace, "Pop") :: UIScale, function()
-		if not open() then
+		local b = ballot
+		if not b or not open() then
 			return
 		end
 		local on = player:GetAttribute(IN) ~= true
 		UiSfx.play(if on then "ToggleOn" else "ToggleOff")
-		remote:FireServer("in", on)
+		remote:FireServer("in", on, b.id)
 	end, { enabled = open })
 
 	local function newTile(c: Card, id: number, at: Vector2): Tile
@@ -557,8 +561,8 @@ function ArenaVoteController.start()
 	end
 	LobbyNet.folder:GetAttributeChangedSignal(ATTRIBUTE):Connect(take)
 	take()
-	remote.OnClientEvent:Connect(function(id: unknown)
-		if typeof(id) == "number" then
+	remote.OnClientEvent:Connect(function(id: unknown, ballotId: unknown)
+		if typeof(id) == "number" and ballot and ballot.id == ballotId then
 			myNumber = id
 			take()
 		end
