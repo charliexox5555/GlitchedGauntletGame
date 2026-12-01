@@ -35,3 +35,12 @@ For whoever continues. Brief: [Arena Release Build](../01%20Design/Arena%20Relea
 - **Half done:** runtime launch signoff. The repository and open Edit DataModel were checked. A fresh published server still needs to emit analytics from an ordinary account, and a real client still needs a visual, audio and frame-time check.
 - **Next:** in the public lobby, use F8 → Utilities & Reset → ONBOARDING 1 or 2. After the tests, return to the lobby and use RESTORE SAVE. Use `TelemetryLog` for Studio output. On a published build, verify `PutOnSide` and `FirstArena_v2` from an ordinary fresh account before using ads to measure conversion.
 - **Untested:** live ingestion, the complete replay UX in Studio or a live client, phone audio and frame time, and the reserved-server smoke test from the prior section.
+
+## Shop, map vote and team feedback (2026-12-01)
+
+- **Done:** `03b61cba` fixes the Shop controller failing to compile after it exceeded Luau's local register limit. The Daily login board is in `LobbyClient.Util.ShopLogin`. The prior error was reproduced with the compiler, then all 590 source files compiled after the split. Studio's open Edit DataModel has the new module and Shop template.
+- **Done:** `91a1a160` puts the arena ballot over the return-to-lobby cover. A first entry into a fresh or already-running arena goes directly into its match. The ballot exists between completed matches. The standalone vote visibility check and the open Studio template order passed.
+- **Done:** `7ede4d76` replaces in-world teammate cards with a light-blue outline on living TDM allies in view. The teammate tag setting and blinding suppress the marker, and the host cleans it up on exit. The standalone visibility check passed.
+- **Half done:** no implementation changes are pending. The next gameplay run should check the client presentation.
+- **Next:** run a fresh synced session, open Shop in the lobby and again after returning, then finish an arena match and vote. Force `ArenaMode = "tdm"` in Studio to check the outline from cover and at range.
+- **Untested:** in-game Shop activation and Daily claims after returning, a full vote window with the return cover up, and outline contrast during live matches.

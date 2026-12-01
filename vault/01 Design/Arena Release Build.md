@@ -23,6 +23,7 @@ Two sessions build it, each with its own files: **Build** (§1 to §7, code and 
 - Two teams of five, filled with bots, evened by each join; never moved mid-match unless a side is two short, and then the newest joiner on their next death (P). **Each team has its own side: its spawns are at one end, the other team's at the other** (the maps' own A / B ends). No friendly fire. If an enemy stands in your end you spawn at the free spot furthest from them.
 - Most team kills when the time is up wins; a fall or a knife takes one off the team's count as it does off yours. A tie: the team that got there first.
 - Screens: the top bar shows the two sides' totals with your side left (the duel bar's colours), the leaderboard two lists, the cutscene the winning team's top three, results TEAM WINS with your line. Names, outlines and powers read ally / enemy the way 2v2 does. Never a bot tell.
+- During TDM, a subtle blue outline on visible allies replaces the cards over teammates (D, 2026-12-01). The teammate tag setting controls the outline.
 - `Teams` already treats different ids as enemies: team mode is TeamIds shared by five.
 
 ## 4. Rewards
