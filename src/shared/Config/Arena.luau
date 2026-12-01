@@ -273,10 +273,11 @@ return table.freeze({
 	}),
 
 	-- The winners' cutscene and the results over its last pose; then everybody is in the lobby for the next map's vote
-	-- (Lobby ArenaVoteService) and its answer; then the next match's first cards.
-	INTERMISSION = table.freeze({ results = 12, vote = 12, reveal = 2.5, load = 10 }),
+	-- (Lobby ArenaVoteService) and its answer; then the first cards of the next match, which starts once everybody here
+	-- has picked (`load` at most), so nobody walks into a fight that began without them.
+	INTERMISSION = table.freeze({ results = 12, vote = 12, reveal = 2.5, load = 16, settle = 1.2 }),
 	VOTE_MAPS = 3, -- on the ballot (never the one just played)
-	VOTE_FACES = 6, -- voters shown on one map's card
+	VOTE_FACES = 12, -- voters shown on one map's card
 	BOT_VOTE = table.freeze({ chance = 0.85, from = 0.12, to = 0.8 }), -- share of the vote a bot's comes in
 
 	TABLE_EVERY = 0.3, -- seconds between two table sends, at most

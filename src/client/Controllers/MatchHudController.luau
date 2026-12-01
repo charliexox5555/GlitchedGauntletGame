@@ -23,6 +23,7 @@ local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local TestMode = require(ReplicatedStorage.Shared.TestMode)
 local UiStyle = require(ReplicatedStorage.Shared.Config.UiStyle) -- FLAGS only (Roblox UI placement)
 
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local UiSound = require(script.Parent.Parent.Util.UiSound)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
 
@@ -265,6 +266,14 @@ local function refresh(ui: Ui)
 	elseif phase == "Live" then
 		if now - liveSince < FIGHT_MESSAGE_TIME then
 			kicker, title = roundTag, "FIGHT"
+			if ArenaState.on() then -- no rounds there: the map, and what wins
+				local arena = ArenaState.get()
+				local map = if arena then ArenaState.map(arena.map) else nil
+				kicker = string.format(
+					"%s · MOST KILLS WINS",
+					if map then string.upper(map.name) else "ARENA"
+				)
+			end
 		end
 	elseif phase == "SuddenDeath" then
 		if now - suddenSince < SUDDEN_DEATH_MESSAGE_TIME then

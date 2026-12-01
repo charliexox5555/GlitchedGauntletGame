@@ -1600,6 +1600,8 @@ end
 
 -- Server state ---------------------------------------------------------------
 
+local life: Model? = nil -- the body this life is in (onCharacter)
+
 local function onWeaponState(state: Types.WeaponState)
 	if typeof(state) ~= "table" or typeof(state.slots) ~= "table" then
 		return
@@ -1681,7 +1683,9 @@ local function onWeaponState(state: Types.WeaponState)
 			end
 		end
 	end
-	if state.equipped and (state.equipped ~= equipped or changedEquip) then
+	-- (a swap pressed in the moment you go down comes back from the server after it: a dead body draws nothing)
+	local dead = life ~= nil and life == player.Character and Health.isDowned(life)
+	if state.equipped and not dead and (state.equipped ~= equipped or changedEquip) then
 		applyEquip(state.equipped)
 	end
 	updateHudWeapon()
@@ -1829,8 +1833,6 @@ local function askLoadout(): boolean
 	Net.event("WeaponState"):FireServer()
 	return true
 end
-
-local life: Model? = nil -- the body this life is in
 
 local function onCharacter(character: Model)
 	if life and life ~= character then

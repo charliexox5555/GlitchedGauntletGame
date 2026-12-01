@@ -53,8 +53,14 @@ Single spikes to 28 and 44 ms (map load, avatars) were not chased.
 - An independent review's findings were all fixed (queue state read from the wrong place, the cursor hidden on the cards after the eliminated card, a vote left behind when the arena is stopped, voter ids that told bots from people, smaller ones).
 - **Not run:** timed powers were not re-timed (their code is unchanged), real fights on the new maps by people, iPad, gamepad, the vote with a menu open, the new respawn button with a real press.
 
+## Fourth pass (2026-11-30, the owner's notes)
+- **Powers on the ground on the way in:** the first match ran about 10 s while its first player picked (measured: 32 bullet holes, a Roller, kills on the board). It waits now: no bodies, objects or effects when the first body appears; a later match was already clean.
+- **Hand and secondary on the death screen:** a swap pressed as you go down came back from the server after it and drew the gun. A dead body draws nothing now (`WeaponController`, duels too); the late message was sent 0.1 s after a death and no gun appeared, the next life had its gun.
+- **The eliminated card no longer comes back after a pick.** Voters' faces land anywhere on a card's picture. FIGHT says the map and MOST KILLS WINS (it said ROUND 2, LOADOUT). Nobody is shown as down on their way in. Over an open menu the vote is a small bar at the very top.
+- Two clients through the whole third-pass list again: the same results, no errors. Space on RESPAWN: back at 42% of the bar. iPad: card, vote, vote over the Shop.
+
 ## Not tested
-- LEADER DOWN, the streak words and LEAD LOST on screen; the kill words and the new results on an iPad.
+- LEADER DOWN, the streak words and LEAD LOST on screen; the kill words on an iPad; a gamepad.
 - How often people are eliminated within 3 s of spawning (the plan's aim is under 3%).
 - A real phone (frame rate and thumbs), a live server, more than two people, more than one hour.
 - Leaving the **server** and rejoining it: Studio's test players get a new UserId each time, so only lobby and back was run. It is the same code, keyed by UserId.

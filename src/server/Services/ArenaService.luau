@@ -248,7 +248,7 @@ local function rows(): { any }
 			kills = f.kills,
 			deaths = f.deaths,
 			assists = f.assists,
-			alive = f.state == "up",
+			alive = f.state ~= "down", -- (on the way in is not a death)
 			weapon = topGun(f),
 			kit = DraftService.kitOf(f.key),
 		})
@@ -1229,6 +1229,8 @@ local function prepare(nextMap: Config.MapEntry): boolean
 		end
 	end
 	BotService.clearRound()
+	BotService.dropBodies()
+	Net.event("ModFx"):FireAllClients("RoundClear", {})
 	DraftService.reset()
 	matchNo += 1
 	stage = 1
@@ -1311,6 +1313,31 @@ end
 local function waitOut(seconds: number)
 	local by = os.clock() + seconds
 	while Context.alive and os.clock() < by do
+		stepTable()
+		task.wait(Config.POLL)
+	end
+end
+
+-- The first cards of a match: until everybody here has picked (and a moment more), INTERMISSION.load at most.
+local function firstPicks()
+	local I = Config.INTERMISSION
+	local by = os.clock() + I.load
+	local settled: number? = nil
+	while Context.alive and os.clock() < by do
+		local waiting = people() == 0
+		for _, f in fighters do
+			if f.player and f.taken < 1 then
+				waiting = true
+			end
+		end
+		if waiting then
+			settled = nil
+		else
+			settled = settled or os.clock()
+			if os.clock() - settled >= I.settle then
+				return
+			end
+		end
 		stepTable()
 		task.wait(Config.POLL)
 	end
@@ -1440,7 +1467,7 @@ local function intermission(): boolean
 		enter(f)
 	end
 	ArenaVoteService.finish(true)
-	waitOut(I.load)
+	firstPicks()
 	return people() > 0
 end
 
@@ -1497,13 +1524,16 @@ local function loop()
 		end
 		if prepare(firstMap()) then
 			setBotLevel()
+			setPhase(Config.PHASE_BREAK :: any, Config.INTERMISSION.load)
+			setPart("load", Config.INTERMISSION.load)
 			balanceBots(true)
 			for _, f in list() do
 				if f.state == "entering" then
 					enter(f)
 				end
 			end
-			local again = true
+			firstPicks()
+			local again = people() > 0
 			while again and Context.alive do
 				runMatch()
 				again = intermission()

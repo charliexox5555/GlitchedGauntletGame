@@ -742,21 +742,20 @@ for i = 1, 3 do
 	key:SetAttribute("KeyText", tostring(i))
 	text(key, "Label", tostring(i), 20, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
 	text(mapFace, "MapName", "BIG ARENA", 28, WHITE, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -14), ZIndex = 4 })
-	-- how many, beside the name; the voters stand over the right edge
+	-- how many, beside the name; the voters land anywhere on the picture
 	make("Frame", { Name = "FootBar", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(0, 0, 0, 7), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 5 }, mapFace)
-	local voters = make("Frame", { Name = "Voters", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 6, 0, -8), Size = UDim2.fromOffset(CW - 60, 46), BackgroundTransparency = 1, ZIndex = 9 }, mapBtn)
+	local voters = make("Frame", { Name = "Voters", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 9 }, mapBtn)
 	voters.Active = false
 	local count = make("Frame", { Name = "Count", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -14), Size = UDim2.fromOffset(44, 36), BackgroundColor3 = NAVY, BorderSizePixel = 0, ZIndex = 4 }, mapFace)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, count)
 	make("UIScale", { Name = "Pop" }, count)
 	text(count, "Label", "0", 24, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
 end
-local tile = make("Frame", { Name = "VoterTile", AnchorPoint = CENTRE, Size = UDim2.fromOffset(44, 44), BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 9, Visible = false }, vPanel)
+local tile = make("Frame", { Name = "VoterTile", AnchorPoint = CENTRE, Size = UDim2.fromOffset(52, 52), BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 9, Visible = false }, vPanel)
 make("UICorner", { CornerRadius = UDim.new(0, 7) }, tile)
 make("UIScale", { Name = "Pop" }, tile)
-local tileFace = make("ImageLabel", { Name = "Portrait", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1, ZIndex = 10 }, tile)
+local tileFace = make("ImageLabel", { Name = "Portrait", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(48, 48), BackgroundTransparency = 1, ZIndex = 10 }, tile)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, tileFace)
-text(tile, "More", "+3", 18, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 11, Visible = false })
 vote.Parent = LobbyUI
 
 return "arena ui built"

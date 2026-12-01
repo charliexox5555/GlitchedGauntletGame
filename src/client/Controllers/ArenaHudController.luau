@@ -560,7 +560,7 @@ local function startRespawn()
 	ArenaArt.set(eHeadIcon, "Headshot")
 	eHeadIcon.Visible = false
 	ArenaArt.set(need(need(need(lobby, "Face"), "Words"), "Picture") :: ImageLabel, "Leave")
-	local elimShown, asked, lit = false, false, false
+	local elimShown, asked, lit, picked = false, false, false, false
 	local bottom: ScreenGui? = nil
 	local shown = false
 	local killedBy: any = nil
@@ -702,7 +702,9 @@ local function startRespawn()
 		local live = MatchState.phase() == "Live"
 		local entering = body == nil
 		local on = picking
-		local card = down and live and not picking
+		-- (once this death's power is picked only the way back in is left: the card stays away)
+		picked = down and (picked or picking)
+		local card = down and live and not picked
 		if (on or card) and down and not killedBy then
 			killedBy = SpectateController.killedBy()
 		elseif not down then

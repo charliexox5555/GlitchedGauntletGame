@@ -1607,6 +1607,13 @@ function BotService.giveShield(key: any, amount: number)
 	end
 end
 
+-- Every bot's body goes (the arena: the next match's map must be empty until it starts).
+function BotService.dropBodies()
+	for _, bot in bots do
+		dropLife(bot)
+	end
+end
+
 -- One bot's charges (an arena respawn).
 function BotService.refillOne(key: any)
 	local bot = byKey[key]

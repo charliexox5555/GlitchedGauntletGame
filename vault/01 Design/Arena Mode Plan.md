@@ -131,6 +131,19 @@ Top search results show no game called Draft Arena; Power Arena exists (a fighti
 
 No ads before step 4.
 
+### What is left before it can be released (checked in the code 2026-11-30)
+**Must:**
+1. A way in: JOIN ARENA in PLAY (today only the Studio F7 button) and the arena on by itself in public lobby servers (`MatchHost` starts it only in Studio with `ArenaTest`).
+2. Progress: XP, coins, gun XP, tasks, First Win and badges at the end of a match. Today an arena match pays nothing.
+3. Telemetry: joined, first kill, first pick, minutes, match end, next match, quits. Without it nobody can say whether it works.
+4. New players: what they get first (the practice and then the arena, or today's Beginner 2v2 first).
+5. A real phone and a private live server with several people: frame rate, joining and leaving, one hour.
+6. Place saved, `main` pushed, published.
+
+**Should, but can follow:** real people on Dockyard, Canyon and Foundry (spawn kills, campers); gamepad; the portal in the lobby; parties in together; all duels on reserved servers and the pads out; team deathmatch, click to duel.
+
+**After it holds up:** name, icon, thumbnails, page text.
+
 ## 15. Keep going or stop
 After step 2, two weeks or 300 Home players, whichever is later. Three of four: Home bounce under 60 s at most 15% (27%), PTR at least 1.4% (0.83%), D1 at least 7% (4.3%), playtime at least 10 min (5.8).
 
@@ -170,7 +183,7 @@ Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%
 - **LOBBY is beside the settings button with its key (L / D-pad left), held half a second** (a tap is too easy to make in a fight); a phone keeps the round button. It is on the eliminated card and the results too.
 - **Eliminated without a pick: a card** with who, with what, kills lost, LOBBY and RESPAWN (fills over the 3 s; Space / A / tap brings you back from 1.2 s). With a pick the strip over the cards, as before.
 - **Bots vote like everybody else**; voters are only numbers in what clients get, so the data never says who is a bot.
-- The first match of a server is on a random map.
+- The first match of a server is on a random map. **Every match, the first one too, starts once everybody here has picked** (16 s at most), on an empty map: bodies and powers of the last one are cleared first (a server's first match used to run while its first player picked, so they walked into bots' powers and bullet holes).
 - Spawns are data (`Config/Arena MAPS`, 15 or 16 a map, a path between all of them checked), so the maps themselves are untouched.
 
 **Kill feel (owner, 2026-11-30 evening: "more satisfying ... from kills"; third pass: the words "just pop up ... boring"):** the kill pop's ring and the rising tone climb through one life; the body bursts into shards with a ring; **sparks fly off the pop and a skull flies up into your card in the top bar, which lights up gold and jumps as it lands; a bar runs down while the next kill still counts as the same run; from the second kill a flame shows how many, beats faster as it burns down and warms the screen's edges; a word (DOUBLE / TRIPLE / QUAD / RAMPAGE within 4.5 s, LEADER DOWN, KNIFED, 5 / 10 / 15 IN A ROW) is a strip that wipes open, its medal slamming on with a ring, its letters dropping on one by one, then folding away** (`Util/ArenaCombo`); YOU LEAD / LEAD LOST. No hit-stop, no camera turn (Style Bible).

@@ -45,7 +45,13 @@ local NAVY, NAVY_HI, CARD, MINE =
 	Color3.fromHex("0D5C7A")
 local DANGER = Color3.fromHex("FF4D5E")
 local URGENT = 3
-local TILE_STEP, TILE_TILT = 36, 9
+local TILE_TILT = 14
+-- Where a voter's face may land on a card (its middle, as a share of the card).
+local SPOTS = { left = 0.12, right = 0.9, top = 0.18, foot = 0.64 }
+local KEY_SPOT = Vector2.new(0.06, 0.12)
+local SPOT_TRIES = 10
+local rng = Random.new()
+local MENU_HOME, MENU_SCALE = UDim2.new(0.5, 0, 0, 3), 0.7
 local DROP = 34 -- px the panel comes down
 local TICK = 0.05
 local COVERED = { "LobbyTasks", "LobbyPlayerList" }
@@ -63,7 +69,7 @@ type Ballot = {
 	winner: string?,
 	voters: { Voter },
 }
-type Tile = { frame: Frame, pop: UIScale }
+type Tile = { frame: Frame, pop: UIScale, at: Vector2 } -- at: where on the card, 0 to 1
 type Card = {
 	button: GuiButton,
 	home: UDim2,
@@ -101,11 +107,6 @@ local function mapPicture(id: string): string
 		end
 	end
 	return ""
-end
-
--- The same small turn for the same voter every time.
-local function tilt(id: number): number
-	return (id * 377 % 100 / 99 * 2 - 1) * TILE_TILT
 end
 
 local function read(): Ballot?
@@ -150,6 +151,7 @@ function ArenaVoteController.start()
 	local shownWinner: string? = nil
 	local lastSecond = -1
 	local hiddenAt = -math.huge
+	local overMenu = false
 	local myNumber = 0 -- my voter id in this ballot
 
 	local function open(): boolean
@@ -211,32 +213,43 @@ function ArenaVoteController.start()
 		remote:FireServer("in", on)
 	end, { enabled = open })
 
-	local function newTile(c: Card, id: number): Tile
+	local function newTile(c: Card, id: number, at: Vector2): Tile
 		local frame = tileTemplate:Clone()
 		frame.Name = "Voter" .. id
-		frame.Rotation = tilt(id)
 		frame.Visible = true
 		frame.Parent = c.voters
-		return { frame = frame, pop = need(frame, "Pop") :: UIScale }
+		return { frame = frame, pop = need(frame, "Pop") :: UIScale, at = at }
 	end
 
-	local function tileSpot(place: number): UDim2
-		return UDim2.new(1, -26 - (place - 1) * TILE_STEP, 0.5, if place % 2 == 0 then 3 else -2)
+	-- A random spot on the card's picture: the one with the most room out of a few, clear of the key and the name.
+	local function freeSpot(c: Card): Vector2
+		local best, room = Vector2.new(0.5, 0.4), -1
+		for _ = 1, SPOT_TRIES do
+			local at = Vector2.new(
+				rng:NextNumber(SPOTS.left, SPOTS.right),
+				rng:NextNumber(SPOTS.top, SPOTS.foot)
+			)
+			local near = (at - KEY_SPOT).Magnitude
+			for _, t in c.tiles do
+				near = math.min(near, (at - t.at).Magnitude)
+			end
+			if near > room then
+				best, room = at, near
+			end
+		end
+		return best
 	end
 
-	-- The faces on one card: a new one drops on with a thump, the rest shift along.
+	-- The faces on one card: a new one drops on with a thump and stays where it landed.
 	local function showVoters(c: Card, voters: { Voter }, quiet: boolean)
 		local seen: { [number]: boolean } = {}
-		local most = Config.VOTE_FACES
-		local over = #voters - most
-		for place = 1, math.min(#voters, most) do
-			local v = voters[if over > 0 then #voters - most + place else place]
-			local atEnd = over > 0 and place == 1
+		for i = math.max(#voters - Config.VOTE_FACES + 1, 1), #voters do
+			local v = voters[i]
 			seen[v.id] = true
 			local t = c.tiles[v.id]
-			local spot = tileSpot(place)
 			if not t then
-				t = newTile(c, v.id)
+				local at = freeSpot(c)
+				t = newTile(c, v.id, at)
 				c.tiles[v.id] = t
 				local portrait = need(t.frame, "Portrait") :: ImageLabel
 				portrait.Image = if v.portrait and v.portrait > 0
@@ -245,17 +258,34 @@ function ArenaVoteController.start()
 						v.portrait
 					)
 					else HEAD
-				t.frame.Position = spot - UDim2.fromOffset(0, 26)
-				t.pop.Scale = if quiet then 1 else 1.7
-				tween(t.pop, 0.2, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+				local turn = rng:NextNumber(-TILE_TILT, TILE_TILT)
+				t.frame.Rotation = turn
+				t.frame.Position = UDim2.fromScale(at.X, at.Y)
 				if not quiet then
-					t.frame.Rotation = tilt(v.id) * 3
-					tween(t.frame, 0.3, { Rotation = tilt(v.id) })
-					task.delay(0.16, function()
+					local from = rng:NextNumber(-90, 90)
+					t.frame.Position += UDim2.fromOffset(from, -70)
+					t.frame.Rotation = turn - from * 0.5
+					t.pop.Scale = 1.9
+					tween(
+						t.frame,
+						0.22,
+						{ Position = UDim2.fromScale(at.X, at.Y), Rotation = turn },
+						Enum.EasingStyle.Quad,
+						Enum.EasingDirection.In
+					)
+					tween(
+						t.pop,
+						0.22,
+						{ Scale = 0.86 },
+						Enum.EasingStyle.Quad,
+						Enum.EasingDirection.In
+					)
+					task.delay(0.22, function()
 						if not shown then
 							return
 						end
-						-- it lands: the card takes the knock
+						-- it lands: a squash, and the card takes the knock
+						tween(t.pop, 0.26, { Scale = 1 }, Enum.EasingStyle.Back)
 						c.zoom.Scale = math.max(c.zoom.Scale, 1.05)
 						tween(c.zoom, 0.3, { Scale = 1 })
 						UiSfx.play("Click", 0.94 + 0.05 * math.min(#voters, 6))
@@ -263,13 +293,7 @@ function ArenaVoteController.start()
 				end
 			end
 			t.frame.BackgroundColor3 = if v.id == myNumber then MINE else CARD
-			tween(t.frame, 0.22, { Position = spot })
-			t.frame.ZIndex = 9 + place
-			local more = need(t.frame, "More") :: TextLabel
-			more.Visible = atEnd
-			more.Text = "+" .. over + 1
-			local portrait = need(t.frame, "Portrait") :: ImageLabel
-			portrait.ImageTransparency = if atEnd then 0.75 else 0
+			t.frame.ZIndex = 9 + i
 		end
 		for id, t in c.tiles do
 			if not seen[id] then
@@ -376,7 +400,7 @@ function ArenaVoteController.start()
 		end
 	end
 
-	-- A phone has no room for what stands beside it. (Not under a menu: the Locker switches the same screens itself.)
+	-- A phone or a tablet has no room for what stands beside it. (Not under a menu: the Locker switches the same screens itself.)
 	local covered: { ScreenGui } = {}
 	local function makeRoom()
 		if Router.current() ~= nil then
@@ -391,7 +415,7 @@ function ArenaVoteController.start()
 				ArmedHideController.refresh() -- (in a match by now: its to hide)
 			end
 			return
-		elseif UiLayout.family() ~= "Phone" then
+		elseif UiLayout.family() ~= "Phone" and UiLayout.family() ~= "Tablet" then
 			return
 		end
 		for _, name in COVERED do
@@ -425,6 +449,7 @@ function ArenaVoteController.start()
 			panel.Position = panelHome - UDim2.fromOffset(0, DROP)
 			tween(panel, 0.32, { Position = panelHome })
 			panelPop.Scale = 1
+			overMenu = false
 			for i, c in cards do
 				c.face.GroupTransparency = 1
 				c.pop.Scale = 0.8
@@ -479,7 +504,14 @@ function ArenaVoteController.start()
 			end
 			return
 		end
-		row.Visible = Router.current() == nil
+		-- over a menu only the bar is left, small, at the very top
+		local menu = Router.current() ~= nil
+		row.Visible = not menu
+		if menu ~= overMenu then
+			overMenu = menu
+			tween(panel, 0.24, { Position = if menu then MENU_HOME else panelHome })
+			tween(panelPop, 0.24, { Scale = if menu then MENU_SCALE else 1 })
+		end
 		if b.winner then
 			if shownWinner ~= b.winner then
 				shownWinner = b.winner
