@@ -6,20 +6,23 @@ What the arena sends to Roblox Analytics, what each number means, and which view
 - **Field 3: the side** (`practice` / `straight`), for a save put on one, for good. Empty: a save from before the test, or the test is off.
 - **Field 2: what they are playing** (`ffa <map>`, `tdm <map>`; `duel` in a duel; empty in the lobby).
 
-An old event that already used its second or third field keeps it (MapPlayed, MatchLeft, the FS4 events), nothing was renamed. Field 1 is the event's own short detail.
+Field 1 is the event detail. Older map and match events use their existing fields. `FirstSessionStep` uses fields 1–3 for the step and detail, device, and place version. Owner activity stays out of the game's live custom events and funnels. The admin replay can print its telemetry in Studio with `TelemetryLog` enabled.
 
 ## Funnels
 | Funnel | One session is | Steps |
 |---|---|---|
 | `Arena_v1` | a player, their first time | joined the server, put on a side, arena offered, in the arena, first pick, first fight, first kill, first death, respawned, first match end, voted, second match, third match |
-| `FirstArena_v1` | a new save on either side | from "put on a side" to the third match: **compare the two sides here** (filter field 3) |
+| `FirstArena_v2` | a new save on either side | assigned, entered, picked, fought, finished a qualifying match, started a second match, started a third match. **Compare the sides here** with Custom Field 3. |
 | `OnboardingPractice_v1`, `OnboardingStraight_v1` | a new save of that side | that path's own steps, then the same |
 | `ArenaMatch_v1`, `TeamMatch_v1` | one match of one player | in, 1 minute of live play, 3 minutes of live play, end, voted, next match |
-| `Onboarding_v4` and older | as before | unchanged (the arena's first match end is its "saved", label `arena`) |
+| `Onboarding_v4` | a new save | existing first-session path (a first arena match saved uses label `arena`) |
+| `Matchmaking`, `Match`, `MapFlow` | a search or duel | existing duel search, rounds and map steps |
 
 The per-match minute steps use the player's accumulated live time. Time outside the arena pauses the count, and rejoining the same match resumes it.
 
-**Roblox shows a skipped step as passed.** Somebody who dies before their first kill never sends "first kill", and the funnel counts it as done. So each first is an event too: **`AR <step>`** (value: seconds since they joined; new saves on a side only). Count those for what really happened: `AR in`, `AR pick`, `AR fight`, `AR kill`, `AR death`, `AR respawn`, `AR end`, `AR voted`, `AR second`, `AR third`.
+Roblox fills skipped funnel steps automatically. Use the separate `AR <step>` events for actual first-visit milestones, especially kills, deaths and voting. `AR end` requires a qualifying finish. `AR second` and `AR third` fire when the player spawns into the later match. The value is seconds since the player joined.
+
+The table lists all ten active named funnels. Earlier onboarding versions remain historical. The case opening and season pass steps continue under `CaseOpeningStep`, `LegacyCaseOnboardingStep` and `SeasonPassStep` in Explore. `FirstSessionStep` groups the previous `FS4 <step>` events so new action names fit the custom event limit.
 
 ## Explore events
 | Event | Value | Field 1 |
@@ -44,6 +47,8 @@ The per-match minute steps use the player's accumulated live time. Time outside 
 | `SessionMinutes` | 3, 5, 10, 20 | this visit reached that minute |
 | `Return` | 1, 3, 7 | came back on D1 / D3 / D7 after they were put on their side |
 | `WeekSession` | which visit | the day of the first week it was on |
+| `FirstSessionStep` | seconds since joining | step and detail |
+| `CaseOpeningStep`, `LegacyCaseOnboardingStep`, `SeasonPassStep` | step number | step name and relevant case |
 
 ### After the first match: what the two sides are compared on
 `NP <step>`, only for a save on a side, at the same moments on both, guide or not. Value: seconds since the last of these; field 1 what it was about. Each once a visit: `NP bonus` (coins), `NP locker`, `NP gunPage` (a gun they don't own), `NP gunBought` and `NP gunEquipped` (which), `NP pack`, `NP backpack`, `NP packOpen` (the power), `NP power` (that power picked in a match); `NP next` is the next arena match started, field 1 the step before it.
@@ -53,7 +58,7 @@ Guides, the practice side only and in no shared funnel: `GD shown`, `GD followed
 ## Which view answers what
 | Question | Where |
 |---|---|
-| Which first session is better? | `FirstArena_v1` by field 3; `SessionMinutes` and `Return` by field 3; `AR kill`, `AR end`, `AR third` by field 3, each divided by `PutOnSide` of that side |
+| Which first session is better? | `FirstArena_v2` by field 3, plus `SessionMinutes` and `Return` by field 3. Compare unique users for `Return`. First-visit `AR kill`, `AR end`, and `AR third` can be compared against `PutOnSide` for the same cohort. |
 | Does anybody stay for the next match? | `ArenaMatch_v1` / `TeamMatch_v1`, step 4 to 6 |
 | Where do people leave? | `ArenaQuit` by field 1; `MatchMinutes` |
 | Are powers reaching people? | `OwedPicksLeft` average and share above 0; `PowerPicked` per match |
