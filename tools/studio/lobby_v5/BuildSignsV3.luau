@@ -26,7 +26,7 @@ local GATES = {
 		h = 5.0,
 		area = K.AREA.duels,
 		word = "ARENA", -- owner 2026-12-01: the arena portal stands through here (was DUELS)
-		sub = "DUELS  ·  1V1  ·  2V2  ·  3V3",
+		sub = "AND DUELS",
 		code = "ZONE A-01",
 	},
 	{
