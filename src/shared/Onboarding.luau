@@ -24,8 +24,14 @@ export type Onb = {
 	-- the first-join practice lane (Config/Lesson): "new" = a brand-new save that hasn't been through it, "done",
 	-- "skip"; nil = a save from before it existed (never sent there on its own)
 	lesson: string?,
+	-- which way a new player went first (Config SIDES): "practice" or "straight"; nil = a save from before 2026-11-30, or
+	-- the test off. `sideAt` is when (os.time), `visits` how many times they have come in the first week.
+	side: string?,
+	sideAt: number?,
+	visits: number?,
 }
 
+local SIDES: { [string]: boolean } = { practice = true, straight = true }
 local LESSONS: { [string]: boolean } = { new = true, done = true, skip = true }
 
 local Onboarding = {}
@@ -56,6 +62,9 @@ function Onboarding.clean(raw: unknown): Onb
 	o.caseOpened = if t.caseOpened == true then true else nil
 	o.skinEquipped = if t.skinEquipped == true then true else nil
 	o.lesson = if typeof(t.lesson) == "string" and LESSONS[t.lesson] then t.lesson else nil
+	o.side = if typeof(t.side) == "string" and SIDES[t.side] then t.side else nil
+	o.sideAt = whole(t.sideAt, 2 ^ 40)
+	o.visits = whole(t.visits, 10000)
 	return o
 end
 
@@ -68,6 +77,9 @@ function Onboarding.valid(o: Onb): boolean
 		and (o.caseOpened == nil or typeof(o.caseOpened) == "boolean")
 		and (o.skinEquipped == nil or typeof(o.skinEquipped) == "boolean")
 		and (o.lesson == nil or LESSONS[o.lesson] == true)
+		and (o.side == nil or SIDES[o.side] == true)
+		and (o.sideAt == nil or whole(o.sideAt, 2 ^ 40) ~= nil)
+		and (o.visits == nil or whole(o.visits, 10000) ~= nil)
 end
 
 -- Rules ---------------------------------------------------------------------------
@@ -80,6 +92,25 @@ end
 -- This save goes through the practice lane on joining (Config/Lesson): brand new, not done or skipped, no match yet.
 function Onboarding.lessonDue(o: Onb, matches: number): boolean
 	return o.lesson == "new" and matches == 0
+end
+
+-- The side a brand-new save goes to, by UserId (nil: the test is off).
+function Onboarding.sideFor(userId: number): string?
+	local S = Config.SIDES
+	if not S.on then
+		return nil
+	end
+	local roll = ((userId % 9973) * 7919 + 4253) % 10007 / 10007
+	return if roll < S.practice then "practice" else "straight"
+end
+
+function Onboarding.isSide(side: unknown): boolean
+	return typeof(side) == "string" and SIDES[side] == true
+end
+
+-- A new player with no match yet whose next step is the arena: straight in, or the practice behind them.
+function Onboarding.firstArenaDue(o: Onb, matches: number): boolean
+	return matches == 0 and o.side ~= nil and (o.side == "straight" or o.lesson ~= "new")
 end
 
 -- PLAY skips the menu and queues Beginner 2v2.

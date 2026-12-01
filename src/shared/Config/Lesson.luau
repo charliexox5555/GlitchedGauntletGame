@@ -45,9 +45,9 @@ return table.freeze({
 	READY_WARN = 10, -- the first step this long with no "their screen shows it" is logged (Health)
 	PICK_TIME = 600, -- seconds the card stays up (dealt again past that)
 	PICK_BEAT = 0.8, -- between the first hit and the card, so the hit's own feedback is seen
-	WON_TIME = 1.5, -- "ROUND WON" between rounds (the rival's fall)
+	WON_TIME = 1.5, -- "TARGET DOWN" between rounds (the rival's fall)
 	MOVE_BEAT = 1.1, -- after the movement power is used, before the next card
-	END_TIME = 2.4, -- "DUEL WON" on screen before the lobby
+	END_TIME = 2.4, -- "YOU'RE READY" on screen before the arena
 
 	POLL = 0.05,
 	RATE = table.freeze({ Lesson = { 2, 4 }, BodyReady = { 4, 8 } }),

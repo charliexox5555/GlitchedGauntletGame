@@ -211,7 +211,7 @@ end
 
 local function refresh(ui: Ui)
 	local cue = lessonTitle
-	place(ui, cue ~= nil)
+	place(ui, cue ~= nil and not ArenaState.on()) -- (the arena's bar is up there)
 	if cue then
 		show(ui, "", cue, lessonSub, lessonTone)
 		return

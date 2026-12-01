@@ -135,9 +135,9 @@ local function words(s: Lesson): (string, string, string)
 	elseif s.hint == "won" and Workspace:GetServerTimeNow() - s.at > Config.WON_TIME - 0.35 then
 		return "", "", "gold" -- (gone before the card opens over it)
 	elseif s.hint == "won" then
-		return "ROUND WON",
+		return "TARGET DOWN",
 			if s.step == "down1"
-				then "Every round you pick a new power"
+				then "You pick a new power every time you respawn"
 				else "Now turn a power Glitched",
 			"gold"
 	elseif THROWS[s.step] then
@@ -175,14 +175,14 @@ local function words(s: Lesson): (string, string, string)
 					else `Press {ModController.keyLabel(s.slot)}`),
 			"ally"
 	elseif s.step == "finish" then
-		return "FINISH THE DUEL",
+		return "FINISH THEM",
 			if s.hint == "again"
 				then "Shoot the rival with everything you have"
 				elseif s.power == Config.FIRST then "They're frozen. Shoot!"
 				else "They're burning. Shoot!",
 			"gold"
 	elseif s.step == "done" then
-		return "DUEL WON", "Now play it for real", "gold"
+		return "YOU'RE READY", "Into the arena", "gold"
 	end
 	return "", "", "neutral"
 end

@@ -37,6 +37,7 @@ local Tasks = require(ReplicatedStorage.Shared.Config.Tasks)
 
 local LockerService = require(script.Parent.LockerService)
 local FirstSessionService = require(script.Parent.FirstSessionService)
+local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
 local OnboardingBackup = require(script.Parent.Parent.OnboardingBackup)
 local OnboardingService = require(script.Parent.OnboardingService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -566,6 +567,9 @@ local function buildMutation(
 			data.prog = fresh.prog
 			data.onb = fresh.onb
 			data.onb.analytics = nil -- a test run is never in the new-player funnels
+			if Onboarding.isSide(payload.side) then -- either way in, on themselves
+				data.onb.side, data.onb.sideAt = payload.side, os.time()
+			end
 			data.guns = fresh.guns
 			data.gunxp = fresh.gunxp
 			data.mods = fresh.mods

@@ -19,10 +19,24 @@ return table.freeze({
 	-- Beginner 2v2 is offered (Play menu tile, the server accepts it) below this level.
 	BEGINNER_MAX_LEVEL = 5,
 
+	-- New players, two ways (owner 2026-11-30, vault/01 Design/Arena Release Build.md §7): half get the practice lane and
+	-- then the arena, half go straight into the arena with its cues on the real fight. By UserId, kept in the save
+	-- (Shared/Onboarding.sideFor); only brand-new saves. on = false: everybody gets the practice first.
+	SIDES = table.freeze({ on = true, practice = 0.5 }),
+	-- The cues of a first arena match (client ArenaCueController).
+	CUES = table.freeze({
+		moveStuds = 12,
+		longest = 14, -- seconds one stays up, whatever happens
+		beat = 0.8, -- between two
+	}),
+	-- Seconds a first-timer is covered at most while the arena is between two matches.
+	FIRST_WAIT_MAX = 60,
+
 	-- PLAY goes straight into the Beginner queue (no menu) while matches played is below this: the first match only.
 	-- The player presses it themselves (owner 2026-11-29: no auto-queue on arrival, so they learn where PLAY is);
 	-- from the second match on it opens the full mode menu. Was 2 (2026-11-28).
-	PLAY_SHORTCUT_BELOW = 1,
+	-- 0 since 2026-11-30: the arena is first; Beginner 2v2 left the first session and is in the menu.
+	PLAY_SHORTCUT_BELOW = 0,
 
 	-- HUD unlocks by matches played. Items not listed are always shown (Locker =
 	-- "Weapons", Settings, PLAY). Each unlock gets one NEW pop (bit in `seen`).
@@ -30,8 +44,8 @@ return table.freeze({
 	-- Shop, BattlePass, and Party open after Match 3.
 	UNLOCKS = table.freeze({
 		{ id = "BattlePass", at = 3, bit = 16 }, -- the bar's PASS, with the Shop (2026-11-28: was the Range button)
-		{ id = "Backpack", at = 2, bit = 4 },
-		{ id = "Shop", at = 3, bit = 2 },
+		{ id = "Backpack", at = 1, bit = 4 },
+		{ id = "Shop", at = 0, bit = 2 }, -- open from the first visit (2026-11-30)
 		{ id = "Party", at = 3, bit = 1 },
 	}),
 	SEEN_MAX = 31, -- all bits above and FIRST_UNLOCK's set
@@ -54,7 +68,7 @@ return table.freeze({
 
 	-- Free SURGE Power Pack granted after completing Match 2 (owner 2026-11-28: unlocks Backpack at Match 2 so new
 	-- players experience a 3D pack opening and expand beyond the 4 starter powers).
-	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 2, text = "OPEN PACK" }),
+	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 1, text = "OPEN PACK" }),
 
 	-- The old free case for finishing Match 1 (the Starter Case, Config/Skins CASES.Starter). No longer granted
 	-- (owner 2026-11-27: too strong, RIVALS doesn't); saves that still hold one keep it and open it from the
@@ -64,8 +78,8 @@ return table.freeze({
 	-- The bouncing "Join the queue to start playing!" bubble over PLAY: shown while
 	-- idle in the lobby with fewer matches played than this (RIVALS: ≤ 3 duels).
 	BUBBLE_BELOW = 4,
-	BUBBLE_TEXT = "Join the queue to start playing!",
-	BUBBLE_TEXT_FIRST = "Play Beginner 2v2", -- before the first match: the one thing to do
+	BUBBLE_TEXT = "Join the arena!",
+	BUBBLE_TEXT_FIRST = "Join the arena!", -- before the first match: the one thing to do
 	PLAY_SUB_NEW = "BEGINNER 2V2", -- PLAY's sub-line while it goes straight to Beginner
 
 	-- Favorite prompts (AvatarEditorService:PromptSetFavorite): at most this many asks

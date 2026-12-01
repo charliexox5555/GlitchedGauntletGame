@@ -20,6 +20,8 @@ local LoadingLayout =
 	require(ReplicatedFirst:WaitForChild("Loading"):WaitForChild("LoadingLayout") :: ModuleScript)
 
 local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
+local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
+local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 
 local DuelLoadingController = {}
 
@@ -296,8 +298,44 @@ local function watchArrival()
 	end
 end
 
+-- A new player whose arena is between two matches (FirstSessionService, Player attribute FirstWait): covered until the
+-- next one takes them, with the clock on it and the map vote over it (ArenaVoteController) to have a say in.
+local VOTE_OVER = 31 -- under the vote's screen
+local function showFirstWait()
+	show("", function(): boolean
+		local gui = showing
+		local canvas = gui and gui:FindFirstChild("Canvas")
+		local stage = canvas and canvas:FindFirstChild("Stage", true)
+		if stage and stage:IsA("TextLabel") then
+			local ends = LobbyNet.folder:GetAttribute("ArenaEndsAt")
+			local left = if typeof(ends) == "number"
+				then math.max(math.ceil(ends - workspace:GetServerTimeNow()), 0)
+				else 0
+			stage.Text = if left > 0
+				then string.format("YOUR FIRST MATCH IN %d:%02d", left // 60, left % 60)
+				else "YOUR FIRST MATCH"
+		end
+		return player:GetAttribute("FirstWait") ~= true or PlayZone.get(player) == "Match"
+	end, OnbConfig.FIRST_WAIT_MAX)
+	if showing then
+		showing.DisplayOrder = VOTE_OVER
+	end
+end
+
 function DuelLoadingController.start()
 	task.spawn(watchArrival)
+	local function firstWait()
+		if
+			player:GetAttribute("FirstWait") == true
+			and player:GetAttribute("LoadingScreen") ~= true
+			and PlayZone.get(player) == "Lobby"
+		then
+			showFirstWait()
+		end
+	end
+	player:GetAttributeChangedSignal("FirstWait"):Connect(firstWait)
+	player:GetAttributeChangedSignal("LoadingScreen"):Connect(firstWait)
+	firstWait()
 	local shownFor: string? = nil
 	local function refresh()
 		local id = PlayZone.matchId(player)

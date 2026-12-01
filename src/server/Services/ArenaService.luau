@@ -1181,13 +1181,17 @@ local function setBotLevel()
 			if device == "Mobile" then
 				mobile += 1
 			end
-			sum += AutoDifficulty.prior({
-				saved = saved and saved.skill,
-				level = if prog then prog.level else 1,
-				device = if typeof(device) == "string" then device else nil,
-				matches = if prog then prog.matches else 0,
-				wins = if prog then prog.wins else 0,
-			})
+			if prog and prog.matches == 0 then -- somebody's first match: the easiest they come
+				sum += AutoDifficulty.limits({ mobile = 0, players = 1, onboarding = true }).min
+			else
+				sum += AutoDifficulty.prior({
+					saved = saved and saved.skill,
+					level = if prog then prog.level else 1,
+					device = if typeof(device) == "string" then device else nil,
+					matches = if prog then prog.matches else 0,
+					wins = if prog then prog.wins else 0,
+				})
+			end
 			n += 1
 		end
 	end

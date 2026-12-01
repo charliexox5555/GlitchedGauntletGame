@@ -1,8 +1,10 @@
 --!strict
--- A new player's first session in the lobby server (vault/01 Design/First Session.md): a brand-new save goes straight
--- into the practice lane (MatchHost.startLesson, Config/Lesson) behind the loading screen, and the lane's end (done
--- or skipped) is written to the save, so it never runs by itself again. A player who leaves part way through starts
--- it again next time. If it can't start or its body never arrives, they are simply in the lobby with PLAY.
+-- A new player's first session in the lobby server (vault/01 Design/First Session.md, Arena Release Build §7): a
+-- brand-new save is put on a side (Config/Onboarding SIDES, kept in the save). "practice": the practice lane
+-- (MatchHost.startLesson, Config/Lesson) behind the loading screen, then the arena; the lane's end (done or skipped) is
+-- written to the save, so it never runs by itself again, and a player who leaves part way through starts it again next
+-- time. "straight": the arena at once. Both again on the next join while they have no match finished. If neither can
+-- start they are simply in the lobby with PLAY.
 -- Replays: in the range, walking into a part tagged `LessonEntry` (the PRACTICE console, like the LEAVE screen).
 -- No remotes of its own. Nothing here pays or counts as a match.
 
@@ -16,6 +18,9 @@ local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
+local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
+local Release = require(ReplicatedStorage.Shared.Config.Release)
+local ArenaDoorService = require(script.Parent.ArenaDoorService)
 local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Telemetry = require(script.Parent.Parent.Telemetry)
@@ -68,6 +73,42 @@ local function save(player: Player, lesson: string)
 	end
 end
 
+local FIRST_TRIES, FIRST_EVERY = 30, 1 -- seconds somebody new waits for a seat in a full arena, asking this often
+
+-- A new player into the arena. Between two matches they are down for the next one, behind a cover with the vote on it
+-- (client FirstWaitController, Player attribute FirstWait).
+local function toArena(player: Player)
+	task.spawn(function()
+		for _ = 1, FIRST_TRIES do
+			if player.Parent ~= Players then
+				return
+			end
+			if PlayZone.get(player) == "Lobby" and ArenaDoorService.enter(player, "first") then
+				if PlayZone.get(player) == "Lobby" then
+					player:SetAttribute("FirstWait", true)
+					local by = os.clock() + OnbConfig.FIRST_WAIT_MAX
+					while
+						player.Parent == Players
+						and PlayZone.get(player) == "Lobby"
+						and player:GetAttribute("ArenaIn") == true
+						and os.clock() < by
+					do
+						task.wait(0.25)
+					end
+					if player.Parent == Players then
+						player:SetAttribute("FirstWait", nil)
+					end
+				end
+				return
+			end
+			if PlayZone.get(player) == "Match" then
+				return -- somewhere already
+			end
+			task.wait(FIRST_EVERY)
+		end
+	end)
+end
+
 local function start(player: Player, replay: boolean): boolean
 	local h = host()
 	if not h then
@@ -95,6 +136,10 @@ local function start(player: Player, replay: boolean): boolean
 		elseif outcome == "failed" then
 			Telemetry.firstSession(player, "lesson", "failed") -- the save keeps "new": it is offered again next join
 		end
+		local data = PlayerDataService.get(player)
+		if Release.ARENA_OPEN and data and data.prog.matches == 0 then
+			toArena(player) -- (as soon as the lane has let go of them)
+		end
 	end)
 	if id and not replay then
 		Telemetry.firstSession(player, "lane")
@@ -102,26 +147,85 @@ local function start(player: Player, replay: boolean): boolean
 	return id ~= nil
 end
 
--- The save is here: a brand-new player goes into the lane.
+-- A brand-new save is put on its side (and it is kept); one that is on a side already counts its visits for a week.
+-- Returns the side.
+local WEEK = 7 * 86400
+local function putOnSide(player: Player, data: PlayerData.Data): string?
+	local onb = data.onb
+	local side = onb.side
+	local fresh = side == nil and Onboarding.lessonDue(onb, data.prog.matches)
+	if fresh then
+		side = Onboarding.sideFor(player.UserId)
+	end
+	if not side then
+		Telemetry.visit(player, nil, nil)
+		return nil
+	end
+	Telemetry.setSide(player, side)
+	if fresh then
+		Telemetry.arena(player, "side", side)
+		Telemetry.event(player, "PutOnSide", 1, side)
+	end
+	local now = os.time()
+	local since = onb.sideAt or now
+	local counting = fresh or now - since < WEEK
+	Telemetry.visit(player, since, if counting then (onb.visits or 0) + 1 else nil)
+	if counting then
+		task.spawn(function()
+			local ok, why = PlayerDataService.transact(
+				player,
+				PlayerDataService.newTxId(),
+				function(d: PlayerData.Data)
+					if d.onb.side == nil then
+						if not fresh then
+							return false, "nothing"
+						end
+						d.onb.side, d.onb.sideAt = side, now
+					end
+					d.onb.visits = math.min((d.onb.visits or 0) + 1, 10000)
+					return true
+				end,
+				true
+			)
+			if not ok and why ~= "nothing" then
+				warn(`[FirstSession] side of {player.UserId} not saved: {why}`)
+			end
+		end)
+	end
+	return side
+end
+
+-- The save is here: a brand-new player goes into the lane, or straight into the arena.
 local function consider(player: Player)
 	local data = PlayerDataService.get(player)
 	if not data or tried[player] then
 		return
 	end
 	tried[player] = true -- decided once, when the save first loads
-	if
-		not ServerRole.isLobby()
-		or ServerRole.isHosted()
-		or not Onboarding.lessonDue(data.onb, data.prog.matches)
-		or PlayZone.get(player) ~= "Lobby"
-	then
+	if not ServerRole.isLobby() or ServerRole.isHosted() then
+		return
+	end
+	local side = putOnSide(player, data)
+	if PlayZone.get(player) ~= "Lobby" then
+		return
+	end
+	local lane = side ~= "straight" and Onboarding.lessonDue(data.onb, data.prog.matches)
+	local arena = Release.ARENA_OPEN
+		and not lane
+		and (
+			Onboarding.firstArenaDue(data.onb, data.prog.matches)
+			or (side == "straight" and data.prog.matches == 0)
+		)
+	if not lane and not arena then
 		return
 	end
 	local status = StateValues.get(player, "QueueStatus")
 	if status ~= nil and status ~= "idle" then
 		return -- arrived straight into a search (Play Again)
 	end
-	start(player, false)
+	if arena or (not start(player, false) and Release.ARENA_OPEN) then -- (no lane here: the arena too)
+		toArena(player)
+	end
 end
 
 -- The range's way back in (a replay never saves or counts).

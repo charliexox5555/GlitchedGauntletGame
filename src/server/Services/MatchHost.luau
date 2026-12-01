@@ -264,7 +264,8 @@ local function sendHome(entry: Running, player: Player)
 				MatchConfig.HOME_STREAM_WAIT
 			)
 		end
-		if player.Parent == Players then
+		-- (into another match meanwhile: that one makes their body)
+		if player.Parent == Players and PlayZone.get(player) == "Lobby" then
 			CharacterService.spawn(player)
 		end
 	end)

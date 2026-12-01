@@ -1799,14 +1799,26 @@ function AdminPanelController.start()
 	onbLayout.Parent = onbRow
 	button({
 		parent = onbRow,
-		text = "START FULL ONBOARDING",
+		text = "START: PRACTICE",
 		bg = C.mint,
 		fg = C.darkText,
-		size = UDim2.new(0.6, -4, 1, 0),
+		size = UDim2.new(0.34, -6, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
-			send("startOnboarding")
+			send("startOnboarding", { side = "practice" })
+		end,
+	})
+	button({
+		parent = onbRow,
+		text = "START: STRAIGHT IN",
+		bg = C.mint,
+		fg = C.darkText,
+		size = UDim2.new(0.36, -6, 1, 0),
+		textSize = 11,
+		font = FONT_HEAVY,
+		onClick = function()
+			send("startOnboarding", { side = "straight" })
 		end,
 	})
 	button({
@@ -1815,7 +1827,7 @@ function AdminPanelController.start()
 		bg = C.surface,
 		fg = C.mint,
 		border = C.mint,
-		size = UDim2.new(0.4, -4, 1, 0),
+		size = UDim2.new(0.3, -4, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
