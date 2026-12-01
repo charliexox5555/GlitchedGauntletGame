@@ -56,6 +56,8 @@ local Release = require(game:GetService("ReplicatedStorage").Shared.Config.Relea
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
 local LoginRewards = require(ReplicatedStorage.Shared.LoginRewards)
+local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local DailyShop = require(ReplicatedStorage.Shared.DailyShop)
 local DailyRoll = require(ReplicatedStorage.Shared.DailyRoll)
 local Products = require(ReplicatedStorage.Shared.Config.Products)
@@ -3058,10 +3060,27 @@ function ShopController.start()
 			StateValues.changed(player, "DataReady"):Wait()
 		end
 		drawLogin()
-		local login, today = loginState()
-		if LoginRewards.nextStep(login, today) then
-			LobbyHud.toast("Your daily reward is ready: Shop → DAILY", "info")
+		local noticed = false
+		local function noticeLogin()
+			if noticed or PlayZone.get(player) ~= "Lobby" then
+				return
+			end
+			local matches = StateValues.get(player, "Matches")
+			if
+				Release.ARENA_OPEN
+				and (typeof(matches) ~= "number" or matches < Onboarding.DAILY_NOTICE_MATCHES)
+			then
+				return
+			end
+			noticed = true
+			local login, today = loginState()
+			if LoginRewards.nextStep(login, today) then
+				LobbyHud.toast("Your daily reward is ready: Shop → DAILY", "info")
+			end
 		end
+		StateValues.changed(player, "Matches"):Connect(noticeLogin)
+		PlayZone.onLocalChanged(noticeLogin)
+		noticeLogin()
 	end)
 	LobbyNet.event("ShopEvent").OnClientEvent:Connect(function(p: LobbyNet.ShopEventPayload)
 		if typeof(p) ~= "table" then

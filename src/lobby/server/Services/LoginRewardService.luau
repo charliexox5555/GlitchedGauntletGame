@@ -37,8 +37,8 @@ local function fail(player: Player, why: string)
 	)
 end
 
-local function onClaim(player: Player)
-	if not limiter:allow(player, "LoginClaim") then
+local function onClaim(player: Player, ...: unknown)
+	if not limiter:allow(player, "LoginClaim") or select("#", ...) ~= 0 then
 		return
 	end
 	-- cheap refusal from the loaded copy; the real check is inside the write
@@ -52,7 +52,8 @@ local function onClaim(player: Player)
 		return
 	end
 	local claimedStep: number? = nil
-	local instead = 0
+	local coinsGranted, ticketsGranted = 0, 0
+	local itemGranted: string? = nil
 	local ok, why = PlayerDataService.transact(player, PlayerDataService.newTxId(), function(data)
 		claimedStep = nil
 		local today = Economy.day(os.time())
@@ -61,34 +62,38 @@ local function onClaim(player: Player)
 			return false, "claimed"
 		end
 		local reward = Economy.LOGIN[step]
+		local coinsBefore, ticketsBefore = data.coins, data.tickets
 		data.coins = math.min(data.coins + (reward.coins or 0), Inventory.MAX_COINS)
 		data.tickets = math.min(data.tickets + (reward.tickets or 0), Economy.MAX_TICKETS)
 		local itemId = reward.item
 		local def = if itemId then Inventory.ITEMS[itemId] else nil
-		instead = 0
+		itemGranted = nil
 		if itemId and def then
 			local have = data.items[itemId] or 0
 			if have < def.maxStack then
 				data.items[itemId] = have + 1
+				itemGranted = itemId
 			else -- a full stack: what it costs, in coins
-				instead = math.min(Economy.itemCoins(itemId), Inventory.MAX_COINS - data.coins)
-				data.coins += instead
+				data.coins = math.min(data.coins + Economy.itemCoins(itemId), Inventory.MAX_COINS)
 			end
 		end
+		coinsGranted, ticketsGranted = data.coins - coinsBefore, data.tickets - ticketsBefore
 		data.login = { last = today, step = step }
 		claimedStep = step
 		return true
 	end, nil, "Login")
+	if player.Parent ~= Players then
+		return
+	end
 	local step = claimedStep
 	if ok and step then
 		Telemetry.event(player, "Login reward claimed", 1, tostring(step))
-		local reward = Economy.LOGIN[step]
 		loginEvent:FireClient(player, {
 			kind = "claimed",
 			step = step,
-			coins = if instead > 0 then (reward.coins or 0) + instead else reward.coins,
-			tickets = reward.tickets,
-			item = if instead > 0 then nil else reward.item,
+			coins = if coinsGranted > 0 then coinsGranted else nil,
+			tickets = if ticketsGranted > 0 then ticketsGranted else nil,
+			item = itemGranted,
 		})
 	elseif not ok then
 		fail(player, why or "saving")

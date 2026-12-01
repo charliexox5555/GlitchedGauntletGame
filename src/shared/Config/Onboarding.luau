@@ -75,6 +75,7 @@ return table.freeze({
 	-- Free SURGE Power Pack granted after completing Match 2 (owner 2026-11-28: unlocks Backpack at Match 2 so new
 	-- players experience a 3D pack opening and expand beyond the 4 starter powers).
 	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 2, text = "OPEN PACK" }),
+	DAILY_NOTICE_MATCHES = 2, -- the daily reward reminder starts after the second match
 
 	-- The old free case for finishing Match 1 (the Starter Case, Config/Skins CASES.Starter). No longer granted
 	-- (owner 2026-11-27: too strong, RIVALS doesn't); saves that still hold one keep it and open it from the
