@@ -7,7 +7,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerScriptService = game:GetService("ServerScriptService")
 
 local AdminConfig = require(ReplicatedStorage.Shared.Config.Admin)
 local BotsConfig = require(ReplicatedStorage.Shared.Config.Bots)
@@ -46,27 +45,6 @@ local QueueService = require(script.Parent.QueueService)
 type Data = PlayerData.Data
 
 local AdminService = {}
-
-local QUICK_MATCH_SIZES: { [string]: number } = {
-	["1v1"] = 1,
-	["2v2"] = 2,
-	["3v3"] = 3,
-	beginner = 2,
-}
-local matchHostRef: any = nil
-
-local function getMatchHost(): any
-	if matchHostRef then
-		return matchHostRef
-	end
-	local server = ServerScriptService:FindFirstChild("Server")
-	local services = server and server:FindFirstChild("Services")
-	local host = services and services:FindFirstChild("MatchHost")
-	if host and host:IsA("ModuleScript") then
-		matchHostRef = require(host)
-	end
-	return matchHostRef
-end
 
 local limiter = RateLimit.new({ Admin = AdminConfig.RATE })
 local adminEvent: RemoteEvent? = nil
@@ -818,17 +796,10 @@ local function onRequest(
 			return
 		end
 		local mode = str(payload.mode, 16) or "1v1"
-		local teamSize = QUICK_MATCH_SIZES[mode]
-		if not teamSize then
-			reply(player, false, action, targetUserId, "Invalid mode")
+		if not QueueService.launchFixedTeams(mode, { { target }, {} }, true, true) then
+			reply(player, false, action, targetUserId, "Duel unavailable for this player or mode")
 			return
 		end
-		local host = getMatchHost()
-		if not host then
-			reply(player, false, action, targetUserId, "MatchHost unavailable")
-			return
-		end
-		host.startDuel(mode, teamSize, { { target }, {} }, true, true)
 		local msg = string.format(
 			"Started instant %s bot match -> %s",
 			string.upper(mode),

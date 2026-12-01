@@ -139,7 +139,12 @@ local function start(player: Player, replay: boolean): boolean
 			Telemetry.firstSession(player, "lesson", "failed") -- the save keeps "new": it is offered again next join
 		end
 		local data = PlayerDataService.get(player)
-		if Release.ARENA_OPEN and data and data.prog.matches == 0 then
+		if
+			Release.ARENA_OPEN
+			and ServerRole.isPublicLobby()
+			and data
+			and data.prog.matches == 0
+		then
 			toArena(player) -- (as soon as the lane has let go of them)
 		end
 	end)
@@ -221,7 +226,8 @@ local function consider(player: Player)
 		return
 	end
 	local lane = side ~= "straight" and Onboarding.lessonDue(data.onb, data.prog.matches)
-	local arena = Release.ARENA_OPEN
+	local arenaOpen = Release.ARENA_OPEN and ServerRole.isPublicLobby()
+	local arena = arenaOpen
 		and not lane
 		and (
 			Onboarding.firstArenaDue(data.onb, data.prog.matches)
@@ -234,7 +240,7 @@ local function consider(player: Player)
 	if status ~= nil and status ~= "idle" then
 		return -- arrived straight into a search (Play Again)
 	end
-	if arena or (not start(player, false) and Release.ARENA_OPEN) then -- (no lane here: the arena too)
+	if arena or (not start(player, false) and arenaOpen) then -- (no lane here: the arena too)
 		toArena(player)
 	end
 end

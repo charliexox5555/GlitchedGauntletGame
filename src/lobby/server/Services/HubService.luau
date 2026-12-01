@@ -28,8 +28,8 @@ local function fail(player: Player, text: string)
 	LobbyNet.event("QueueEvent"):FireClient(player, { kind = "failed", text = text })
 end
 
-local function onRequest(player: Player)
-	if not limiter:allow(player, "HubRequest") then
+local function onRequest(player: Player, ...: unknown)
+	if not limiter:allow(player, "HubRequest") or select("#", ...) ~= 0 then
 		return
 	end
 	if not ServerRole.isHosted() or PlayZone.get(player) ~= "Lobby" then
@@ -49,8 +49,10 @@ local function onRequest(player: Player)
 		going[player] = nil
 		return
 	end
-	-- No reserved code and no server id: Roblox picks a public server of this place.
-	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player })
+	local options = Instance.new("TeleportOptions")
+	options.ForcePublicServer = true
+	local ok, err =
+		pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, options)
 	if not ok then
 		going[player] = nil
 		warn(`[Hub] teleport for {player.Name} threw: {err}`)

@@ -440,7 +440,7 @@ local function refreshHero()
 	if not h then
 		return
 	end
-	local open = arenaInfo("ArenaOpen") ~= false
+	local open = arenaInfo("ArenaOpen") == true
 	h.Visible = open
 	if not open then
 		return

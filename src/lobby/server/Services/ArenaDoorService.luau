@@ -12,6 +12,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local Health = require(ReplicatedStorage.Shared.Health)
@@ -57,7 +58,27 @@ local function matchHost(): any
 end
 
 local function open(): boolean
-	return Release.ARENA_OPEN and ServerRole.isLobby() and not ServerRole.isHosted()
+	return Release.ARENA_OPEN and ServerRole.isPublicLobby()
+end
+
+-- Close the opening on the installed portal. Older places can still use their saved cage.
+local function sealPortal(door: Instance)
+	if
+		not door:IsA("BasePart")
+		or not door:IsDescendantOf(workspace)
+		or door:FindFirstChild("ArenaSeal")
+	then
+		return
+	end
+	local seal = Instance.new("Part")
+	seal.Name = "ArenaSeal"
+	seal.Size = door.Size
+	seal.CFrame = door.CFrame
+	seal.Anchored = true
+	seal.CanTouch = false
+	seal.Material = Enum.Material.Metal
+	seal.Color = Config.CLOSED_PORTAL_COLOR
+	seal.Parent = door
 end
 
 local function stamp(target: Instance)
@@ -217,6 +238,20 @@ end
 function ArenaDoorService.start()
 	LobbyNet.folder:SetAttribute("ArenaOpen", open())
 	if not open() then
+		if ServerRole.isLobby() and not ServerRole.isPublicLobby() then
+			local portals = CollectionService:GetTagged(ArenaDoorService.PORTAL_TAG)
+			for _, door in portals do
+				sealPortal(door)
+			end
+			if #portals == 0 then
+				local cage = ServerStorage:FindFirstChild("DuelsCage")
+				if cage then
+					cage:Clone().Parent = workspace
+				end
+			end
+			CollectionService:GetInstanceAddedSignal(ArenaDoorService.PORTAL_TAG)
+				:Connect(sealPortal)
+		end
 		return
 	end
 	remote.OnServerEvent:Connect(onRequest)

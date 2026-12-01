@@ -37,6 +37,7 @@ export type Match = {
 	startsAt: number, -- os.clock() of the teleport
 	reservedServerId: string?, -- shared by every server in a global match; else a new one
 	bots: boolean?, -- decided by the global matchmaker; else from who is here
+	noRematch: boolean?, -- admin-started match
 }
 
 export type Hooks = {
@@ -52,6 +53,7 @@ export type TeleportData = {
 	mode: string,
 	teams: { { number } },
 	bots: boolean,
+	noRematch: boolean?,
 }
 
 type Pending = {
@@ -119,6 +121,7 @@ function Launcher.buildData(match: Match, present: { Player }): TeleportData
 		mode = match.mode,
 		teams = teams,
 		bots = (match.bots == true) or total < match.teamSize * 2,
+		noRematch = match.noRematch,
 	}
 end
 

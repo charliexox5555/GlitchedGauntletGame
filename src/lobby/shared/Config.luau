@@ -133,8 +133,7 @@ return table.freeze({
 	},
 
 	-- Duel pads (Services/PadDuelService, place merge 2026-11-21): a pad's two
-	-- halves are the two teams; full of real players, it counts down and starts
-	-- the duel in this server.
+	-- halves are the two teams; full of real players, it counts down before the reserved-server launch.
 	PAD = {
 		tick = 0.2, -- seconds between checks of who stands on the pads
 		height = 8, -- studs above the pad that still count as standing on it

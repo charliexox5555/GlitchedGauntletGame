@@ -187,6 +187,7 @@ return table.freeze({
 	MODE_ATTRIBUTE = "ArenaMode", -- Workspace, Studio only: the first match's mode ("ffa" / "tdm")
 	ID = "arena", -- its match id (PlayZone MatchId, ReplicatedStorage.Matches)
 	MODE = "arena", -- MatchState "Mode"
+	CLOSED_PORTAL_COLOR = Color3.fromHex("2B2B30"),
 	PHASE_BREAK = "Intermission", -- MatchState "Phase" between two matches ("Live" in one, "Waiting" with nobody here)
 
 	-- Free-for-all, or two teams (owner 2026-11-30). `goal`: how FIGHT says what wins.

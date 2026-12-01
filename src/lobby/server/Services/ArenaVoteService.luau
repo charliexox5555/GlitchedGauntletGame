@@ -21,6 +21,7 @@ local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
+local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local Validate = require(ReplicatedStorage.Shared.Util.Validate)
 
@@ -292,6 +293,9 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown, ballo
 end
 
 function ArenaVoteService.start()
+	if not ServerRole.isPublicLobby() then
+		return
+	end
 	publish()
 	remote.OnServerEvent:Connect(onRequest)
 	Players.PlayerRemoving:Connect(function(player: Player)

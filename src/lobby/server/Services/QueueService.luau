@@ -205,7 +205,8 @@ local function studioMatch(
 	players: { Player },
 	teams: { { number } },
 	matchId: string,
-	startsAt: number
+	startsAt: number,
+	noRematch: boolean?
 )
 	task.wait(math.max(startsAt - os.clock(), 0))
 	local here: { Player } = {}
@@ -224,10 +225,15 @@ local function studioMatch(
 	print(
 		`[Queue] STUDIO: {info.id} {matchId} plays here, {#here} of its {#teams[1]} v {#teams[2]} real players arriving`
 	)
-	host.studioArrive(
-		{ matchId = matchId, mode = info.id, size = info.teamSize, teams = teams, bots = true },
-		here
-	)
+	local plan = {
+		matchId = matchId,
+		mode = info.id,
+		size = info.teamSize,
+		teams = teams,
+		bots = true,
+		noRematch = noRematch,
+	}
+	host.studioArrive(plan, here)
 end
 
 -- Starts the match-found beat and the teleport for this server's `players`.
@@ -239,7 +245,9 @@ local function startLaunch(
 	teams: { { number } },
 	matchId: string,
 	reservedServerId: string?,
-	bots: boolean?
+	bots: boolean?,
+	fixedTeams: boolean?,
+	noRematch: boolean?
 )
 	updateCounts()
 
@@ -281,10 +289,12 @@ local function startLaunch(
 		startsAt = startsAt,
 		reservedServerId = reservedServerId,
 		bots = bots,
+		noRematch = noRematch,
 	}
 	local function recoverTimeout(p: Player, text: string)
 		if
-			p.Parent == Players
+			not fixedTeams
+			and p.Parent == Players
 			and canPlay(p)
 			and Parties.leader(p) == p
 			and (not autoRetried[p] or os.clock() - autoRetried[p] > 45)
@@ -339,7 +349,7 @@ local function startLaunch(
 	end)
 	local host = if IS_STUDIO then getMatchHost() else nil
 	if host then
-		task.spawn(studioMatch, host, info, players, teams, matchId, startsAt)
+		task.spawn(studioMatch, host, info, players, teams, matchId, startsAt, noRematch)
 		return
 	end
 	local ok, err = pcall(function()
@@ -367,7 +377,7 @@ local function startLaunch(
 	end
 end
 
--- A match inside this server (the fallback when the global queue is off).
+-- A match formed from this lobby's queue when the global queue is off.
 local function launch(info: Config.ModeInfo, pick: Matchmaker.Pick)
 	local players: { Player } = {}
 	for _, entry in pick.entries do
@@ -391,6 +401,55 @@ local function launch(info: Config.ModeInfo, pick: Matchmaker.Pick)
 		nil,
 		#players < info.teamSize * 2
 	)
+end
+
+-- A pad or admin match already has its sides. Use the same reserved-server launch as matchmaking.
+function QueueService.launchFixedTeams(
+	mode: string,
+	sides: { { Player } },
+	bots: boolean?,
+	noRematch: boolean?
+): boolean
+	local info = Config.MODE_BY_ID[mode]
+	if not info or not info.enabled or #sides ~= 2 then
+		return false
+	end
+	local players: { Player } = {}
+	local teams: { { number } } = { {}, {} }
+	for side, members in sides do
+		if #members > info.teamSize or (not bots and #members ~= info.teamSize) then
+			return false
+		end
+		for _, player in members do
+			local state = states[player]
+			if
+				player.Parent ~= Players
+				or PlayZone.get(player) ~= "Lobby"
+				or not state
+				or state.status ~= "idle"
+				or table.find(players, player)
+			then
+				return false
+			end
+			table.insert(players, player)
+			table.insert(teams[side], player.UserId)
+		end
+	end
+	if #players == 0 then
+		return false
+	end
+	task.spawn(
+		startLaunch,
+		info,
+		players,
+		teams,
+		HttpService:GenerateGUID(false),
+		nil,
+		bots,
+		true,
+		noRematch
+	)
+	return true
 end
 
 -- The global matchmaker matched one of our groups.

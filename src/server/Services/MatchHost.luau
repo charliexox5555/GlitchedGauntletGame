@@ -115,6 +115,7 @@ export type Plan = {
 	size: number,
 	teams: { { number } },
 	bots: boolean,
+	noRematch: boolean?,
 }
 
 type Running = {
@@ -421,31 +422,6 @@ local function launchInstance(
 	return entry
 end
 
-function MatchHost.startDuel(
-	mode: string,
-	teamSize: number,
-	teams: { { Player } },
-	bots: boolean?,
-	noRematch: boolean?
-): string?
-	if not ServerRole.isLobby() or ServerRole.isHosted() then
-		return nil -- a hosted server's duels area is caged
-	end
-	local id = string.sub(HttpService:GenerateGUID(false), 1, 8)
-	local players: { Player } = {}
-	local ids: { { number } } = { {}, {} }
-	for t, team in teams do
-		for _, p in team do
-			table.insert(players, p)
-			table.insert(ids[t], p.UserId)
-		end
-	end
-	local plan: Plan =
-		{ matchId = id, mode = mode, size = teamSize, teams = ids, bots = bots == true }
-	launchInstance(plan, players, false, noRematch)
-	return id
-end
-
 -- One learner's practice lane (LessonService), in this lobby server: nil when it can't start here. `step` hears each
 -- step it reaches; `ended` is told once how it ended ("done", "skip", "failed", or "left" for anything else).
 function MatchHost.startLesson(
@@ -528,7 +504,14 @@ local function validatePlan(data: unknown): Plan?
 	if not one or not two then
 		return nil
 	end
-	return { matchId = matchId, mode = mode, size = size, teams = { one, two }, bots = bots }
+	return {
+		matchId = matchId,
+		mode = mode,
+		size = size,
+		teams = { one, two },
+		bots = bots,
+		noRematch = d.noRematch == true,
+	}
 end
 
 local function planFor(player: Player): Plan?
@@ -607,7 +590,7 @@ local function hostedArrival(player: Player)
 			Telemetry.onboardingV3(p, Telemetry.V3.M1_ARRIVED, "teleport")
 			Telemetry.firstSession(p, "arrived")
 		end
-		hostedEntry = launchInstance(plan, players, true)
+		hostedEntry = launchInstance(plan, players, true, plan.noRematch)
 		return
 	end
 	if entry.ending or not entry.plan or not listed(entry.plan, player.UserId) then
@@ -639,7 +622,7 @@ function MatchHost.studioArrive(plan: Plan, players: { Player })
 		Telemetry.onboardingV3(p, Telemetry.V3.M1_ARRIVED, "studio")
 		Telemetry.firstSession(p, "arrived")
 	end
-	studioHosted[plan.matchId] = launchInstance(plan, players, true)
+	studioHosted[plan.matchId] = launchInstance(plan, players, true, plan.noRematch)
 end
 
 local function startPractice()
@@ -711,7 +694,7 @@ end
 
 function MatchHost.startArena()
 	local id = ArenaConfig.ID
-	if not ServerRole.isLobby() or ServerRole.isHosted() or running[id] then
+	if not Release.ARENA_OPEN or not ServerRole.isPublicLobby() or running[id] then
 		return
 	end
 	local slot = freeSlot()
@@ -924,9 +907,7 @@ function MatchHost.start()
 			table.remove(entry.players, at)
 		end
 	end)
-	if Release.ARENA_OPEN then
-		MatchHost.startArena()
-	end
+	MatchHost.startArena()
 	if ServerRole.isHosted() then
 		Players.PlayerAdded:Connect(hostedArrival)
 		for _, p in Players:GetPlayers() do

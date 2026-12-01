@@ -93,4 +93,11 @@ function ServerRole.isLobby(): boolean
 	return ServerRole.get() == "Lobby"
 end
 
+-- Server-side arena eligibility. Studio uses HostedTest to simulate a reserved lobby.
+function ServerRole.isPublicLobby(): boolean
+	return ServerRole.isLobby()
+		and not ServerRole.isHosted()
+		and (RunService:IsStudio() or game.PrivateServerId == "")
+end
+
 return ServerRole

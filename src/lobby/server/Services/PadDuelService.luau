@@ -1,9 +1,8 @@
 --!strict
--- Duel pads (place merge 2026-11-21, vault/04 Tech/Place Merge Plan.md): "the duel pads in the main lobby now
--- create the duel in that server". Each LobbyV5 queue bay has one pad (its `LobbyQueue`-tagged QueueZone) split
+-- Each LobbyV5 queue bay has one pad (its `LobbyQueue`-tagged QueueZone) split
 -- in two halves (Square_A / Square_B): the halves are the two teams. When both halves hold teamSize real players
--- from this server (no bots, owner's pick) the pad counts down (Config.PAD.countdown) and MatchHost starts the duel
--- right here, far from the lobby; several pads can run duels at once. Someone stepping off stops the count.
+-- from this server the pad counts down (Config.PAD.countdown) and QueueService launches a reserved-server duel.
+-- Someone stepping off stops the count.
 -- The mode comes from the pad's `Mode` attribute or its bay's name (Bay_05_1v1).
 -- Server only: no remotes. Clients draw the pad's state from the pad model's attributes (PadDuelController):
 --   PadMode, PadNeed (players per side), PadA / PadB (on each half), PadStartsAt (server time, 0 = not counting).
@@ -12,7 +11,6 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Lobby.Config)
 local Health = require(ReplicatedStorage.Shared.Health)
@@ -41,7 +39,6 @@ type Pad = {
 local pads: { [BasePart]: Pad } = {}
 local padQueued: { [Player]: string } = {}
 local stoodOnPad: { [Player]: BasePart } = {}
-local MatchHost: any = nil
 
 local function modeOf(zone: BasePart): string?
 	local attr = zone:GetAttribute("Mode")
@@ -232,11 +229,7 @@ local function step()
 			pad.countFrom = nil
 			publish(pad, 0)
 			local teams = { table.clone(sides[1]), table.clone(sides[2]) }
-			local ok, err =
-				pcall(MatchHost.startDuel, pad.mode, pad.teamSize, teams, #teams[2] == 0)
-			if not ok then
-				warn(`[PadDuel] couldn't start a {pad.mode} duel: {err}`)
-			end
+			QueueService.launchFixedTeams(pad.mode, teams, solo and #teams[2] == 0)
 		else
 			publish(pad, pad.model:GetAttribute("PadStartsAt") :: number)
 		end
@@ -253,29 +246,13 @@ local function step()
 end
 
 function PadDuelService.start()
-	local server = ServerScriptService:WaitForChild("Server", 10)
-	local services = server and server:FindFirstChild("Services")
-	local host = services and services:FindFirstChild("MatchHost")
-	if not host or not host:IsA("ModuleScript") then
-		warn("[PadDuel] no MatchHost in this place: duel pads are off")
+	if ServerRole.isHosted() then
 		return
 	end
-	MatchHost = require(host) :: any
 	Players.PlayerRemoving:Connect(function(player: Player)
 		padQueued[player] = nil
 		stoodOnPad[player] = nil
 	end)
-	-- A hosted server (a queued match's reserved server, Shared/ServerRole.isHosted): no pad duels here, the
-	-- duels area is caged off (Studio-built ServerStorage.DuelsCage, tools/studio/BuildDuelsCage.luau).
-	if ServerRole.isHosted() then
-		local cage = game:GetService("ServerStorage"):FindFirstChild("DuelsCage")
-		if cage then
-			cage:Clone().Parent = workspace
-		else
-			warn("[PadDuel] hosted server: ServerStorage.DuelsCage missing (pads are off anyway)")
-		end
-		return
-	end
 	for _, zone in CollectionService:GetTagged(TAG) do
 		addPad(zone)
 	end
