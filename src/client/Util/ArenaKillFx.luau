@@ -356,6 +356,12 @@ function ArenaKillFx.leader(id: string?)
 	end
 end
 
+-- I have been put on the other side (the server evens a team match).
+function ArenaKillFx.moved()
+	showLead("YOU CHANGED SIDES", GOLD)
+	UiSound.play("Banner")
+end
+
 -- My card in the top bar, and what it does when a kill lands on it (ArenaHudController).
 function ArenaKillFx.setCard(find: () -> GuiObject?, onLanded: () -> ())
 	card, landed = find, onLanded

@@ -97,4 +97,64 @@ for _, map in C.MAPS do
 	assert(#map.patrol >= 5, map.id .. ": 5 patrol points or more")
 end
 assert(C.FILL_TO <= C.MAX_FIGHTERS, "the fill fits")
+
+-- team deathmatch
+local function side(people: number, total: number, kills: number)
+	return { people = people, total = total, kills = kills }
+end
+eq(R.sideFor(side(0, 5, 0), side(0, 5, 0), nil, 5), 1, "nobody yet")
+eq(R.sideFor(side(1, 5, 0), side(0, 5, 0), nil, 5), 2, "fewer people")
+eq(R.sideFor(side(2, 5, 9), side(2, 5, 4), nil, 5), 2, "even: the losing side")
+eq(R.sideFor(side(1, 5, 0), side(0, 5, 0), 1, 5), 1, "with a friend")
+eq(R.sideFor(side(5, 5, 0), side(3, 5, 0), 1, 5), 2, "a friend's side that is full and bigger")
+eq(R.sideFor(side(5, 5, 0), side(5, 5, 0), 1, 5), 1, "full but even: with the friend")
+eq(R.shortSide(1, 3, 2), 1, "two short")
+eq(R.shortSide(3, 2, 2), nil, "one short is fine")
+eq(R.sideSize(2, 3, 5), 5, "bots up to five")
+eq(R.sideSize(8, 6, 5), 8, "as many as the bigger side")
+local function sc(kills: number, at: number)
+	return { kills = kills, reachedAt = at }
+end
+eq(R.teamWinner(sc(10, 3), sc(9, 1)), 1, "most team kills")
+eq(R.teamWinner(sc(9, 5), sc(9, 4)), 2, "a tie: who got there first")
+eq(R.teamWinner(sc(0, 0), sc(0, 0)), 0, "nobody")
+local mode, mapId = R.parse(R.option("tdm", "Foundry4"))
+eq(mode, "tdm", "option's mode")
+eq(mapId, "Foundry4", "option's map")
+local b = R.ballot({ "A", "B", "C", "D" }, "B", true, 3)
+eq(#b, 3, "three cards")
+eq(table.concat(b, " "), "ffa:A ffa:C tdm:D", "one is the team mode, never the last map")
+eq(table.concat(R.ballot({ "A", "B" }, "B", false, 3), " "), "ffa:A", "no team card")
+eq(R.teamCard(true, 0, 0.5), false, "never two running")
+eq(R.teamCard(false, 0.4, 0.5), true, "at its odds")
+local had, n = false, 0
+local dice = Random.new(7)
+for _ = 1, 30000 do
+	had = R.teamCard(had, dice:NextNumber(), C.TEAM.voteOdds)
+	n += if had then 1 else 0
+end
+assert(math.abs(n / 30000 - 1 / 3) < 0.02, "about one vote in three: " .. n / 30000)
+local RULE = C.SPAWN :: any
+local function spot(nearest: number, since: number, intruder: number, home: boolean)
+	return { nearest = nearest, since = since, intruder = intruder, home = home }
+end
+local none = function(): number
+	return 0
+end
+eq(
+	R.teamSpot(RULE, { spot(60, 99, math.huge, true), spot(300, 99, math.huge, false) }, none),
+	1,
+	"your own end while nobody is in it"
+)
+eq(
+	R.teamSpot(RULE, { spot(40, 1, math.huge, true), spot(90, 99, math.huge, true) }, none),
+	2,
+	"the freer spot of the end"
+)
+eq(
+	R.teamSpot(RULE, { spot(8, 99, 8, true), spot(70, 99, 70, true), spot(120, 99, 160, false) }, none),
+	3,
+	"an enemy in your end: the spot furthest from them on your half"
+)
+
 return "arena rules ok"

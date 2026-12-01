@@ -4,9 +4,9 @@
 -- player in the lobby sees it and may vote, and whoever is going is taken in when the map is ready.
 --
 -- Going (Player attribute `ArenaIn`): whoever played the last match, and anybody who votes. ("in", false) sits out,
--- ("in", true) is in without a vote. Nobody in a queue is taken.
+-- ("in", true) is in without a vote. Nobody whose duel was found is taken; a search runs on in the arena.
 --
--- Remote LobbyNet "ArenaVote" (client -> server): ("vote", mapId) | ("in", boolean); (server -> one client): its own
+-- Remote LobbyNet "ArenaVote" (client -> server): ("vote", option) | ("in", boolean); (server -> one client): its own
 -- voter number. State: LobbyNet folder attribute `ArenaVote` (JSON): { id, options, endsAt, length, winner?, voters =
 -- { { id, portrait, map } } in the order they voted } (nil: no vote). A voter's id is only a number: whose it is stays
 -- here, and each player is told theirs.
@@ -127,7 +127,7 @@ function ArenaVoteService.begin()
 	between = true
 end
 
--- `seconds` of voting on `options` (map ids).
+-- `seconds` of voting on `options` (a mode and a map each: ArenaRules.option).
 function ArenaVoteService.open(id: number, options: { string }, seconds: number)
 	table.clear(numbers)
 	nextNumber = 0
@@ -171,12 +171,12 @@ function ArenaVoteService.close(): string?
 	return winner
 end
 
--- In the lobby, and in no queue.
+-- In the lobby, and not on the way into a duel (a search runs on in the arena).
 local function free(player: Player): boolean
 	local status = StateValues.get(player, "QueueStatus")
 	return player.Parent == Players
 		and PlayZone.get(player) == "Lobby"
-		and (status == nil or status == "idle")
+		and (status == nil or status == "idle" or status == "searching")
 end
 
 function ArenaVoteService.anyGoing(): boolean
@@ -220,7 +220,7 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown)
 		return
 	end
 	if action == "vote" then
-		local map = Validate.string(arg, 32)
+		local map = Validate.string(arg, 48)
 		if map and table.find(b.options, map) then
 			remote:FireClient(player, numberOf("p" .. player.UserId))
 			cast("p" .. player.UserId, player.UserId, map)

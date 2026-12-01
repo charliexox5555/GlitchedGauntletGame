@@ -1,6 +1,6 @@
 --!strict
 -- The arena's map vote on the lobby screen (owner 2026-11-30; server: LobbyServer ArenaVoteService, which decides
--- everything): three map cards under the coins with the clock over them. Click, tap or 1 / 2 / 3 votes, and voting puts
+-- everything): three cards, a map and its mode on each, under the coins with the clock over them. Click, tap or 1 / 2 / 3 votes, and voting puts
 -- you in the next match; the faces of who voted land on the cards; the winning map steps forward at the end. With a menu
 -- open only the bar stays. Screen: ServerStorage.LobbyUI.ArenaVote (tools/studio/BuildArenaUi.luau).
 
@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
 local ArenaIcons = require(ReplicatedStorage.Shared.Config.ArenaIcons)
 local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
@@ -43,6 +44,7 @@ local NAVY, NAVY_HI, CARD, MINE =
 	Color3.fromHex("39393C"),
 	Color3.fromHex("2B2B2F"),
 	Color3.fromHex("0D5C7A")
+local MUTED, TEAM = Color3.fromHex("A9B2BF"), Color3.fromHex("3FE0F2")
 local DANGER = Color3.fromHex("FF4D5E")
 local URGENT = 3
 local TILE_TILT = 14
@@ -81,6 +83,7 @@ type Card = {
 	key: Frame,
 	keyLabel: TextLabel,
 	name: TextLabel,
+	mode: TextLabel,
 	foot: Frame,
 	count: Frame,
 	countPop: UIScale,
@@ -190,6 +193,7 @@ function ArenaVoteController.start()
 			key = key,
 			keyLabel = need(key, "Label") :: TextLabel,
 			name = need(face, "MapName") :: TextLabel,
+			mode = need(face, "Mode") :: TextLabel,
 			foot = need(face, "FootBar") :: Frame,
 			count = count,
 			countPop = need(count, "Pop") :: UIScale,
@@ -355,8 +359,12 @@ function ArenaVoteController.start()
 				continue
 			end
 			local voters = byMap[id] or {}
-			c.name.Text = mapName(id)
-			c.picture.Image = mapPicture(id)
+			local modeId, mapId = ArenaRules.parse(id)
+			local modeInfo = Config.MODES[modeId] or Config.MODES.ffa
+			c.name.Text = mapName(mapId)
+			c.mode.Text = modeInfo.name
+			c.mode.TextColor3 = if modeId == "tdm" then TEAM else MUTED
+			c.picture.Image = mapPicture(mapId)
 			showVoters(c, voters, quiet)
 			local chosen = id == mine
 			tween(c.key, 0.16, { BackgroundColor3 = if chosen then GOLD else NAVY })
@@ -376,7 +384,8 @@ function ArenaVoteController.start()
 			return
 		end
 		UiSfx.play("MatchFound")
-		title.Text = mapName(winner)
+		local _, wonMap = ArenaRules.parse(winner)
+		title.Text = mapName(wonMap)
 		time.Text = "NEXT"
 		clockIcon.Visible = false
 		going.Visible = false

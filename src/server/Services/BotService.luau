@@ -1338,6 +1338,16 @@ function BotService.add(team: number, count: number, options: BotOptions?): { an
 	return keys
 end
 
+-- Puts a bot on another side (the arena changing its mode); the body it has now keeps the old one's until the next.
+function BotService.setTeam(key: any, team: number)
+	local bot = byKey[key]
+	if bot and bot.team ~= team then
+		bot.team = team
+		StateValues.set(bot.owner, Teams.ATTRIBUTE, team)
+		StateValues.set(bot.seat, Teams.ATTRIBUTE, team)
+	end
+end
+
 -- A bot that only stands or walks its line (Bots/Types Passive); it stays out of fights.
 function BotService.setPassive(key: any, passive: BotTypes.Passive?)
 	local bot = byKey[key]

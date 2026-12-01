@@ -1,7 +1,7 @@
 --!strict
 -- The arena (vault/01 Design/Arena Mode Plan.md): a drop-in free-for-all in the lobby server where powers are drafted
 -- on respawn. Numbers only; the rules are Shared/ArenaRules, the loop Server/Services/ArenaService.
--- Step 1 (first playable): Studio only, behind the Workspace attribute `ArenaTest`.
+-- On in every public lobby server (Config/Release ARENA_OPEN).
 
 export type MapEntry = {
 	id: string, -- Config/Match MAPS / ServerStorage.Maps
@@ -180,14 +180,27 @@ local FOUNDRY: MapEntry = {
 }
 
 return table.freeze({
-	TEST_ATTRIBUTE = "ArenaTest", -- Workspace, Studio only
 	NO_IDLE_ATTRIBUTE = "ArenaNoIdle", -- Workspace, Studio only: nobody is sent home for standing still
 	FIGHTERS_ATTRIBUTE = "ArenaFighters", -- Workspace, Studio only: fill to this many instead (load tests)
 	STAGE_ATTRIBUTE = "ArenaStageTime", -- Workspace, Studio only: seconds a stage lasts
 	MAP_ATTRIBUTE = "ArenaMap", -- Workspace, Studio only: the first match's map (a map id)
+	MODE_ATTRIBUTE = "ArenaMode", -- Workspace, Studio only: the first match's mode ("ffa" / "tdm")
 	ID = "arena", -- its match id (PlayZone MatchId, ReplicatedStorage.Matches)
 	MODE = "arena", -- MatchState "Mode"
 	PHASE_BREAK = "Intermission", -- MatchState "Phase" between two matches ("Live" in one, "Waiting" with nobody here)
+
+	-- Free-for-all, or two teams (owner 2026-11-30). `goal`: how FIGHT says what wins.
+	MODES = table.freeze({
+		ffa = table.freeze({ id = "ffa", name = "FREE FOR ALL", goal = "MOST KILLS WINS" }),
+		tdm = table.freeze({ id = "tdm", name = "TEAM DEATHMATCH", goal = "MOST TEAM KILLS WINS" }),
+	}) :: { [string]: { id: string, name: string, goal: string } },
+	TEAM = table.freeze({
+		ids = table.freeze({ 91, 92 }), -- the two sides' TeamIds (1 and 2 are a duel's, TEAM_FIRST and up a fighter's own)
+		size = 5, -- a side, filled with bots
+		voteOdds = 0.5, -- a vote after one without the team mode has it at this chance, so about one vote in three does
+		moveGap = 2, -- people a side may be short before the newest joiner of the other changes sides on their next death
+		endFrom = 55, -- studs from the map's middle where a side's end starts (Config spawns past it are theirs)
+	}),
 
 	MAX_FIGHTERS = 16,
 	FILL_TO = 10, -- bots fill up to this many

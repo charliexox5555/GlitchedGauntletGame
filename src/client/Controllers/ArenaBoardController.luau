@@ -1,7 +1,7 @@
 --!strict
 -- The arena's leaderboard (vault/01 Design/Arena Mode Plan.md §4 Screens): hold Tab (or the touch scoreboard button):
--- one list, best first: place, crown, portrait, name, level, kills, deaths, assists, the powers held. No
--- teams. Screen: UI.Match.ArenaBoard, rows UI.Templates.Arena (tools/studio/BuildArenaUi.luau). Duels keep
+-- one list, best first: place, crown, portrait, name, level, kills, deaths, assists, the powers held (a team match: two
+-- lists, mine first). Screen: UI.Match.ArenaBoard, rows UI.Templates.Arena (tools/studio/BuildArenaUi.luau). Duels keep
 -- ScoreboardController.
 
 local Players = game:GetService("Players")
@@ -21,6 +21,7 @@ local DraftController = require(script.Parent.DraftController)
 local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
+local TeamColor = require(script.Parent.Parent.Util.TeamColor)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
 
 local ArenaBoardController = {}
@@ -49,9 +50,9 @@ local function child<T>(parent: Instance, name: string): T
 	return UiWait.child(parent, name) :: T
 end
 
-local function addRow(s: State, place: number, line: ArenaState.Row, leader: string?)
+local function addRow(s: State, place: number, line: ArenaState.Row, leader: string?, order: number)
 	local holder = (child(s.templates, "Row") :: Frame):Clone()
-	holder.LayoutOrder = place + 1
+	holder.LayoutOrder = order
 	local mine = line.id == ArenaState.myId()
 	local body = child(holder, "Body") :: CanvasGroup
 	body.BackgroundColor3 = if mine then NAVY_HI else NAVY
@@ -143,8 +144,33 @@ local function render()
 		s.map.Text = string.upper(if map then map.name else "")
 	end
 	local leader = ArenaState.leader()
-	for place, line in ArenaState.rows() do
-		addRow(s, place, line, leader)
+	local mySide = ArenaState.mySide()
+	if arena and ArenaState.teams() and mySide then
+		-- two lists, my side's first
+		local order = 1
+		for _, side in { mySide, 3 - mySide } do
+			local head = (child(s.templates, "TeamHead") :: Frame):Clone()
+			head.BackgroundColor3 = if side == mySide then TeamColor.ALLY else TeamColor.ENEMY
+			order += 1
+			head.LayoutOrder = order
+			local label = child(head, "Label") :: TextLabel
+			label.Text = if side == mySide then "YOUR TEAM" else "ENEMY TEAM"
+			local total = child(head, "Score") :: TextLabel
+			total.Text = tostring(arena.score and arena.score[side] or 0)
+			head.Parent = s.panel
+			local place = 0
+			for _, line in ArenaState.rows() do
+				if line.side == side then
+					place += 1
+					order += 1
+					addRow(s, place, line, leader, order)
+				end
+			end
+		end
+	else
+		for place, line in ArenaState.rows() do
+			addRow(s, place, line, leader, place + 1)
+		end
 	end
 	s.pop.Scale = targetScale(s)
 end

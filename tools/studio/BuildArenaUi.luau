@@ -9,6 +9,7 @@
 --   Match.ArenaResults   over the winners' cutscene: who won, the top three, your line
 --   Templates.Arena      Card, Crown, Row, Chip
 --   ServerStorage.LobbyUI.ArenaVote   the next map's vote, in the lobby            <- Lobby ArenaVoteController
+--   ServerStorage.LobbyUI.PlayMenu    the JOIN hero over the duel tiles, which move into one row   <- PlayMenuController
 
 local UI = game:GetService("StarterPlayer").StarterPlayerScripts.UI
 local Plates = require(game:GetService("ReplicatedStorage").Shared.Config.UiPlates)
@@ -115,8 +116,16 @@ topBar.Enabled = false -- (every match mounts these screens; the arena's control
 local root = topBar.Root
 root.Shadow:Destroy()
 local bar = root.Bar
-bar.AllyTeam:Destroy()
-bar.EnemyTeam:Destroy()
+-- (the duel bar's two sides stay for team deathmatch, hidden in a free-for-all)
+for _, name in { "AllyTeam", "EnemyTeam" } do
+	local team = bar[name]
+	team.Visible = false
+	for _, p in team.Body.Players:GetChildren() do
+		if p:IsA("GuiObject") then
+			p:Destroy()
+		end
+	end
+end
 bar.UIListLayout.Padding = UDim.new(0, 8)
 bar.Centre.LayoutOrder = 2
 local timer = bar.Centre.Timer
@@ -153,6 +162,15 @@ make("UIScale", { Name = "Pop" }, hint)
 make("ImageLabel", { Name = "Picture", LayoutOrder = 0, Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Visible = false }, hint)
 text(hint, "Label", "POWER READY", 15, GOLD, { LayoutOrder = 1 })
 text(hint, "When", "ON RESPAWN", 15, MUTED, { LayoutOrder = 2, FontFace = BOLD })
+-- a duel search running on while you play, under that
+local queue = hint:Clone()
+queue.Name = "Queue"
+queue.Position = UDim2.new(0.5, 0, 0, 122)
+queue.Picture:Destroy()
+queue.Label.Text = "1V1"
+queue.Label.TextColor3 = WHITE
+queue.When.Text = "FINDING PLAYERS 0:00"
+queue.Parent = root
 topBar.Parent = Match
 
 local card = Templates.TopBar.Player:Clone()
@@ -366,6 +384,11 @@ row.Parent = T
 local chip = Templates.Scoreboard.Chip:Clone()
 chip.Size = UDim2.fromOffset(34, 34)
 chip.Parent = T
+-- team deathmatch: each side's list has a head with its total
+local teamHead = make("Frame", { Name = "TeamHead", Size = UDim2.fromOffset(W, 34), BackgroundColor3 = hex("3FE0F2"), BorderSizePixel = 0 }, T)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, teamHead)
+text(teamHead, "Label", "YOUR TEAM", 18, INK, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.5, 0) })
+text(teamHead, "Score", "0", 24, INK, { AnchorPoint = CENTRE, Position = UDim2.new(0, COLS.K, 0.5, 0) })
 
 -- Your kills ----------------------------------------------------------------------------------------
 local kill = make("ScreenGui", {
@@ -580,7 +603,7 @@ make("UIStroke", { Color = hex("06080C"), Thickness = 3, Transparency = 0.3 }, t
 text(headline, "Kills", "12 KILLS", 24, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 140) })
 
 -- the three plates under them: second, first (bigger), third
-local three = make("Frame", { Name = "Three", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -172), Size = UDim2.fromOffset(1400, 130), BackgroundTransparency = 1 }, page)
+local three = make("Frame", { Name = "Three", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -236), Size = UDim2.fromOffset(1400, 130), BackgroundTransparency = 1 }, page)
 for _, spec in { { 1, 0.5, 460, 118, GOLD }, { 2, 0.155, 390, 96, SILVER }, { 3, 0.845, 390, 96, BRONZE } } do
 	local place, x, w, h, color = spec[1], spec[2], spec[3], spec[4], spec[5]
 	local f = make("CanvasGroup", {
@@ -622,7 +645,7 @@ end
 local you = make("Frame", {
 	Name = "You",
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -106),
+	Position = UDim2.new(0.5, 0, 1, -172),
 	Size = UDim2.fromOffset(760, 52),
 	BackgroundColor3 = NAVY,
 	BorderSizePixel = 0,
@@ -631,6 +654,26 @@ make("UICorner", { CornerRadius = UDim.new(0, 8) }, you)
 make("Frame", { Name = "Mine", Size = UDim2.new(0, 6, 1, 0), BackgroundColor3 = hex("3FE0F2"), BorderSizePixel = 0, ZIndex = 3 }, you)
 text(you, "Label", "YOU CAME 4TH", 22, WHITE, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) })
 text(you, "Line", "0 KILLS  ·  0 DEATHS  ·  0 ASSISTS", 17, MUTED, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -24, 0.5, 0), FontFace = BOLD })
+
+-- what the match paid: coins, the level bar, the gun that gained most (server: ArenaPayService; hidden until it lands)
+local pay = make("CanvasGroup", {
+	Name = "Pay",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -106),
+	Size = UDim2.fromOffset(760, 56),
+	BackgroundColor3 = NAVY,
+	BorderSizePixel = 0,
+	Visible = false,
+}, page)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, pay)
+make("UIScale", { Name = "Pop" }, pay)
+make("ImageLabel", { Name = "Coin", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 22, 0.5, 0), Size = UDim2.fromOffset(34, 34), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4 }, pay)
+text(pay, "Coins", "+0", 26, GOLD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 64, 0.5, 0) })
+text(pay, "Level", "LV 1", 18, WHITE, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 178, 0.5, 0) })
+local payTrack = make("Frame", { Name = "Track", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 246, 0.5, 0), Size = UDim2.fromOffset(176, 10), BackgroundColor3 = hex("06080C"), BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 4 }, pay)
+make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = hex("3FE0F2"), BorderSizePixel = 0, ZIndex = 5 }, payTrack)
+text(pay, "Xp", "+0 XP", 18, WHITE, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 434, 0.5, 0) })
+text(pay, "Extra", "", 16, GOLD, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -22, 0.5, 0), FontFace = BOLD })
 
 local footBar = make("Frame", { Name = "Foot", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.fromOffset(700, 60), BackgroundTransparency = 1 }, c)
 list(footBar, 26, nil, Enum.HorizontalAlignment.Center)
@@ -741,6 +784,7 @@ for i = 1, 3 do
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, key)
 	key:SetAttribute("KeyText", tostring(i))
 	text(key, "Label", tostring(i), 20, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
+	text(mapFace, "Mode", "FREE FOR ALL", 15, MUTED, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -46), ZIndex = 4 })
 	text(mapFace, "MapName", "BIG ARENA", 28, WHITE, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -14), ZIndex = 4 })
 	-- how many, beside the name; the voters land anywhere on the picture
 	make("Frame", { Name = "FootBar", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(0, 0, 0, 7), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 5 }, mapFace)
@@ -757,5 +801,76 @@ make("UIScale", { Name = "Pop" }, tile)
 local tileFace = make("ImageLabel", { Name = "Portrait", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(48, 48), BackgroundTransparency = 1, ZIndex = 10 }, tile)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, tileFace)
 vote.Parent = LobbyUI
+
+-- PLAY: the arena's hero, the duels in one row under it ----------------------------------------------------------
+local modes = LobbyUI.PlayMenu.Canvas.Modes
+for _, name in { "ArenaHero", "DuelsTitle" } do
+	local old = modes:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+end
+LobbyUI.PlayMenu.Canvas.Hint.Visible = false
+local X0, X1, GAP = 264, 1656, 14
+local hero = make("TextButton", {
+	Name = "ArenaHero",
+	AnchorPoint = CENTRE,
+	Position = UDim2.fromOffset((X0 + X1) / 2, 314),
+	Size = UDim2.fromOffset(X1 - X0, 324),
+	BackgroundTransparency = 1,
+	Text = "",
+	AutoButtonColor = false,
+	ZIndex = 2,
+	SelectionOrder = -1,
+}, modes)
+make("UIScale", { Name = "Pop" }, hero)
+local heroFace = make("CanvasGroup", { Name = "Face", Size = UDim2.fromScale(1, 1), BackgroundColor3 = NAVY, BorderSizePixel = 0, ZIndex = 2 }, hero)
+local tileCorner = modes["1v1"]:FindFirstChildOfClass("UICorner")
+make("UICorner", { CornerRadius = if tileCorner then tileCorner.CornerRadius else UDim.new(0, 10) }, heroFace)
+local heroPicture = make("ImageLabel", { Name = "Picture", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop }, heroFace)
+make("UIScale", { Name = "Zoom" }, heroPicture)
+local heroShade = make("Frame", { Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex("06080C"), BorderSizePixel = 0, ZIndex = 2 }, heroFace)
+make("UIGradient", { Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.1),
+	NumberSequenceKeypoint.new(0.45, 0.45),
+	NumberSequenceKeypoint.new(0.75, 0.75),
+	NumberSequenceKeypoint.new(1, 0.35),
+}) }, heroShade)
+text(heroFace, "Mode", "FREE FOR ALL", 28, MUTED, { Position = UDim2.fromOffset(44, 46) })
+text(heroFace, "MapName", "BIG ARENA", 92, WHITE, { Position = UDim2.fromOffset(40, 82), ZIndex = 5 })
+local heroInfo = make("Frame", { Name = "Info", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 44, 1, -40), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), BackgroundTransparency = 1, ZIndex = 4 }, heroFace)
+list(heroInfo, 10)
+make("ImageLabel", { Name = "Clock", LayoutOrder = 1, Size = UDim2.fromOffset(32, 32), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4 }, heroInfo)
+text(heroInfo, "Time", "3:12 LEFT", 28, WHITE, { LayoutOrder = 2 })
+text(heroInfo, "Gap", "", 8, WHITE, { LayoutOrder = 3, AutomaticSize = Enum.AutomaticSize.None, Size = UDim2.fromOffset(22, 8) })
+text(heroInfo, "Count", "10 PLAYING", 28, WHITE, { LayoutOrder = 4 })
+local join = make("ImageLabel", {
+	Name = "Join",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -40, 1, -38),
+	Size = UDim2.fromOffset(350, 112),
+	BackgroundTransparency = 1,
+	Image = Plates.cut1.image,
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Plates.cut1.slice,
+	SliceScale = 0.8,
+	ImageColor3 = GOLD,
+	ZIndex = 5,
+}, heroFace)
+make("UIScale", { Name = "Pop" }, join)
+text(join, "Label", "JOIN", 52, INK, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.48), ZIndex = 6 })
+text(modes, "DuelsTitle", "DUELS", 34, WHITE, { Position = UDim2.fromOffset(X0 + 4, 494), ZIndex = 4 })
+local TILE_W = (X1 - X0 - 3 * GAP) / 4
+for i, name in { "Beginner2v2", "1v1", "2v2", "3v3" } do
+	local t = modes[name]
+	t.Position = UDim2.fromOffset(X0 + (i - 0.5) * TILE_W + (i - 1) * GAP, 704)
+	t.Size = UDim2.fromOffset(TILE_W, 300)
+end
+for _, name in { "4v4", "5v5" } do
+	modes[name].Visible = false
+end
+local beginner = modes.Beginner2v2
+beginner.Mode.TextSize, beginner.Mode.Size, beginner.Mode.Position = 34, UDim2.fromOffset(0, 40), UDim2.fromScale(0.5, 0.3)
+beginner.Big.TextSize, beginner.Big.Size, beginner.Big.Position = 88, UDim2.fromOffset(0, 96), UDim2.new(0.5, 0, 0.3, 18)
 
 return "arena ui built"

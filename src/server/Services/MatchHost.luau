@@ -20,6 +20,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+local Release = require(ReplicatedStorage.Shared.Config.Release)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
@@ -687,8 +688,8 @@ local function startPractice()
 	entry.runner = launchRunner(id)
 end
 
--- The arena (vault/01 Design/Arena Mode Plan.md §13): started once, then players come and go. Step 1 runs it in Studio
--- only, with the Workspace attribute ArenaTest on.
+-- The arena (vault/01 Design/Arena Mode Plan.md §13): started once in every public lobby server (Config/Release
+-- ARENA_OPEN), then players come and go.
 local function arenaEntry(): Running?
 	local entry = running[ArenaConfig.ID]
 	return if entry and not entry.ending then entry else nil
@@ -701,10 +702,6 @@ end
 function MatchHost.startArena()
 	local id = ArenaConfig.ID
 	if not ServerRole.isLobby() or ServerRole.isHosted() or running[id] then
-		return
-	end
-	if folder(ReplicatedStorage, MatchState.MATCHES):FindFirstChild(id) then
-		task.delay(1, MatchHost.startArena) -- the last one is still being taken down
 		return
 	end
 	local slot = freeSlot()
@@ -736,23 +733,13 @@ function MatchHost.startArena()
 			players = {},
 			finish = nil,
 			arena = true,
-			sendHome = function(player: Player)
-				MatchHost.leaveArena(player)
+			sendHome = function(player: Player, why: string?)
+				MatchHost.leaveArena(player, why)
 			end,
 		},
 	}
 	entry.runner = launchRunner(id)
 	print(`[MatchHost] arena in slot {slot}`)
-end
-
-function MatchHost.stopArena()
-	local entry = arenaEntry()
-	if entry then
-		teardown(entry)
-		local lobby = ServerScriptService:WaitForChild("LobbyServer"):WaitForChild("Services")
-		local vote = require(lobby:WaitForChild("ArenaVoteService") :: ModuleScript) :: any
-		vote.finish(false) -- (stopped in the middle of one)
-	end
 end
 
 -- Takes a player out of the arena's context (home, or into another match that has them already).
@@ -761,11 +748,15 @@ local function dropFromArena(entry: Running, player: Player)
 	if at then
 		table.remove(entry.players, at)
 	end
+	if entry.context then
+		entry.context.leaveReason = "duel"
+	end
 	if entry.cleanPlayer then
 		entry.cleanPlayer(player)
 	end
 	if entry.context then
 		entry.context.removePlayer(player)
+		entry.context.leaveReason = nil
 	end
 end
 
@@ -800,8 +791,8 @@ function MatchHost.joinArena(player: Player): boolean
 	return true
 end
 
--- Back to the lobby, any time.
-function MatchHost.leaveArena(player: Player): boolean
+-- Back to the lobby, any time. `why`: "left", "idle", "duel" (a search found one), nil (the match is over).
+function MatchHost.leaveArena(player: Player, why: string?): boolean
 	local entry = arenaEntry()
 	local at = entry and table.find(entry.players, player)
 	if not entry or not at then
@@ -809,7 +800,13 @@ function MatchHost.leaveArena(player: Player): boolean
 	end
 	table.remove(entry.players, at)
 	if player.Parent == Players and PlayZone.matchId(player) == entry.id then
+		if entry.context then
+			entry.context.leaveReason = why
+		end
 		sendHome(entry, player)
+		if entry.context then
+			entry.context.leaveReason = nil
+		end
 	end
 	return true
 end
@@ -922,16 +919,8 @@ function MatchHost.start()
 			table.remove(entry.players, at)
 		end
 	end)
-	if RunService:IsStudio() then
-		local function arenaTest()
-			if workspace:GetAttribute(ArenaConfig.TEST_ATTRIBUTE) == true then
-				MatchHost.startArena()
-			else
-				MatchHost.stopArena()
-			end
-		end
-		workspace:GetAttributeChangedSignal(ArenaConfig.TEST_ATTRIBUTE):Connect(arenaTest)
-		arenaTest()
+	if Release.ARENA_OPEN then
+		MatchHost.startArena()
 	end
 	if ServerRole.isHosted() then
 		Players.PlayerAdded:Connect(hostedArrival)

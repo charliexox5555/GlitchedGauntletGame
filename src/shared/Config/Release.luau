@@ -8,6 +8,10 @@ local Release = {}
 -- time to open up the range in the lobby").
 Release.RANGE_OPEN = true
 
+-- The arena (vault/01 Design/Arena Release Build.md): runs in every public lobby server, with JOIN in the PLAY menu and
+-- the portal. false: no arena anywhere, the PLAY menu shows the duels only.
+Release.ARENA_OPEN = true
+
 -- The Battle Pass (Shop's Season Pass card, the world sign, the Router menu). Not in the first update:
 -- the Backpack replaced it (vault/01 Design/Inventory and Crates.md).
 Release.BATTLE_PASS_OPEN = true -- owner 2026-11-28: Season 1 opens with release #1

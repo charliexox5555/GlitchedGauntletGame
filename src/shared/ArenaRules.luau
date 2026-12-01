@@ -116,6 +116,122 @@ function ArenaRules.bots(people: number, fillTo: number): number
 	return math.max(fillTo - people, 0)
 end
 
+-- Team deathmatch ----------------------------------------------------------------------------
+
+export type Side = { people: number, total: number, kills: number }
+
+-- The side (1 or 2) somebody new goes to: a party member's where it fits (`size`: a full side), else the one with fewer
+-- people, then the one that is losing, then the one with fewer in it.
+function ArenaRules.sideFor(a: Side, b: Side, friend: number?, size: number): number
+	if friend == 1 or friend == 2 then
+		local mine, theirs = if friend == 1 then a else b, if friend == 1 then b else a
+		if mine.people < size or mine.people <= theirs.people then
+			return friend
+		end
+	end
+	if a.people ~= b.people then
+		return if a.people < b.people then 1 else 2
+	elseif a.kills ~= b.kills then
+		return if a.kills < b.kills then 1 else 2
+	end
+	return if b.total < a.total then 2 else 1
+end
+
+-- The side that is `gap` or more people short of the other (nil: neither).
+function ArenaRules.shortSide(peopleA: number, peopleB: number, gap: number): number?
+	if peopleB - peopleA >= gap then
+		return 1
+	elseif peopleA - peopleB >= gap then
+		return 2
+	end
+	return nil
+end
+
+-- How many fight on each side: `size`, or as many as the bigger side has people (the other's seats are filled).
+function ArenaRules.sideSize(peopleA: number, peopleB: number, size: number): number
+	return math.max(size, peopleA, peopleB)
+end
+
+export type Score = { kills: number, reachedAt: number }
+
+-- Who won: most team kills, a tie to the team that got there first (0: nobody has any).
+function ArenaRules.teamWinner(a: Score, b: Score): number
+	if a.kills ~= b.kills then
+		return if a.kills > b.kills then 1 else 2
+	elseif a.kills == 0 then
+		return 0
+	end
+	return if a.reachedAt <= b.reachedAt then 1 else 2
+end
+
+-- A vote's card: a mode and a map in one id.
+function ArenaRules.option(mode: string, map: string): string
+	return mode .. ":" .. map
+end
+
+-- (mode, map id) of one.
+function ArenaRules.parse(option: string): (string, string)
+	local mode, map = string.match(option, "^(%w+):(%w+)$")
+	return mode or "ffa", map or option
+end
+
+-- What a vote is between: up to `limit` of `maps` (in the order given), never `last`; one card is the team mode when
+-- `teams` says so.
+function ArenaRules.ballot(
+	maps: { string },
+	last: string,
+	teams: boolean,
+	limit: number
+): { string }
+	local out: { string } = {}
+	for _, map in maps do
+		if map ~= last and #out < limit then
+			table.insert(out, ArenaRules.option("ffa", map))
+		end
+	end
+	if #out == 0 then
+		out[1] = ArenaRules.option("ffa", last)
+	end
+	if teams then
+		local _, map = ArenaRules.parse(out[#out])
+		out[#out] = ArenaRules.option("tdm", map)
+	end
+	return out
+end
+
+-- Whether a vote offers the team mode: never two running, else at `odds` (0.5 comes to one vote in three).
+function ArenaRules.teamCard(lastHadIt: boolean, roll: number, odds: number): boolean
+	return not lastHadIt and roll < odds
+end
+
+export type TeamSpot = { nearest: number, since: number, intruder: number, home: boolean }
+
+-- The index of the best spot on your own side. `nearest`: studs to the nearest enemy; `intruder`: to the nearest enemy
+-- standing in your end (math.huge: none does); `home`: in your end (the others are the rest of your half). With an
+-- intruder it is the free spot furthest from them, else the best spot of your end.
+function ArenaRules.teamSpot(rule: SpawnRule, spots: { TeamSpot }, jitter: () -> number): number?
+	local best: number?, bestScore = nil, -math.huge
+	for i, s in spots do
+		local invaded = s.intruder < math.huge
+		if not invaded and not s.home then
+			continue
+		end
+		local score = ArenaRules.spawnScore(
+			rule,
+			if invaded then s.intruder else s.nearest,
+			false,
+			s.since
+		) + jitter()
+		if invaded then
+			score += math.max(s.intruder - rule.far, 0) -- (further is still better past `far`)
+		end
+		if score > bestScore then
+			best, bestScore = i, score
+		end
+	end
+	return best
+end
+
 export type SpawnRule = {
 	far: number,
 	seen: number,

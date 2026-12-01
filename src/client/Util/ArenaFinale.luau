@@ -73,9 +73,16 @@ function ArenaFinale.active(): boolean
 	return active
 end
 
-function ArenaFinale.play(rows: { ArenaState.Row }, onScreen: () -> ())
+-- `all`: the table; `side`: the winning side of a team match (its best three stand there), nil in a free-for-all.
+function ArenaFinale.play(all: { ArenaState.Row }, side: number?, onScreen: () -> ())
 	if active then
 		return
+	end
+	local rows: { ArenaState.Row } = {}
+	for _, row in all do
+		if not side or row.side == side then
+			table.insert(rows, row)
+		end
 	end
 	active = true
 	token += 1

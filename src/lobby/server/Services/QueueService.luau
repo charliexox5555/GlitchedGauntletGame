@@ -31,6 +31,7 @@ local Launcher = require(script.Parent.Parent.Matchmaking.Launcher)
 local Matchmaker = require(script.Parent.Parent.Matchmaking.Matchmaker)
 local Parties = require(script.Parent.Parent.Matchmaking.Parties)
 local LockerService = require(script.Parent.LockerService)
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local OnboardingConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
@@ -43,6 +44,12 @@ local QueueService = {}
 
 local IS_STUDIO = RunService:IsStudio()
 local FILL_AFTER = if IS_STUDIO then Config.botFillAfterStudio else Config.botFillAfter
+
+-- In the lobby, or in the arena: a search runs on while you play it, and the arena lets go of you when it pops.
+local function canPlay(player: Player): boolean
+	local zone = PlayZone.get(player)
+	return zone == "Lobby" or (zone == "Match" and PlayZone.matchId(player) == ArenaConfig.ID)
+end
 
 -- Seconds before bots fill a mode (Beginner 2v2 has its own, shorter wait).
 local function fillFor(info: Config.ModeInfo): number
@@ -204,7 +211,7 @@ local function studioMatch(
 	local here: { Player } = {}
 	for _, p in players do
 		local s = states[p]
-		if s and s.matchId == matchId and p.Parent == Players and PlayZone.get(p) == "Lobby" then
+		if s and s.matchId == matchId and p.Parent == Players and canPlay(p) then
 			setState(p, "idle")
 			table.insert(here, p)
 		end
@@ -238,7 +245,12 @@ local function startLaunch(
 
 	local startsAt = os.clock() + Config.matchFoundDelay
 	local startsAtServer = serverNow() + Config.matchFoundDelay
+	local arenaHost = getMatchHost()
 	for _, p in players do
+		-- out of the arena first: the match-found beat and the trip are the lobby's
+		if arenaHost and PlayZone.get(p) ~= "Lobby" then
+			arenaHost.leaveArena(p, "duel")
+		end
 		setState(p, "found", info.id, matchId)
 		Telemetry.queueStep(p, 2, "Match found")
 		Telemetry.firstSession(p, "found")
@@ -270,7 +282,7 @@ local function startLaunch(
 	local function recoverTimeout(p: Player, text: string)
 		if
 			p.Parent == Players
-			and PlayZone.get(p) == "Lobby"
+			and canPlay(p)
 			and Parties.leader(p) == p
 			and (not autoRetried[p] or os.clock() - autoRetried[p] > 45)
 		then
@@ -278,7 +290,7 @@ local function startLaunch(
 			backToLobby(p, matchId, nil)
 			send(p, { kind = "info", text = "Match took too long to load — re-queueing..." })
 			task.delay(1, function()
-				if p.Parent == Players and PlayZone.get(p) == "Lobby" then
+				if p.Parent == Players and canPlay(p) then
 					join(p, info)
 				end
 			end)
@@ -290,7 +302,7 @@ local function startLaunch(
 	local hooks: Launcher.Hooks = {
 		stillIn = function(p: Player): boolean
 			local s = states[p]
-			return s ~= nil and s.matchId == matchId and PlayZone.get(p) == "Lobby"
+			return s ~= nil and s.matchId == matchId and canPlay(p)
 		end,
 		teleporting = function(p: Player)
 			local s = states[p]
@@ -399,7 +411,7 @@ local function onGlobalMatch(ticket: string, match: GlobalQueue.MatchInfo)
 		local s = states[p]
 		if
 			p.Parent == Players
-			and PlayZone.get(p) == "Lobby"
+			and canPlay(p)
 			and s
 			and s.status == "searching"
 			and s.mode == match.mode
@@ -524,7 +536,7 @@ local function free(members: { Player }): boolean
 		local s = states[m]
 		if
 			m.Parent ~= Players
-			or PlayZone.get(m) ~= "Lobby"
+			or not canPlay(m)
 			or not s
 			or (s.status ~= "idle" and s.status ~= "searching")
 		then
@@ -535,8 +547,8 @@ local function free(members: { Player }): boolean
 end
 
 join = function(player: Player, info: Config.ModeInfo)
-	-- only from the lobby (a player in a hosted match or a pad duel can't queue)
-	if PlayZone.get(player) ~= "Lobby" then
+	-- only from the lobby or the arena (a player in a hosted match or a pad duel can't queue)
+	if not canPlay(player) then
 		return
 	end
 	player:SetAttribute("OnbNextMatch", nil) -- a parked NEXT MATCH (onRequeue) is used up by any search
@@ -795,8 +807,8 @@ end
 function QueueService.start()
 	LobbyNet.event("QueueRequest").OnServerEvent:Connect(onRequest)
 	PlayZone.changed:Connect(function(player: Player, zone: string)
-		if zone ~= "Lobby" then
-			leave(player)
+		if zone ~= "Lobby" and not canPlay(player) then
+			leave(player) -- (a search goes on in the arena)
 		end
 	end)
 	Players.PlayerAdded:Connect(onPlayerAdded)

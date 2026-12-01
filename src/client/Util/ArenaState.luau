@@ -26,10 +26,14 @@ export type Row = {
 	weapon: string?,
 	kit: { string },
 	place: number?,
+	side: number?, -- 1 or 2 in a team match
 }
 
 export type State = {
 	id: number,
+	mode: string,
+	score: { number }?, -- the two sides' totals (team match)
+	winner: number?, -- the side that won, once it is over (0: nobody)
 	stage: number,
 	of: number,
 	map: string,
@@ -62,7 +66,27 @@ function ArenaState.myId(): string
 	return "p" .. player.UserId
 end
 
+function ArenaState.teams(): boolean
+	local s = ArenaState.get()
+	return s ~= nil and s.mode == "tdm"
+end
+
+-- My side in a team match (nil: not in one).
+function ArenaState.mySide(): number?
+	local me = ArenaState.myId()
+	for _, row in rows do
+		if row.id == me then
+			return row.side
+		end
+	end
+	return nil
+end
+
+-- Whoever wears the crown (a team match has none).
 function ArenaState.leader(): string?
+	if ArenaState.teams() then
+		return nil
+	end
 	return ArenaRules.leader(rows)
 end
 

@@ -1,7 +1,8 @@
 --!strict
 -- The arena on screen (vault/01 Design/Arena Mode Plan.md; server: Services/ArenaService, which decides everything):
 --  * the top bar: the match clock with the stage, one row of square player cards (best first, yours marked, dim while
---    down, a crown on the leader's) and POWER READY while a pick is owed
+--    down, a crown on the leader's) and POWER READY while a pick is owed; in a team match the duel bar's two sides with
+--    their totals, mine on the left
 --  * the respawn strip over a power pick (the cards themselves: DraftController); without one the ELIMINATED card: who
 --    did it, with what, RESPAWN (sooner when asked for) and LOBBY
 --  * LOBBY beside the settings button: a click, or its key held
@@ -31,6 +32,7 @@ local UiMotion = require(ReplicatedStorage.Shared.UiMotion)
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 
+local LobbyConfig = require(ReplicatedStorage.Lobby.Config)
 local CameraController = require(script.Parent.CameraController)
 local DraftController = require(script.Parent.DraftController)
 local HudController = require(script.Parent.HudController)
@@ -59,6 +61,7 @@ local GOLD = Color3.fromHex("FFC83D")
 local INK = Color3.fromHex("1A1A1D")
 local MINE_CELL, CELL, CELL_DOWN =
 	Color3.fromHex("0D5C7A"), Color3.fromHex("2B2B2F"), Color3.fromHex("3F3F42")
+local FOE_CELL = Color3.fromHex("6E2A24")
 local KILL_LIT = Color3.fromHex("6B6B72")
 local DOWN_TINT = Color3.fromRGB(120, 124, 132)
 local BAR_H, DESIGN_H = 80, 1080
@@ -222,6 +225,7 @@ type Card = {
 	mine: Frame,
 	crown: Frame,
 	up: boolean?,
+	foe: boolean?,
 }
 
 local function startTopBar()
@@ -245,6 +249,25 @@ local function startTopBar()
 	ArenaArt.set(need(hint, "Picture") :: ImageLabel, "PowerReady")
 	local skull = ArenaArt.id("Skull")
 	local sides = { need(bar, "Left") :: Frame, need(bar, "Right") :: Frame }
+	-- team match: the duel bar's two sides, mine on the left
+	local ally, enemy = need(bar, "AllyTeam") :: Frame, need(bar, "EnemyTeam") :: Frame
+	local teamPlayers = {
+		need(need(ally, "Body"), "Players") :: Frame,
+		need(need(enemy, "Body"), "Players") :: Frame,
+	}
+	local teamScores: { { value: TextLabel, shadow: TextLabel, pop: UIScale, shown: number } } = {}
+	for i, team in { ally, enemy } do
+		local inner = need(need(need(team, "Body"), "Score"), "Inner")
+		teamScores[i] = {
+			value = need(inner, "Value") :: TextLabel,
+			shadow = need(inner, "Shadow") :: TextLabel,
+			pop = need(inner, "Pop") :: UIScale,
+			shown = -1,
+		}
+	end
+	local queue = need(root, "Queue") :: CanvasGroup
+	local queueLabel = need(queue, "Label") :: TextLabel
+	local queueWhen = need(queue, "When") :: TextLabel
 	local template = need(need(UiRoot.templates(), "Arena"), "Card") :: Frame
 	local home = root.Position
 	local cards: { [string]: Card } = {}
@@ -285,10 +308,15 @@ local function startTopBar()
 			mine = need(cell, "Mine") :: Frame,
 			crown = need(holder, "Crown") :: Frame,
 			up = nil,
+			foe = nil,
 		}
 	end
 
-	local function setUp(c: Card, up: boolean, mine: boolean)
+	local function cellColor(mine: boolean, foe: boolean): Color3
+		return if mine then MINE_CELL elseif foe then FOE_CELL else CELL
+	end
+
+	local function setUp(c: Card, up: boolean, mine: boolean, foe: boolean)
 		if c.up == up then
 			return
 		end
@@ -297,7 +325,7 @@ local function startTopBar()
 		c.dead.Visible = not up and skull ~= ""
 		local t = if first then 0 else 0.3
 		tween(c.cell, t, {
-			BackgroundColor3 = if not up then CELL_DOWN elseif mine then MINE_CELL else CELL,
+			BackgroundColor3 = if not up then CELL_DOWN else cellColor(mine, foe),
 		})
 		tween(c.head, t, {
 			ImageColor3 = if up then WHITE else DOWN_TINT,
@@ -316,8 +344,10 @@ local function startTopBar()
 		c.killsPop.Scale = if mine then 1.9 else 1.45
 		tween(c.killsPop, 0.45, { Scale = 1 })
 		c.cell.BackgroundColor3 = if mine then GOLD else KILL_LIT
+		local side = ArenaState.mySide()
+		local foe = row.side ~= nil and row.side ~= side
 		tween(c.cell, 0.5, {
-			BackgroundColor3 = if not row.alive then CELL_DOWN elseif mine then MINE_CELL else CELL,
+			BackgroundColor3 = if not row.alive then CELL_DOWN else cellColor(mine, foe),
 		})
 		c.pop.Scale = if mine then 1.26 else 1.1
 		tween(c.pop, 0.34, { Scale = 1 })
@@ -339,7 +369,45 @@ local function startTopBar()
 	local function sync()
 		local rows = ArenaState.rows()
 		local limit = if UiLayout.family() == "Phone" then PHONE_CARDS else Config.TOP_CARDS
-		local shown = ArenaRules.shown(rows, ArenaState.myId(), limit)
+		local mySide = ArenaState.mySide()
+		local asTeams = ArenaState.teams() and mySide ~= nil
+		for i, frame in { ally, enemy } do
+			frame.Visible = asTeams
+			sides[i].Visible = not asTeams
+		end
+		local shown: { any } = {}
+		if asTeams then
+			-- each side on its own end, best nearest the clock
+			for side = 1, 2 do
+				local own: { any } = {}
+				for _, row in rows do
+					if (row.side == mySide) == (side == 1) then
+						table.insert(own, row)
+					end
+				end
+				for _, row in ArenaRules.shown(own, ArenaState.myId(), limit // 2) do
+					table.insert(shown, row)
+				end
+			end
+			local arena = ArenaState.get()
+			local totals = arena and arena.score
+			if totals then
+				for i, t in teamScores do
+					local n = totals[if i == 1 then mySide :: number else 3 - (mySide :: number)]
+						or 0
+					if n ~= t.shown then
+						t.value.Text, t.shadow.Text = tostring(n), tostring(n)
+						if t.shown >= 0 and n > t.shown then
+							t.pop.Scale = 1.25
+							tween(t.pop, 0.34, { Scale = 1 })
+						end
+						t.shown = n
+					end
+				end
+			end
+		else
+			shown = ArenaRules.shown(rows, ArenaState.myId(), limit)
+		end
 		local leader = ArenaState.leader()
 		local seen: { [string]: boolean } = {}
 		local half = math.ceil(#shown / 2)
@@ -377,9 +445,17 @@ local function startTopBar()
 			c.place = i
 			c.foot.Visible = c.kills.TextSize * fit.Scale >= MIN_TEXT - 2
 			PlayerTags.loadHeadshot(c.head, row.portrait, HEAD)
-			setUp(c, row.alive, mine)
-			c.holder.LayoutOrder = i
-			local side = sides[if i <= half then 1 else 2]
+			local foe = asTeams and row.side ~= mySide
+			if c.foe ~= foe then
+				c.foe = foe
+				c.up = nil
+			end
+			setUp(c, row.alive, mine, foe)
+			-- (an ally row is read towards the clock: its best stands last)
+			c.holder.LayoutOrder = if asTeams and not foe then -i else i
+			local side = if asTeams
+				then teamPlayers[if foe then 2 else 1]
+				else sides[if i <= half then 1 else 2]
 			if c.holder.Parent ~= side then
 				c.holder.Parent = side
 			end
@@ -419,6 +495,8 @@ local function startTopBar()
 		local small = math.max(15, math.ceil(MIN_TEXT / math.max(fit.Scale, 0.05)))
 		hintLabel.TextSize, hintWhen.TextSize = small, small
 		hint.Size = UDim2.fromOffset(0, small + 15)
+		queueLabel.TextSize, queueWhen.TextSize = small, small
+		queue.Size = UDim2.fromOffset(0, small + 15)
 		info.TextSize = math.min(small, 26)
 	end
 
@@ -456,6 +534,19 @@ local function startTopBar()
 				end
 				lastStage, lastMatch = arena.stage, arena.id
 			end
+		end
+		local searching = StateValues.get(player, "QueueStatus") == "searching"
+		queue.Visible = searching
+		if searching then
+			local duel = LobbyConfig.MODE_BY_ID[StateValues.get(player, "QueueMode") or ""]
+			local since = StateValues.get(player, "QueueSince")
+			queueLabel.Text = if duel then duel.title else "DUEL"
+			queueWhen.Text = "FINDING PLAYERS "
+				.. clockText(
+					if typeof(since) == "number" then Workspace:GetServerTimeNow() - since else 0
+				)
+			queue.Position =
+				UDim2.new(0.5, 0, 0, if hint.Visible then 90 + hint.Size.Y.Offset else 86)
 		end
 		local owed = StateValues.get(player, "ArenaOwed")
 		local n = if typeof(owed) == "number" then owed else 0
@@ -777,6 +868,8 @@ local function startRespawn()
 			local lost = (data :: any).lost
 			lostNow = if typeof(lost) == "number" then lost else 0
 			pickNext = (data :: any).pick == true
+		elseif kind == "Moved" then
+			ArenaKillFx.moved()
 		end
 	end)
 	RunService.Heartbeat:Connect(refresh)
@@ -883,9 +976,33 @@ local function startResults()
 	UiMotion.button(leave, need(leaveFace, "Pop") :: UIScale, leaveNow)
 
 	-- The headline slams in, the plates come up one after another, the winner's last.
-	local function showResults(rows: { ArenaState.Row })
+	local function showResults(all: { ArenaState.Row }, arena: ArenaState.State)
+		local rows = all
+		local side = if arena.mode == "tdm" then arena.winner else nil
+		local mySide: number? = nil
+		for _, row in all do
+			if row.id == ArenaState.myId() then
+				mySide = row.side
+			end
+		end
+		if side then
+			rows = {}
+			for _, row in all do
+				if row.side == side then
+					table.insert(rows, row)
+				end
+			end
+			local totals = arena.score or { 0, 0 }
+			local won = side ~= 0 and side == mySide
+			title.Text = if side == 0
+				then "NO WINNER"
+				elseif won then "YOUR TEAM WINS"
+				else "ENEMY TEAM WINS"
+			local mine = mySide or 1
+			titleKills.Text = `{totals[mine] or 0} - {totals[3 - mine] or 0}`
+		end
 		local first = rows[1]
-		if first then
+		if first and not side then
 			local mine = first.id == ArenaState.myId()
 			title.Text = if mine then "YOU WIN" else `{string.upper(first.name)} WINS`
 			titleKills.Text = killsText(first.kills)
@@ -908,7 +1025,7 @@ local function startResults()
 				UiMotion.popIn(need(f, "Pop") :: UIScale, (Config.TOP_FACES - place) * 0.12)
 			end
 		end
-		for place, row in rows do
+		for place, row in all do
 			if row.id == ArenaState.myId() then
 				youLabel.Text = if place == 1 then "YOU CAME FIRST" else `YOU CAME {ordinal(place)}`
 				youLabel.TextColor3 = if place == 1 then GOLD else WHITE
@@ -939,9 +1056,9 @@ local function startResults()
 			if on then
 				setWatching(false)
 				local rows = arena.results or {}
-				ArenaFinale.play(rows, function()
+				ArenaFinale.play(rows, if arena.mode == "tdm" then arena.winner else nil, function()
 					gui.Enabled = true
-					showResults(rows)
+					showResults(rows, arena)
 				end)
 			end
 		end

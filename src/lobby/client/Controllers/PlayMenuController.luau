@@ -3,7 +3,8 @@
 -- Menus.md). Both are Studio-built (StarterGui.PlayMenu, StarterGui.LobbySearch;
 -- backup tools/studio/BuildLobbyMenus.luau); this only fills and animates them.
 --
--- PLAY opens the menu as the Router's "Queue" menu (the world blurs behind).
+-- PLAY opens the menu as the Router's "Queue" menu (the world blurs behind): the arena's hero with JOIN at the top
+-- (Arena Release Build §2), the duel queues under it.
 -- Clicking a live tile (1V1 / 2V2 / 3V3, or keys 1-3; BEGINNER 2V2 below level 10,
 -- highlighted, onboarding 2026-11-22) asks the server to queue and closes the menu;
 -- SOON tiles (4V4, 5V5) only nudge. A tile is live when Lobby Config.MODE_BY_TILE
@@ -15,6 +16,10 @@
 
 local StateValues = require(game:GetService("ReplicatedStorage").Shared.StateValues)
 local Config = require(game:GetService("ReplicatedStorage").Lobby.Config)
+local LobbyNet = require(game:GetService("ReplicatedStorage").Lobby.LobbyNet)
+local ArenaConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Arena)
+local ArenaIcons = require(game:GetService("ReplicatedStorage").Shared.Config.ArenaIcons)
+local MatchConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Match)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -193,7 +198,6 @@ local function layoutTiles(showBeginner: boolean)
 		end
 	end
 	spreadRow({ "1v1", "2v2", "3v3" })
-	spreadRow({ "4v4", "5v5" })
 end
 
 local function refreshTiles()
@@ -420,6 +424,95 @@ local function hitFor(b: TextButton): TextButton
 end
 
 --------------------------------------------------------------------------------
+-- The arena's hero: what is being played now, and JOIN (server: ArenaDoorService; the state is on the LobbyRemotes
+-- folder). Between two matches it says JOIN NEXT and puts you in the next one.
+
+local hero: GuiButton? = nil
+local heroZoom: UIScale
+local heroShown = ""
+
+local function arenaInfo(name: string): any
+	return LobbyNet.folder:GetAttribute(name)
+end
+
+local function refreshHero()
+	local h = hero
+	if not h then
+		return
+	end
+	local open = arenaInfo("ArenaOpen") ~= false
+	h.Visible = open
+	if not open then
+		return
+	end
+	local face = child(h, "Face") :: CanvasGroup
+	local info = child(face, "Info") :: Frame
+	local mapId = arenaInfo("ArenaMap")
+	if typeof(mapId) == "string" and mapId ~= heroShown then
+		heroShown = mapId
+		local picture = child(face, "Picture") :: ImageLabel
+		for _, entry in MatchConfig.MAPS do
+			if entry.id == mapId then
+				picture.Image = (entry :: any).image or ""
+			end
+		end
+	end
+	local mode = ArenaConfig.MODES[arenaInfo("ArenaMode") or "ffa"] or ArenaConfig.MODES.ffa
+	local mapName = arenaInfo("ArenaMapName")
+	local state = arenaInfo("ArenaState")
+	local count = arenaInfo("ArenaCount")
+	local ends = arenaInfo("ArenaEndsAt")
+	local left = if typeof(ends) == "number" then ends - workspace:GetServerTimeNow() else 0;
+	(child(face, "Mode") :: TextLabel).Text = mode.name
+	local voting = state == "vote";
+	(child(face, "MapName") :: TextLabel).Text = if voting
+		then "MAP VOTE"
+		else string.upper(if typeof(mapName) == "string" then mapName else "ARENA")
+	local counted = typeof(count) == "number" and count > 0;
+	(child(info, "Count") :: TextLabel).Text = if counted then `{count} PLAYING` else "";
+	(child(info, "Time") :: TextLabel).Text = if voting
+		then `NEXT MATCH IN {clock(math.max(left, 0))}`
+		elseif state == "live" then `{clock(math.max(left, 0))} LEFT`
+		else "STARTING"
+	local isIn = player:GetAttribute("ArenaIn") == true;
+	(child(child(face, "Join"), "Label") :: TextLabel).Text = if not voting
+		then "JOIN »"
+		elseif isIn then "YOU'RE IN"
+		else "JOIN NEXT"
+end
+
+local function joinArena()
+	if os.clock() < pendingUntil then
+		return
+	end
+	pendingUntil = os.clock() + 1.5
+	UiSfx.cue("Confirm")
+	if not (arenaInfo("ArenaState") == "vote" and player:GetAttribute("ArenaIn") == true) then
+		LobbyNet.event("ArenaDoor"):FireServer()
+	end
+	Router.close()
+end
+
+local function hookHero(h: GuiButton)
+	hero = h
+	local face = child(h, "Face") :: CanvasGroup
+	heroZoom = child(child(face, "Picture"), "Zoom");
+	(child(child(face, "Info"), "Clock") :: ImageLabel).Image = ArenaIcons.Stopwatch
+	local joinPop = child(child(face, "Join"), "Pop") :: UIScale
+	UiMotion.button(h, joinPop, joinArena)
+	for _, signal in { h.MouseEnter, h.SelectionGained } do
+		(signal :: RBXScriptSignal):Connect(function()
+			tween(heroZoom, 0.4, { Scale = ZOOM })
+		end)
+	end
+	for _, signal in { h.MouseLeave, h.SelectionLost } do
+		(signal :: RBXScriptSignal):Connect(function()
+			tween(heroZoom, 0.3, { Scale = 1 })
+		end)
+	end
+end
+
+--------------------------------------------------------------------------------
 -- Open / close
 
 local function open()
@@ -430,7 +523,16 @@ local function open()
 	isOpen = true
 	gui.Enabled = true
 	refreshTiles()
+	refreshHero()
 	resetClose()
+	local card = hero
+	if card then
+		local home = StateValues.get(card, "Home")
+		local at = if typeof(home) == "UDim2" then home else card.Position
+		StateValues.set(card, "Home", at)
+		card.Position = at + UDim2.fromOffset(0, 36)
+		tween(card, 0.42, { Position = at })
+	end
 	scrim.BackgroundTransparency = 1
 	tween(scrim, 0.25, { BackgroundTransparency = 0.62 }) -- lighter (owner: "really dark")
 	-- the header slides in from the left, the tiles rise in one after another
@@ -562,8 +664,12 @@ function PlayMenuController.init()
 	scrim = child(gui, "Scrim")
 
 	local modes = child(canvas, "Modes") :: Frame
+	local found = modes:FindFirstChild("ArenaHero")
+	if found and found:IsA("GuiButton") then
+		hookHero(found)
+	end
 	for _, b in modes:GetChildren() do
-		if b:IsA("TextButton") then
+		if b:IsA("TextButton") and b ~= found and b.Visible then
 			local art = b:FindFirstChild("Art")
 			local count = b:FindFirstChild("Count")
 			local info = Config.MODE_BY_TILE[b.Name]
@@ -651,6 +757,18 @@ function PlayMenuController.start()
 		placeBar()
 	end)
 	StateValues.changed(player, "Level"):Connect(refreshTiles)
+	for _, name in { "ArenaOpen", "ArenaState", "ArenaMode", "ArenaMap", "ArenaCount" } do
+		LobbyNet.folder:GetAttributeChangedSignal(name):Connect(refreshHero)
+	end
+	player:GetAttributeChangedSignal("ArenaIn"):Connect(refreshHero)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if isOpen then
+				refreshHero()
+			end
+		end
+	end)
 	refreshTiles()
 	Router.onChanged(function()
 		placeBar()

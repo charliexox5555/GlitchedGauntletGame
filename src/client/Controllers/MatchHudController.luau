@@ -23,6 +23,7 @@ local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local TestMode = require(ReplicatedStorage.Shared.TestMode)
 local UiStyle = require(ReplicatedStorage.Shared.Config.UiStyle) -- FLAGS only (Roblox UI placement)
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local UiSound = require(script.Parent.Parent.Util.UiSound)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
@@ -269,9 +270,11 @@ local function refresh(ui: Ui)
 			if ArenaState.on() then -- no rounds there: the map, and what wins
 				local arena = ArenaState.get()
 				local map = if arena then ArenaState.map(arena.map) else nil
+				local arenaMode = if arena then ArenaConfig.MODES[arena.mode] else nil
 				kicker = string.format(
-					"%s · MOST KILLS WINS",
-					if map then string.upper(map.name) else "ARENA"
+					"%s · %s",
+					if map then string.upper(map.name) else "ARENA",
+					(arenaMode or ArenaConfig.MODES.ffa).goal
 				)
 			end
 		end
