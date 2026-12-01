@@ -26,8 +26,8 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 - **A kill heals nothing (D, 2026-11-30 night).**
 - **A kill gives back ammo (D): one magazine into the reserve** of the gun that made it (a knife or a power: the primary), never past a full reserve; the magazine in the gun stays as it is (`KILL_AMMO_MAGS`).
 - **Killed with a knife: you lose one kill (D, 2026-11-30 night)**, never below none.
-- **Powers come back for kills (D the idea, P the numbers): a power that is used up is full again after 2 kills in the same life at level 1, 1 kill at level 2 and 3; at level 3 an assist counts too.** A respawn fills everything. No refill at a stage's start any more.
-- Respawn 3 s, or as long as the power pick takes, 8 s at most. Spawn away from enemies and out of their sight; 1.5 s shield that ends when you shoot.
+- **Powers come back by kills or by time, one charge at a time (D the idea, P the numbers; 2026-11-30, third pass).** Table: §18. At level 3 an assist counts too. A respawn fills everything.
+- Respawn 3 s (from 1.2 s for whoever presses RESPAWN), or as long as the power pick takes, 8 s at most. Spawn away from enemies and out of their sight; 1.5 s shield that ends when you shoot.
 - Join any time, leave any time, no penalty. 45 s without input: back to the lobby.
 
 ## 4. Powers come when you die (the owner's rule, D)
@@ -51,7 +51,7 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 **Your own (D): Locker primary, sidearm, knife, with skins.** Ammo refills on respawn. Shop, skins, gun levels and the pass keep their worth. Rotating guns: later.
 
 ## 6. Between matches (D: a slow intermission)
-29 s: **the duels' final cutscene with the top three (D, 2026-11-30 evening), the winner named big over its last pose, and your own line** (14 s) → **vote: two mode + map pairs** (6 s) → the next map loads behind the first cards (9 s). LOCKER and LEAVE are on it, so it is also the time to look at skins. Stay = you are in the next match. With one mode, the vote is maps only.
+About 37 s: **the duels' final cutscene with the top three (D, 2026-11-30 evening), the winner named big over its last pose, and your own line** (12 s) → **everybody is in the lobby and votes on the next map there (D, third pass): three maps, never the one just played** (12 s, the winning map steps forward for 2.5 s) → whoever is going comes in to the first cards (10 s). Whoever played is in unless they press SIT OUT; anybody else in the lobby is in by voting or pressing JOIN; nobody in a queue is taken. Walking about the lobby is also the time to look at skins. With a second mode, the vote is mode + map pairs.
 
 ## 7. Modes
 1. **Free-for-all** (first playable).
@@ -84,10 +84,10 @@ The owner picks which fit: they are built for two sides, and here there are none
 
 | Map | Studs | First thought |
 |---|---|---|
-| BigArena | 282 x 236 | first playable |
-| Dockyard | 204 x 234 | likely |
-| CanyonOutpost | 234 x 286 | likely |
-| Foundry4 | 191 x 260 | likely |
+| BigArena | 282 x 236 | **in** |
+| Dockyard | 204 x 234 | **in** (third pass) |
+| CanyonOutpost | 234 x 286 (play area about 142 x 195) | **in** (third pass; the tightest with Foundry) |
+| Foundry4 | 191 x 260 (play area about 152 x 194) | **in** (third pass) |
 | Wharf, Rooftops4 | 306 x 320, 306 x 352 | look at sightlines |
 | OldTown4 | 451 x 387 | 12+ players |
 | Metro4, Greenhouse4, Snowpeak4 | long and thin | doubtful |
@@ -142,13 +142,23 @@ After step 2, two weeks or 300 Home players, whichever is later. Three of four: 
 - **Two games to keep up:** duels get fixes only until the arena is judged.
 
 ## 17. Still open
-Which maps (§10): the owner will look and say. BigArena for step 1.
+- Which of the four maps stay, after the owner has played them.
+- Going home for the vote means the lobby shows only real players: the bots' faces are on the vote cards, but their bodies are nowhere. Somebody who looks for the winner they just lost to won't find them. A vote over the results instead would hide that; the owner asked for the lobby.
 
 ## 18. Step 1 as built (2026-11-30)
 Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%20Tech/Code%20Map.md) (ArenaService row). Tests and numbers: [Arena First Playable](../05%20Production/Playtests/2026-11-30%20Arena%20First%20Playable.md).
 
 **Choices made while building (P, the owner can change each):**
-- **Powers refill on a respawn, and for kills in between** (`Config/Arena POWER_KILLS`, `POWER_ASSIST_FROM`; §3). Counting starts when the power is empty, each power counts on its own, and it comes back with all its uses. The slot shows a small skull and the kills left; the cards say BACK AFTER 2 KILLS, and an upgrade says when it brings that down. Gold pieces fly back on a kill while a power is coming back.
+- **Powers refill on a respawn, and in between by kills or by time** (`Config/Arena POWER_KILLS`; third pass):
+
+  | Comes back | Powers |
+  |---|---|
+  | 1 kill a charge | Dash, Updraft, Flash, Smoke |
+  | 2 kills a charge (1 at level 3) | Molly, Firewall, Frost, Shock Dart, Heal Orb, Stim |
+  | 3 kills a charge (2 at level 3) | Roller, Electric Shock |
+  | By time only | anything whose level has a cooldown: Recon, Recall, every Recharge upgrade (Molly 15/10 s, Short Wall 15/6, Shock Dart 15/6, Flash 15/6, Electric Shock 35/20) and the Glitched ones with one |
+
+  So a Recharge upgrade is a real choice: it trades "kills bring it back" for a clock that runs whether you get kills or not. More-charges upgrades keep the kill rule, and each kill target met gives back one charge, counting from the first one missing. Each power counts on its own. The slot shows a skull and the kills left when empty, or the seconds; the cards say BACK AFTER 2 KILLS / BACK EVERY 15 S, and an upgrade says when it changes that.
 - **A fall off the map costs one kill** (was −50 points). BigArena has walls all round, so it can hardly happen there.
 - **A knife costs its victim one kill** (`KNIFE_COST`): KNIFED for the killer, YOU LOSE 1 KILL on the victim's strip, red on their card.
 - **The 8 s pick starts when the cards open**, 0.9 s into the death camera, so a pick death takes 9 s at most.
@@ -156,11 +166,13 @@ Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%
 - **Wild Trials stay in** (the third card can be a power you don't own, once a match), as in duels.
 - **A bot that gives up its seat leaves on its next death**, so nobody vanishes mid-fight: for a moment there can be one fighter more than ten.
 - **Nobody in the arena:** the match clock runs on (kept powers stay right) with the bots standing still; at its end everything stops until somebody joins.
-- **The first pick of the next match** is made in the last 9 s of the intermission, while the map loads.
-- **L and D-pad left don't leave the arena** (easy to press in a fight); the round LEAVE button and the results' LEAVE do.
-- **LOCKER on the intermission is not in step 1** (the Locker needs the lobby around it).
-- Spawns are data (`Config/Arena MAPS`), 16 on BigArena, so the map itself is untouched.
+- **The first pick of the next match** is made in the 10 s before it starts.
+- **LOBBY is beside the settings button with its key (L / D-pad left), held half a second** (a tap is too easy to make in a fight); a phone keeps the round button. It is on the eliminated card and the results too.
+- **Eliminated without a pick: a card** with who, with what, kills lost, LOBBY and RESPAWN (fills over the 3 s; Space / A / tap brings you back from 1.2 s). With a pick the strip over the cards, as before.
+- **Bots vote like everybody else**; voters are only numbers in what clients get, so the data never says who is a bot.
+- The first match of a server is on a random map.
+- Spawns are data (`Config/Arena MAPS`, 15 or 16 a map, a path between all of them checked), so the maps themselves are untouched.
 
-**Kill feel (owner, 2026-11-30 evening: "more satisfying ... from kills"):** the kill pop's ring and the rising tone climb through one life; the body bursts into shards with a ring; DOUBLE / TRIPLE / QUAD / RAMPAGE within 4.5 s of each other, LEADER DOWN, 5 / 10 / 15 IN A ROW, each with a chime; the screen's edges flash; your card in the top bar lights up gold and its number jumps; YOU LEAD / LEAD LOST. No hit-stop, no camera turn (Style Bible).
+**Kill feel (owner, 2026-11-30 evening: "more satisfying ... from kills"; third pass: the words "just pop up ... boring"):** the kill pop's ring and the rising tone climb through one life; the body bursts into shards with a ring; **sparks fly off the pop and a skull flies up into your card in the top bar, which lights up gold and jumps as it lands; a bar runs down while the next kill still counts as the same run; from the second kill a flame shows how many, beats faster as it burns down and warms the screen's edges; a word (DOUBLE / TRIPLE / QUAD / RAMPAGE within 4.5 s, LEADER DOWN, KNIFED, 5 / 10 / 15 IN A ROW) is a strip that wipes open, its medal slamming on with a ring, its letters dropping on one by one, then folding away** (`Util/ArenaCombo`); YOU LEAD / LEAD LOST. No hit-stop, no camera turn (Style Bible).
 
-**Icons:** the crown and LEAVE are still drawn with frames; [the ChatGPT handoff](../02%20Art/Handoff%20-%20Arena%20Icons.md) asks for the pictures, `Config/ArenaIcons` takes their ids.
+**Icons:** ChatGPT's 22 are in ([handoff](../02%20Art/Handoff%20-%20Arena%20Icons.md)).

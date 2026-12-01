@@ -46,8 +46,15 @@ Single spikes to 28 and 44 ms (map load, avatars) were not chased.
 - **Seen: a long life runs out of bullets** (30 + 120 gone, NO AMMO), because ammo only refilled on a respawn. Now a kill puts one magazine into the reserve (owner): nine kills, 90 → 120 each time a magazine was missing, nothing past 120, the magazine untouched, client and server counts equal, no errors. Not tried: killing in the middle of a reload, a shotgun, a pistol kill.
 - Not run again: two clients, phone.
 
+## Third pass (2026-11-30: powers by kills or time, lobby vote, three maps, kill combo, eliminated card)
+- **Two clients, three matches and a fourth started, no errors:** both voted and came in on the winning map; one left on the results and pressed join again (in); SIT OUT and JOIN; one sat out (9 bots and the other played on), joined late; both sat out (arena stopped, vote gone, no bots left), one came back in alone. Wrong votes (a number, a map that isn't on the ballot, a word for a boolean) did nothing.
+- **A charge at a time:** Dash level 3 used twice, one grant: one charge, client and server.
+- Dockyard, Canyon and Foundry loaded, spawned, bots fought on all three. DOUBLE, TRIPLE, QUAD and RAMPAGE recorded and looked at frame by frame. Desktop and iPhone: vote, reveal, kill words, card. A 1v1 pad duel to Live with a power: no arena pieces, no errors.
+- An independent review's findings were all fixed (queue state read from the wrong place, the cursor hidden on the cards after the eliminated card, a vote left behind when the arena is stopped, voter ids that told bots from people, smaller ones).
+- **Not run:** timed powers were not re-timed (their code is unchanged), real fights on the new maps by people, iPad, gamepad, the vote with a menu open, the new respawn button with a real press.
+
 ## Not tested
-- TRIPLE and up, LEADER DOWN, the streak words and LEAD LOST on screen (the same code as DOUBLE and YOU LEAD); the kill words and the new results on an iPad.
+- LEADER DOWN, the streak words and LEAD LOST on screen; the kill words and the new results on an iPad.
 - How often people are eliminated within 3 s of spawning (the plan's aim is under 3%).
 - A real phone (frame rate and thumbs), a live server, more than two people, more than one hour.
 - Leaving the **server** and rejoining it: Studio's test players get a new UserId each time, so only lobby and back was run. It is the same code, keyed by UserId.
