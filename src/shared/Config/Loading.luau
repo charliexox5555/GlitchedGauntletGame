@@ -67,6 +67,7 @@ return table.freeze({
 	arrivalMax = 60,
 	homeMin = 1, -- back from a match to this server's lobby: at least this long...
 	homeMax = 10, -- ...and at most this (it waits for the body animations and floor under the lobby character)
+	arenaVoteCoverOrder = 31, -- below the arena vote while returning from a match or waiting to enter
 	fadeOut = 0.8, -- the close: words drop out, the title zooms through, the backdrop fades as the blur clears
 	fill = 0.4, -- one segment filling
 	blur = 24, -- the world behind blurs, then clears as the screen fades

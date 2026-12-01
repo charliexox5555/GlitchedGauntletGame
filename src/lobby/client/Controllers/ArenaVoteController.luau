@@ -496,10 +496,11 @@ function ArenaVoteController.start()
 
 	local function refresh()
 		local b = ballot
-		-- (a new player waits for their first match behind a cover, with the vote over it)
-		local waiting = player:GetAttribute("FirstWait") == true
-		local loading = (player:GetAttribute("DuelLoading") == true and not waiting)
-			or player:GetAttribute("LoadingScreen") == true
+		-- The arena's lobby-return cover and first-match wait sit behind the ballot.
+		local loading = (
+			player:GetAttribute("DuelLoading") == true
+			and player:GetAttribute("DuelLoadingUnderVote") ~= true
+		) or player:GetAttribute("LoadingScreen") == true
 		local on = b ~= nil and PlayZone.get(player) == "Lobby" and not loading
 		if b and on and b.id ~= shownId and shown then
 			setShown(false) -- another vote: from the start

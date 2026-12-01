@@ -69,12 +69,18 @@ local function close(gui: ScreenGui, step: RBXScriptConnection)
 		if showing == gui then
 			showing = nil
 			player:SetAttribute("DuelLoading", false)
+			player:SetAttribute("DuelLoadingUnderVote", nil)
 		end
 	end)
 end
 
 -- Shows the short loading screen with `text` until `finished(elapsed)` says so (or `maxTime`).
-local function show(text: string, finished: (elapsed: number) -> boolean, maxTime: number)
+local function show(
+	text: string,
+	finished: (elapsed: number) -> boolean,
+	maxTime: number,
+	underVote: boolean?
+)
 	local template = ReplicatedFirst:FindFirstChild("DuelsLoading")
 	local playerGui = player:FindFirstChild("PlayerGui")
 	if not (template and template:IsA("ScreenGui") and playerGui) then
@@ -95,8 +101,13 @@ local function show(text: string, finished: (elapsed: number) -> boolean, maxTim
 		gui:Destroy()
 		showing = nil
 		player:SetAttribute("DuelLoading", false)
+		player:SetAttribute("DuelLoadingUnderVote", nil)
 		return
 	end
+	if underVote then
+		gui.DisplayOrder = LoadingConfig.arenaVoteCoverOrder
+	end
+	player:SetAttribute("DuelLoadingUnderVote", if underVote then true else nil)
 	player:SetAttribute("DuelLoading", true)
 	for _, name in HIDDEN do
 		local item = canvas:FindFirstChild(name)
@@ -146,6 +157,7 @@ local function show(text: string, finished: (elapsed: number) -> boolean, maxTim
 			step:Disconnect()
 			showing = nil
 			player:SetAttribute("DuelLoading", false)
+			player:SetAttribute("DuelLoadingUnderVote", nil)
 		end
 	end)
 end
@@ -211,7 +223,7 @@ local function animated(character: Model): boolean
 end
 
 -- Give the respawned body a brief head start while the local floor streams in.
-local function showHome()
+local function showHome(fromArena: boolean)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -237,7 +249,7 @@ local function showHome()
 			Vector3.new(0, -LoadingConfig.groundProbe, 0),
 			params
 		) ~= nil
-	end, LoadingConfig.homeMax)
+	end, LoadingConfig.homeMax, fromArena)
 end
 
 -- The fighter isn't in the arena on this screen although the round needs it: no body, a body that is somewhere else,
@@ -301,7 +313,6 @@ end
 
 -- A new player whose arena is between two matches (FirstSessionService, Player attribute FirstWait): covered until the
 -- next one takes them, with the clock on it and the map vote over it (ArenaVoteController) to have a say in.
-local VOTE_OVER = 31 -- under the vote's screen
 local function showFirstWait()
 	show("", function(): boolean
 		local gui = showing
@@ -317,10 +328,7 @@ local function showFirstWait()
 				else "YOUR FIRST MATCH"
 		end
 		return player:GetAttribute("FirstWait") ~= true or PlayZone.get(player) == "Match"
-	end, OnbConfig.FIRST_WAIT_MAX)
-	if showing then
-		showing.DisplayOrder = VOTE_OVER
-	end
+	end, OnbConfig.FIRST_WAIT_MAX, true)
 end
 
 function DuelLoadingController.start()
@@ -350,7 +358,7 @@ function DuelLoadingController.start()
 			end
 		elseif PlayZone.get(player) ~= "Match" then
 			if shownFor ~= nil and PlayZone.get(player) == "Lobby" then
-				showHome()
+				showHome(shownFor == ArenaConfig.ID)
 			end
 			shownFor = nil
 		end
@@ -368,6 +376,7 @@ function DuelLoadingController.start()
 			if player:GetAttribute("DuelLoading") == true and not (gui and gui.Parent) then
 				showing = nil
 				player:SetAttribute("DuelLoading", false)
+				player:SetAttribute("DuelLoadingUnderVote", nil)
 			end
 		end
 	end)
