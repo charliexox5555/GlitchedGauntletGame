@@ -14,6 +14,8 @@ local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
+local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local ModsConfig = require(ReplicatedStorage.Shared.Config.Mods)
@@ -210,6 +212,12 @@ local function statLine(id: string, from: string, to: string): string
 	return table.concat(lines, " · ")
 end
 
+-- The arena: how a used-up power at `level` comes back.
+local function backAfter(level: string): string
+	local n = ArenaRules.killsFor(level, ArenaConfig.POWER_KILLS)
+	return string.format("BACK AFTER %d KILL%s", n, if n == 1 then "" else "S")
+end
+
 local function chargesText(id: string, solo: boolean?): string
 	local stats = Mods.stats(id, "L1")
 	if not stats then
@@ -225,7 +233,15 @@ local function chargesText(id: string, solo: boolean?): string
 			number(cooldown)
 		)
 	end
-	return string.format(if solo then "%d PER LIFE" else "%d PER ROUND", charges)
+	if solo then
+		return string.format(
+			"%d USE%s  ·  %s",
+			charges,
+			if charges == 1 then "" else "S",
+			backAfter("L1")
+		)
+	end
+	return string.format("%d PER ROUND", charges)
 end
 
 -- A card's short name for the hint ("Recon", "Stim · Quick Stims").
@@ -566,6 +582,15 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 					local path = string.sub(c.level, 1, 1)
 					local glitch = path == "G"
 					local stat = statLine(c.id, level, c.level)
+					if
+						o.solo
+						and ArenaRules.killsFor(c.level, ArenaConfig.POWER_KILLS)
+							< ArenaRules.killsFor(level, ArenaConfig.POWER_KILLS)
+					then
+						stat = if stat == ""
+							then backAfter(c.level)
+							else stat .. " · " .. backAfter(c.level)
+					end
 					table.insert(paths, {
 						key = c.key,
 						name = if def then (def.paths :: any)[path] or c.level else c.level,

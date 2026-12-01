@@ -81,6 +81,7 @@ function MatchSettingsButton.start()
 	local playerGui = player:WaitForChild("PlayerGui")
 	local sizeConn: RBXScriptConnection? = nil
 	local viewportConn: RBXScriptConnection? = nil
+	local settingsImage: string? = nil
 
 	local function layout()
 		local screen = playerGui:FindFirstChild("MatchSettingsTopbar")
@@ -106,20 +107,21 @@ function MatchSettingsButton.start()
 			elseif inset.Height > 0 then math.clamp(math.floor(inset.Height), 36, 44)
 			else 44
 		local inRange = PlayZone.get(player) == "Range"
+		local arena = inArena()
 		local count = 0
 		for _, name in { "Leave", "Settings" } do
 			local button = bar:FindFirstChild(name)
 			if button and button:IsA("GuiButton") then
-				button.Visible = name ~= "Leave" or inRange or inArena()
+				button.Visible = name ~= "Leave" or inRange or arena
 				if button.Visible then
 					count += 1
 				end
 				button.Size = UDim2.fromOffset(btnSize, btnSize)
-				local drawn = button:FindFirstChild("Glyph", true)
-				if drawn and drawn:IsA("GuiObject") and ArenaIcons.Leave ~= "" then
-					-- the picture instead of the one drawn with frames
-					local picture = drawn.Parent and drawn.Parent:FindFirstChild("Icon")
-					if not picture then
+				local glyph = button:FindFirstChild("Glyph", true)
+				local icon = button:FindFirstChild("Icon", true)
+				if glyph and glyph:IsA("GuiObject") then
+					local usePicture = arena and ArenaIcons.Leave ~= ""
+					if usePicture and not icon then
 						local made = Instance.new("ImageLabel")
 						made.Name = "Icon"
 						made.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -127,19 +129,25 @@ function MatchSettingsButton.start()
 						made.BackgroundTransparency = 1
 						made.ScaleType = Enum.ScaleType.Fit
 						made.Image = ArenaIcons.Leave
-						made.Parent = drawn.Parent
+						made.ZIndex = glyph.ZIndex
+						made.Parent = glyph.Parent
+						icon = made
 					end
-					drawn.Visible = false
+					glyph.Visible = not usePicture
+					local glyphSize = math.round(btnSize * 24 / 44)
+					glyph.Size = UDim2.fromOffset(glyphSize, glyphSize)
+					if icon and icon:IsA("ImageLabel") then
+						icon.Visible = usePicture
+					end
 				end
-				local icon = button:FindFirstChild("Icon", true)
 				if icon and icon:IsA("ImageLabel") then
 					local iconSize = math.round(btnSize * 26 / 44)
 					icon.Size = UDim2.fromOffset(iconSize, iconSize)
-				end
-				local glyph = button:FindFirstChild("Glyph", true)
-				if glyph and glyph:IsA("Frame") then
-					local glyphSize = math.round(btnSize * 24 / 44)
-					glyph.Size = UDim2.fromOffset(glyphSize, glyphSize)
+					if name == "Settings" and settingsImage then
+						icon.Image = if arena and ArenaIcons.Settings ~= ""
+							then ArenaIcons.Settings
+							else settingsImage
+					end
 				end
 			end
 		end
@@ -189,18 +197,30 @@ function MatchSettingsButton.start()
 		end
 		sizeConn = screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 		local button = screen:FindFirstChild("Settings", true)
+		local icon = button and button:FindFirstChild("Icon", true)
+		settingsImage = if icon and icon:IsA("ImageLabel") then icon.Image else nil
+		local settingsFace = button and button:FindFirstChild("Face")
 		local pop = button and button:FindFirstChild("Pop", true)
 		if button and button:IsA("GuiButton") and pop and pop:IsA("UIScale") then
 			UiMotion.button(button, pop, function()
 				if shownIn(PlayZone.get(player)) then
+					if inArena() and settingsFace and settingsFace:IsA("GuiObject") then
+						UiMotion.confirmPress(settingsFace)
+					end
 					Router.toggle("Settings")
 				end
 			end)
 		end
 		local leave = screen:FindFirstChild("Leave", true)
+		local leaveFace = leave and leave:FindFirstChild("Face")
 		local leavePop = leave and leave:FindFirstChild("Pop", true)
 		if leave and leave:IsA("GuiButton") and leavePop and leavePop:IsA("UIScale") then
-			UiMotion.button(leave, leavePop, leaveRange)
+			UiMotion.button(leave, leavePop, function()
+				if inArena() and leaveFace and leaveFace:IsA("GuiObject") then
+					UiMotion.confirmPress(leaveFace)
+				end
+				leaveRange()
+			end)
 		end
 		screen.Enabled = shownIn(PlayZone.get(player))
 		layout()
@@ -213,6 +233,7 @@ function MatchSettingsButton.start()
 	end)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(layout)
 	InputMode.changed:Connect(layout)
+	player:GetAttributeChangedSignal(PlayZone.MATCH_ID):Connect(layout)
 	-- the touch row moves with the device, the controls showing and the touch layout editor
 	task.spawn(function()
 		while true do

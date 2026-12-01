@@ -19,6 +19,8 @@ local InputMode = require(ReplicatedStorage.Shared.InputMode)
 local UiMotion = require(game:GetService("ReplicatedStorage").Shared.UiMotion) -- the one motion module (lobby + match)
 local WaitGui = require(script.Parent.WaitGui)
 
+local ArenaArt = require(script.Parent.ArenaArt)
+local ArenaState = require(script.Parent.ArenaState)
 local TouchHud = require(script.Parent.TouchHud)
 
 local BottomHud = {}
@@ -39,6 +41,7 @@ export type ModInfo = {
 	cooling: boolean,
 	share: number, -- 0..1 of the cooldown still to go
 	seconds: string,
+	kills: number?, -- the arena: kills until a used-up power is back (a skull beside the number)
 	charges: number,
 	max: number,
 	held: boolean,
@@ -442,6 +445,28 @@ function BottomHud.setLoadout(entries: { LoadoutEntry }, equipped: string?)
 end
 
 -- Called every frame by ModHudController; spectating keeps the row hidden.
+-- The number on a used-up power is kills, not seconds: a small skull under it says so.
+local function showKills(s: any, on: boolean)
+	local skull = s.cell:FindFirstChild("KillSkull")
+	if not skull and on then
+		local made = Instance.new("ImageLabel")
+		made.Name = "KillSkull"
+		made.AnchorPoint = Vector2.new(0.5, 1)
+		made.Position = UDim2.new(0.5, 0, 1, -4)
+		made.Size = UDim2.fromScale(0.3, 0.3)
+		made.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		made.BackgroundTransparency = 1
+		made.ScaleType = Enum.ScaleType.Fit
+		made.Image = ArenaArt.id("Skull")
+		made.ZIndex = s.seconds.ZIndex + 2
+		made.Parent = s.cell
+		skull = made
+	end
+	if skull then
+		skull.Visible = on
+	end
+end
+
 function BottomHud.setModsVisible(any: boolean)
 	local r = ui
 	if r then
@@ -508,6 +533,7 @@ function BottomHud.setMod(index: number, info: ModInfo)
 		if info.cooling then math.clamp(if info.share > 0 then info.share else 1, 0, 1) else 0
 	)
 	setNumber(s.seconds, info.seconds)
+	showKills(s, info.kills ~= nil)
 	if s.wasCooling and not info.cooling and info.id ~= nil then
 		-- ready again: a pop and a shine
 		s.pop.Scale = 1.14
@@ -664,6 +690,13 @@ local function bind(gui: ScreenGui)
 		slots = slots,
 		loadout = loadout,
 	}
+	if ArenaState.on() then
+		ArenaArt.replace(r.hpIcon, "Health")
+		local shieldIcon = chip:FindFirstChild("Icon")
+		if shieldIcon and shieldIcon:IsA("ImageLabel") then
+			ArenaArt.replace(shieldIcon, "Shield", WHITE)
+		end
+	end
 
 	-- One UIScale ("Fit") per cluster keeps the 1920 x 1080 layout proportional. Shared/UiLayout owns them (no
 	-- floor, per-family boosts); this module wrote its own clamped value too, which UiLayout overwrote on every

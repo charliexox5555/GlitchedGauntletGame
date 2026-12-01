@@ -24,6 +24,7 @@ local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
+local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local KillFeed = require(script.Parent.Parent.Util.KillFeed)
 local Ui = require(script.Parent.Parent.Util.Ui)
@@ -172,6 +173,9 @@ local function row(
 		weapon.Image = Theme.GUN[sourceId] or ""
 	end
 	weapon.Visible = weapon.Image ~= ""
+	if head and ArenaState.on() then
+		ArenaArt.replace(headIcon, "Headshot", WHITE)
+	end
 	headIcon.Visible = head
 	gap3.Visible = head
 	victimLabel.Text = nameOf(victim)
@@ -388,7 +392,7 @@ local function bind(gui: ScreenGui)
 	for i = 1, SEGMENTS do
 		segs[i] = need(ring, "Seg" .. i) :: ImageLabel
 	end
-	pop = {
+	local mountedPop: Pop = {
 		holder = holder,
 		scale = need(holder, "Pop") :: UIScale,
 		group = group,
@@ -401,8 +405,15 @@ local function bind(gui: ScreenGui)
 		flash = need(disc, "Flash") :: Frame,
 		wave = need(holder, "Wave") :: ImageLabel,
 	}
+	if ArenaState.on() then
+		ArenaArt.replace(mountedPop.emblem, "KillEmblem")
+		for _, split in mountedPop.splits do
+			ArenaArt.replace(split, "KillEmblem")
+		end
+	end
 	local folder = need(UiRoot.templates(), "KillFeed")
 	template = need(folder, "Row") :: Frame
+	pop = mountedPop
 end
 
 function KillFeedController.start()

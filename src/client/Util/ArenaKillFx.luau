@@ -1,7 +1,7 @@
 --!strict
 -- What your own kills feel like in the arena, on top of the kill pop and the rising kill tone every match has
--- (Controllers/KillFeedController, Util/KillFeed): the body bursts into shards, gold pieces fly back to you (the health
--- a kill gives, Config/Arena KILL_HEAL), the screen's edges flash, kills close together get their word and a higher
+-- (Controllers/KillFeedController, Util/KillFeed): the body bursts into shards, gold pieces fly back to you (while a
+-- used-up power is coming back for kills), the screen's edges flash, kills close together get their word and a higher
 -- chime, taking the leader down its own, and the lead changing hands a strip under the top bar.
 -- Screen: UI.Match.ArenaKill (tools/studio/BuildArenaUi.luau). No hit-stop, no camera turn (Style Bible).
 
@@ -14,11 +14,14 @@ local Workspace = game:GetService("Workspace")
 local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
 local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local Health = require(ReplicatedStorage.Shared.Health)
+local ModsConfig = require(ReplicatedStorage.Shared.Config.Mods)
 local Net = require(ReplicatedStorage.Shared.Net)
 local UiMotion = require(ReplicatedStorage.Shared.UiMotion)
 local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 local VfxTextures = require(ReplicatedStorage.Shared.Config.VfxTextures)
+local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 
+local ModController = require(script.Parent.Parent.Controllers.ModController)
 local ArenaArt = require(script.Parent.ArenaArt)
 local ArenaState = require(script.Parent.ArenaState)
 local UiSound = require(script.Parent.UiSound)
@@ -199,7 +202,7 @@ local function ring(at: Vector3, color: Color3)
 	task.delay(0.45, holder.Destroy, holder)
 end
 
-local function burst(at: Vector3, color: Color3, healed: boolean)
+local function burst(at: Vector3, color: Color3, charging: boolean)
 	local now = os.clock()
 	local reduced = UiMotion.reduced()
 	for _ = 1, if reduced then REDUCED_SHARDS else SHARDS do
@@ -223,7 +226,7 @@ local function burst(at: Vector3, color: Color3, healed: boolean)
 		})
 	end
 	ring(at, color)
-	if not healed then
+	if not charging then
 		return
 	end
 	for i = 1, PIECES do
@@ -345,7 +348,18 @@ local function idOf(victim: Model): string?
 	return nil
 end
 
-local function onKill(victim: Model)
+-- A power of mine is used up (its kills are being counted).
+local function powerSpent(): boolean
+	for slot = 1, ModsConfig.SLOTS do
+		local view = ModController.slot(slot)
+		if view.id ~= nil and view.charges < 1 then
+			return true
+		end
+	end
+	return false
+end
+
+local function onKill(victim: Model, sourceId: string)
 	local now = os.clock()
 	lifeKills += 1
 	chain = if now - lastKill <= Config.MULTI.window then chain + 1 else 1
@@ -355,15 +369,20 @@ local function onKill(victim: Model)
 	local color = if king then GOLD else CORAL
 	local torso = victim:FindFirstChild("UpperTorso") or victim:FindFirstChild("HumanoidRootPart")
 	if torso and torso:IsA("BasePart") then
-		burst(torso.Position, color, Config.KILL_HEAL > 0 and Health.isAlive(player.Character))
+		burst(torso.Position, color, Health.isAlive(player.Character) and powerSpent())
 	end
 	flashEdges(
 		if king then GOLD else WHITE,
 		if king then 0.34 else 0.16 + math.min(chain, 4) * 0.04
 	)
 	local word = ArenaRules.multiName(chain, Config.MULTI.names)
+	local gun = Weapons.get(sourceId)
+	local knife = gun ~= nil and gun.fireMode == "Melee"
 	if king then
 		showWord("LEADER DOWN", GOLD, true, "LeaderDown")
+		UiSound.play("RoundWon")
+	elseif knife then -- (it took a kill off them)
+		showWord("KNIFED", GOLD, true, "")
 		UiSound.play("RoundWon")
 	elseif word ~= "" then
 		showWord(word, if chain >= 3 then GOLD else WHITE, chain >= 4, MEDAL[word] or "")
@@ -417,16 +436,17 @@ function ArenaKillFx.start()
 		leadBlock = need(lead, "Block") :: Frame,
 		leadCap = need(lead, "Cap") :: ImageLabel,
 	}
-	Net.event("Killed").OnClientEvent:Connect(function(victim: unknown, attacker: unknown)
-		if
-			attacker == player
-			and typeof(victim) == "Instance"
-			and victim:IsA("Model")
-			and victim ~= player.Character
-		then
-			onKill(victim)
-		end
-	end)
+	Net.event("Killed").OnClientEvent
+		:Connect(function(victim: unknown, attacker: unknown, sourceId: unknown)
+			if
+				attacker == player
+				and typeof(victim) == "Instance"
+				and victim:IsA("Model")
+				and victim ~= player.Character
+			then
+				onKill(victim, if typeof(sourceId) == "string" then sourceId else "")
+			end
+		end)
 	player.CharacterAdded:Connect(function()
 		lifeKills, chain, lastKill = 0, 0, -math.huge
 	end)

@@ -10,7 +10,7 @@
 --
 -- MatchState: Mode "arena"; Phase "Live" in a match, "Intermission" between two, "Waiting" with nobody here; EndsAt the
 -- match's end (or the intermission's); `Arena` the rest. Per player: ArenaOwed (picks owed), ArenaPick (the open pick's
--- number, 0 none). Remote `Arena`: "Ready" | "Sync" | "Leave" | "Vote" (client -> server); "Table" | "Down" (server ->
+-- number, 0 none), ArenaPower1 to 3 (kills so far towards a used-up power). Remote `Arena`: "Ready" | "Sync" | "Leave" | "Vote" (client -> server); "Table" | "Down" (server ->
 -- its players). Picks themselves are DraftService's (`DraftPick` / `DraftOffer`).
 
 local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Context)
@@ -74,6 +74,8 @@ type Fighter = {
 	reachedAt: number,
 	deaths: number,
 	assists: number,
+	powerKills: { number }, -- per slot: kills this life since its power was used up
+	lost: number, -- kills this death cost
 	gunKills: { [string]: number }, -- weapon id -> kills with it (the cutscene's gun)
 	taken: number, -- picks taken this match
 	glitchDue: boolean, -- a Glitched card for certain on the next pick that can have one
@@ -288,6 +290,14 @@ local function setKills(f: Fighter, kills: number)
 	dirty = true
 end
 
+local function loseKills(f: Fighter, cost: number)
+	local left = ArenaRules.lose(f.kills, cost)
+	f.lost = f.kills - left
+	if f.lost > 0 then
+		setKills(f, left)
+	end
+end
+
 -- Bodies ---------------------------------------------------------------------------------
 
 local function enemiesOf(f: Fighter): { ArenaSpawns.Enemy }
@@ -391,8 +401,45 @@ local function dropShield(f: Fighter)
 	end
 end
 
+-- A kill (or, for a level 3 power, an assist): each power that is used up is that much nearer to coming back.
+local function chargePowers(f: Fighter, assist: boolean)
+	local rowsNow = if f.bot
+		then (if f.body then BotService.modsOf(f.body) else {})
+		elseif f.player then ModService.snapshot(f.player)
+		else {}
+	for slot = 1, ModsConfig.SLOTS do
+		local row = rowsNow[slot] :: any
+		if not row or not row.id or row.charges >= 1 then
+			f.powerKills[slot] = 0
+		elseif not assist or ArenaRules.levelOf(row.level) >= Config.POWER_ASSIST_FROM then
+			f.powerKills[slot] += 1
+			if f.powerKills[slot] >= ArenaRules.killsFor(row.level, Config.POWER_KILLS) then
+				f.powerKills[slot] = 0
+				if f.bot then
+					BotService.refillSlot(f.bot, slot)
+				elseif f.player then
+					ModService.refillSlot(f.player, slot)
+				end
+			end
+		end
+		if f.player then
+			StateValues.set(f.player, "ArenaPower" .. slot, f.powerKills[slot])
+		end
+	end
+end
+
+local function forgetPowers(f: Fighter)
+	for slot = 1, ModsConfig.SLOTS do
+		f.powerKills[slot] = 0
+		if f.player then
+			StateValues.set(f.player, "ArenaPower" .. slot, 0)
+		end
+	end
+end
+
 local function up(f: Fighter, body: Model?)
 	f.state = "up"
+	forgetPowers(f)
 	f.credited = false
 	table.clear(f.hurtBy)
 	f.seenAt = nil
@@ -666,6 +713,7 @@ local function onDowned(humanoid: Humanoid)
 	local life = f.life
 	f.state = "down"
 	f.deaths += 1
+	f.lost = 0
 	f.owedNow = ArenaRules.owed(stage, f.taken) > 0
 	f.credited = false
 	dirty = true
@@ -684,7 +732,7 @@ local function onDowned(humanoid: Humanoid)
 					else MatchConfig.KILL_DEPTH)
 				else -math.huge
 			if root and root:IsA("BasePart") and root.Position.Y < killY then
-				setKills(f, ArenaRules.afterFall(f.kills, Config.FALL_COST))
+				loseKills(f, Config.FALL_COST)
 			end
 		end
 		if not current(f, life) then
@@ -694,6 +742,7 @@ local function onDowned(humanoid: Humanoid)
 			remote:FireClient(f.player, "Down", {
 				respawnAt = serverNow() + Config.RESPAWN,
 				pick = f.owedNow,
+				lost = f.lost,
 			})
 		end
 		if f.retiring then
@@ -738,18 +787,23 @@ local function onHit(
 	end
 	v.credited = true
 	setKills(a, a.kills + 1)
-	if sourceId and Weapons.get(sourceId) then
+	local gun = if sourceId then Weapons.get(sourceId) else nil
+	if gun and gun.fireMode == "Melee" then
+		loseKills(v, Config.KNIFE_COST)
+	elseif gun and sourceId then
 		a.gunKills[sourceId] = (a.gunKills[sourceId] or 0) + 1
 	end
-	local mine = bodyOf(a)
-	if mine and Config.KILL_HEAL > 0 and isUp(a) then
-		WeaponService.heal(mine, Config.KILL_HEAL)
+	if isUp(a) then
+		chargePowers(a, false)
 	end
 	local assists: { number } = {}
 	for id, at in v.hurtBy do
 		local helper = fighters[id]
 		if helper and helper ~= a and os.clock() - at <= MatchConfig.ASSIST_WINDOW then
 			helper.assists += 1
+			if isUp(helper) then
+				chargePowers(helper, true)
+			end
 			table.insert(assists, helper.userId or 0)
 		end
 	end
@@ -785,6 +839,8 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		reachedAt = 0,
 		deaths = 0,
 		assists = 0,
+		powerKills = { 0, 0, 0 },
+		lost = 0,
 		gunKills = {},
 		taken = 0,
 		glitchDue = false,
@@ -995,6 +1051,9 @@ local function onLeave(player: Player)
 	if player.Parent == PlayersService then
 		StateValues.set(player, "ArenaOwed", nil)
 		StateValues.set(player, "ArenaPick", nil)
+		for slot = 1, ModsConfig.SLOTS do
+			StateValues.set(player, "ArenaPower" .. slot, nil)
+		end
 		StateValues.set(player, "DraftLocked", nil)
 	end
 	-- kept for this match: their powers and score, and what they are owed meanwhile
@@ -1183,12 +1242,6 @@ local function startStage(n: number)
 	end
 	for _, f in fighters do
 		publishOwed(f)
-		if Config.REFILL_ON_STAGE and n > 1 and f.player and isUp(f) then
-			ModService.refillCharges(f.player)
-		end
-	end
-	if Config.REFILL_ON_STAGE and n > 1 then
-		BotService.refillCharges()
 	end
 	publish()
 	dirty = true

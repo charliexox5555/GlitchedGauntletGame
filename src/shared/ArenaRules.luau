@@ -64,9 +64,19 @@ function ArenaRules.bottomThird(ranked: { any }): { [string]: boolean }
 	return out
 end
 
--- Falling off the map (or any end that was nobody's kill but your own) takes a kill away, never below none.
-function ArenaRules.afterFall(kills: number, cost: number): number
+-- Falling off the map, or a knife in you, takes a kill away, never below none.
+function ArenaRules.lose(kills: number, cost: number): number
 	return math.max(kills - cost, 0)
+end
+
+-- A power level's number: "L1" 1, "A2" 2, "G3" 3.
+function ArenaRules.levelOf(level: string): number
+	return tonumber(string.sub(level, 2, 2)) or 1
+end
+
+-- Kills that bring a used-up power back.
+function ArenaRules.killsFor(level: string, kills: { number }): number
+	return kills[math.clamp(ArenaRules.levelOf(level), 1, #kills)]
 end
 
 -- What kill number `n` inside the multi-kill window is called ("" for the first).

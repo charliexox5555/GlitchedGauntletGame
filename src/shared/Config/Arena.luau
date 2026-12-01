@@ -67,13 +67,15 @@ return table.freeze({
 
 	STAGES = 6,
 	STAGE_TIME = 60,
-	-- Every charge comes back at a stage's start as well as on a respawn: most powers have one use a life, and whoever
-	-- stays alive would otherwise play on without any.
-	REFILL_ON_STAGE = true,
+	-- Most kills wins (owner 2026-11-30: a deathmatch, no points). Assists are shown and decide nothing; a kill heals
+	-- nothing (owner 2026-11-30).
+	FALL_COST = 1, -- kills you lose for falling off the map
+	KNIFE_COST = 1, -- kills you lose for being killed with a knife (owner 2026-11-30)
 
-	-- Most kills wins (owner 2026-11-30: a deathmatch, no points). Assists are shown and decide nothing.
-	FALL_COST = 1, -- kills a fall off the map takes away
-	KILL_HEAL = 50, -- health a kill gives back (nothing heals by itself here); 0 turns it off
+	-- A power that has been used up comes back for kills in the same life: this many at level 1, 2, 3 (so an upgrade
+	-- also brings it back sooner). A respawn fills everything anyway. From `assistFrom` on, an assist counts as a kill.
+	POWER_KILLS = table.freeze({ 2, 1, 1 }),
+	POWER_ASSIST_FROM = 3,
 
 	-- Kills in a row on this client's own screen (ArenaKillFx): the window, the words, the streak of one life.
 	MULTI = table.freeze({

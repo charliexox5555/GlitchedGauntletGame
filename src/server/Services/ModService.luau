@@ -381,6 +381,27 @@ function ModService.refillCharges(player: Player)
 	end
 end
 
+-- One slot full again, nothing else touched (the arena: kills bring a used-up power back). Unlike setSlot it keeps what
+-- the power has out in the world (a Recall anchor).
+function ModService.refillSlot(player: Player, slot: number)
+	local state = states[player]
+	local s = state and state.slots[slot]
+	local stats = s and s.id and Mods.stats(s.id, s.level)
+	if not s or not stats then
+		return
+	end
+	s.charges = stats.charges
+	s.rechargeAt = serverNow()
+	clearCarry(player, slot)
+	local serial = StateValues.get(player, prefix(slot) .. "Serial")
+	StateValues.set(
+		player,
+		prefix(slot) .. "Serial",
+		(if typeof(serial) == "number" then serial else 0) + 1
+	)
+	publishSlot(player, slot, s)
+end
+
 -- The slot and level `player` has Mod `id` in (nil: not slotted).
 -- What a spectator's Mod row shows for `player` (SpectateService sends it to
 -- their spectators only: charges stay hidden from everyone else): per slot

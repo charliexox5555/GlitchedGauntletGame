@@ -130,6 +130,17 @@ function BotMods.refill(bot: Bot)
 	bump(bot.owner, "ModResetSerial")
 end
 
+-- One power back (the arena: for kills).
+function BotMods.refillSlot(bot: Bot, slot: number)
+	local _, stats = statsFor(bot, slot)
+	if stats then
+		bot.modCharges[slot] = stats.charges
+		bot.modRetryAt[slot] = 0
+		bot.modReadyAt[slot] = serverNow()
+		bump(bot.owner, "Mod" .. slot .. "Serial")
+	end
+end
+
 function BotMods.onSpawn(bot: Bot)
 	bot.nextModTry = os.clock() + 1
 	StateValues.set(bot.owner, "ModHeld", 0)

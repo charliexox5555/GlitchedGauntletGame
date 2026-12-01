@@ -23,7 +23,9 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 - **Six stages of 60 s (P), one after another, no stop.** A small "STAGE 3" on the clock, a short sound; the fight goes on.
 - **Most kills wins: a deathmatch, no points (D, 2026-11-30 evening).** Assists are shown and decide nothing. Falling off the map takes one kill away, never below none (P). A tie: whoever got there first wins.
 - The leader wears a crown everyone sees (P).
-- A kill gives back 50 health (P, `Config/Arena KILL_HEAL`; nothing else heals here, so a survivor was the weakest one standing).
+- **A kill heals nothing (D, 2026-11-30 night).**
+- **Killed with a knife: you lose one kill (D, 2026-11-30 night)**, never below none.
+- **Powers come back for kills (D the idea, P the numbers): a power that is used up is full again after 2 kills in the same life at level 1, 1 kill at level 2 and 3; at level 3 an assist counts too.** A respawn fills everything. No refill at a stage's start any more.
 - Respawn 3 s, or as long as the power pick takes, 8 s at most. Spawn away from enemies and out of their sight; 1.5 s shield that ends when you shoot.
 - Join any time, leave any time, no penalty. 45 s without input: back to the lobby.
 
@@ -145,9 +147,9 @@ Which maps (§10): the owner will look and say. BigArena for step 1.
 Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%20Tech/Code%20Map.md) (ArenaService row). Tests and numbers: [Arena First Playable](../05%20Production/Playtests/2026-11-30%20Arena%20First%20Playable.md).
 
 **Choices made while building (P, the owner can change each):**
-- **Powers refill on a respawn and at every stage's start.** Most powers have one use and no recharge; without the stage refill, whoever stays alive plays on with none. `Config/Arena REFILL_ON_STAGE`.
-- **A kill heals 50**, shown by gold pieces flying back to you. `KILL_HEAL`, 0 = off.
-- **A fall costs one kill** (was −50 points).
+- **Powers refill on a respawn, and for kills in between** (`Config/Arena POWER_KILLS`, `POWER_ASSIST_FROM`; §3). Counting starts when the power is empty, each power counts on its own, and it comes back with all its uses. The slot shows a small skull and the kills left; the cards say BACK AFTER 2 KILLS, and an upgrade says when it brings that down. Gold pieces fly back on a kill while a power is coming back.
+- **A fall off the map costs one kill** (was −50 points). BigArena has walls all round, so it can hardly happen there.
+- **A knife costs its victim one kill** (`KNIFE_COST`): KNIFED for the killer, YOU LOSE 1 KILL on the victim's strip, red on their card.
 - **The 8 s pick starts when the cards open**, 0.9 s into the death camera, so a pick death takes 9 s at most.
 - **Walking out with cards open takes the selected one**, so leaving never re-deals them. Coming straight back waits 3 s like a respawn.
 - **Wild Trials stay in** (the third card can be a power you don't own, once a match), as in duels.

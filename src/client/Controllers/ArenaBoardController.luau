@@ -80,6 +80,7 @@ local function addRow(s: State, place: number, line: ArenaState.Row, leader: str
 	local who = if line.userId then Players:GetPlayerByUserId(line.userId) else nil
 	PlayerTags.level(nameLine, who, 12, name.ZIndex, line.level).LayoutOrder = 2
 	local dead = child(nameLine, "Dead") :: ImageLabel
+	ArenaArt.replace(dead, "Skull", Color3.new(1, 1, 1))
 	dead.Visible = not line.alive
 	dead.LayoutOrder = 3
 	for i, v in { line.kills, line.deaths, line.assists } do

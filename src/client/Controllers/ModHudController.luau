@@ -25,6 +25,10 @@ local StatusTray = require(script.Parent.Parent.Util.StatusTray)
 local ModAudio = require(script.Parent.Parent.Util.ModAudio)
 local TouchHud = require(script.Parent.Parent.Util.TouchHud)
 local ModController = require(script.Parent.ModController)
+local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
+local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local Ui = require(script.Parent.Parent.Util.Ui)
 
@@ -310,6 +314,27 @@ local function nudges(view: ModController.SlotView, slot: number): boolean
 	return phase == "Live" or phase == "SuddenDeath"
 end
 
+-- Touch: the same small skull on the power's button (Util/BottomHud draws the desktop one).
+local function touchSkull(button: Instance, on: boolean)
+	local skull = button:FindFirstChild("KillSkull")
+	if not skull and on then
+		local made = Instance.new("ImageLabel")
+		made.Name = "KillSkull"
+		made.AnchorPoint = Vector2.new(0.5, 1)
+		made.Position = UDim2.fromScale(0.5, 0.94)
+		made.Size = UDim2.fromScale(0.3, 0.3)
+		made.BackgroundTransparency = 1
+		made.ScaleType = Enum.ScaleType.Fit
+		made.Image = ArenaArt.id("Skull")
+		made.ZIndex = 12
+		made.Parent = button
+		skull = made
+	end
+	if skull and skull:IsA("ImageLabel") then
+		skull.Visible = on
+	end
+end
+
 local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: number, now: number)
 	local id = view.id
 	local nudge = nudges(view, slot)
@@ -327,6 +352,16 @@ local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: numb
 		secs = if view.remaining >= 1
 			then tostring(math.ceil(view.remaining))
 			else string.format("%.1f", view.remaining)
+	end
+	-- The arena: a used-up power that doesn't recharge by itself comes back for kills (server: ArenaService).
+	local killsLeft: number? = nil
+	if cooling and not recharging and ArenaState.on() then
+		local need = ArenaRules.killsFor(view.level, ArenaConfig.POWER_KILLS)
+		local done = StateValues.get(player, "ArenaPower" .. slot)
+		local left = math.max(need - (if typeof(done) == "number" then done else 0), 1)
+		killsLeft = left
+		share = left / need
+		secs = tostring(left)
 	end
 	if ui.wasCooling and not cooling and id ~= nil then
 		ModAudio.play(ModAudio.SOUNDS.Ready)
@@ -359,6 +394,7 @@ local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: numb
 		i.cooling = cooling
 		i.share = share
 		i.seconds = secs
+		i.kills = killsLeft
 		i.charges = view.charges
 		i.max = view.max
 		i.held = view.held
@@ -385,7 +421,8 @@ local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: numb
 	-- Touch button: written only when something it shows changed.
 	local button, label = ui.button, ui.buttonText
 	local touchKey = string.format(
-		"%s|%s|%s|%s|%s",
+		"%s|%s|%s|%s|%s|%s",
+		tostring(killsLeft),
 		tostring(id),
 		secs,
 		tostring(cooling),
@@ -403,6 +440,7 @@ local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: numb
 		end
 		local glyph = if view.def and iconId == "" then view.def.glyph else ""
 		label.Text = if cooling then secs else glyph
+		touchSkull(button, killsLeft ~= nil)
 		local stroke = button:FindFirstChildOfClass("UIStroke")
 		if stroke then
 			-- nudge: a gold ring ("gold = act now", UI Theme v4 rings) until the power is first used

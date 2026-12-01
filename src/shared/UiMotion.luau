@@ -11,6 +11,7 @@
 --   rest(pop, scale)                      ease a pop to a resting scale (hover)
 --   press(pop, card?)                     dip from its rest and ease back
 --   nudge(obj, home)                      a short shake (locked / SOON things)
+--   confirmPress(face)                    click and shake for a button with its own press scale
 --   slideIn(obj, dx, dy, delay)           from an offset to its saved home
 --   popIn(pop, delay, from?)              grow in from `from` (default 0.8)
 --   button(btn, pop, onClick, opts?)      hover / press / gamepad / click
@@ -21,6 +22,7 @@ local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 
 local UiStyle = require(script.Parent.Config.UiStyle)
+local UiSfx = require(script.Parent.UiSfx)
 
 local M = UiStyle.KIT.motion
 local QUINT, OUT, IN = Enum.EasingStyle.Quint, Enum.EasingDirection.Out, Enum.EasingDirection.In
@@ -117,6 +119,11 @@ function UiMotion.home(obj: GuiObject): UDim2
 	end
 	StateValues.set(obj, "Home", obj.Position)
 	return obj.Position
+end
+
+function UiMotion.confirmPress(face: GuiObject)
+	UiSfx.cue("Click")
+	UiMotion.nudge(face, UiMotion.home(face))
 end
 
 function UiMotion.slideIn(obj: GuiObject?, dx: number, dy: number, delay: number?, time: number?)

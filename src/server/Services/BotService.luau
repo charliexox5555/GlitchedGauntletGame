@@ -1614,6 +1614,13 @@ function BotService.refillOne(key: any)
 	end
 end
 
+function BotService.refillSlot(key: any, slot: number)
+	local bot = byKey[key]
+	if bot then
+		BotMods.refillSlot(bot, slot)
+	end
+end
+
 function BotService.refillCharges()
 	for _, bot in bots do
 		BotMods.refill(bot)

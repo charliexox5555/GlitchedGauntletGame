@@ -208,6 +208,7 @@ type Card = {
 	holder: Frame,
 	cell: CanvasGroup,
 	head: ImageLabel,
+	dead: ImageLabel,
 	pop: UIScale,
 	kills: TextLabel,
 	killsPop: UIScale,
@@ -236,7 +237,9 @@ local function startTopBar()
 	local hintLabel = need(hint, "Label") :: TextLabel
 	local hintWhen = need(hint, "When") :: TextLabel
 	local timerPop = need(timer, "Pop") :: UIScale
+	ArenaArt.replace(icon, "Stopwatch")
 	ArenaArt.set(need(hint, "Picture") :: ImageLabel, "PowerReady")
+	local skull = ArenaArt.id("Skull")
 	local sides = { need(bar, "Left") :: Frame, need(bar, "Right") :: Frame }
 	local template = need(need(UiRoot.templates(), "Arena"), "Card") :: Frame
 	local home = root.Position
@@ -249,6 +252,17 @@ local function startTopBar()
 		local holder = template:Clone()
 		local cell = need(holder, "Cell") :: CanvasGroup
 		local foot = need(cell, "Foot") :: Frame
+		local dead = Instance.new("ImageLabel")
+		dead.Name = "Dead"
+		dead.AnchorPoint = Vector2.new(0.5, 0.5)
+		dead.Position = UDim2.fromScale(0.5, 0.42)
+		dead.Size = UDim2.fromOffset(26, 26)
+		dead.BackgroundTransparency = 1
+		dead.ScaleType = Enum.ScaleType.Fit
+		dead.ZIndex = foot.ZIndex + 1
+		dead.Image = skull
+		dead.Visible = false
+		dead.Parent = cell
 		local pop = need(cell, "Pop") :: UIScale
 		pop.Scale = 0.6
 		tween(pop, 0.3, { Scale = 1 })
@@ -257,6 +271,7 @@ local function startTopBar()
 			holder = holder,
 			cell = cell,
 			head = need(cell, "Headshot") :: ImageLabel,
+			dead = dead,
 			pop = pop,
 			kills = need(foot, "Kills") :: TextLabel,
 			killsPop = need(need(foot, "Kills"), "Pop") :: UIScale,
@@ -275,6 +290,7 @@ local function startTopBar()
 		end
 		local first = c.up == nil
 		c.up = up
+		c.dead.Visible = not up and skull ~= ""
 		local t = if first then 0 else 0.3
 		tween(c.cell, t, {
 			BackgroundColor3 = if not up then CELL_DOWN elseif mine then MINE_CELL else CELL,
@@ -321,6 +337,13 @@ local function startTopBar()
 					})
 					c.pop.Scale = if mine then 1.22 else 1.1
 					tween(c.pop, 0.34, { Scale = 1 })
+				end
+				if c.shownKills > row.kills then
+					-- a kill lost (a knife, a fall): red, and the number drops
+					c.killsPop.Scale = 0.5
+					tween(c.killsPop, 0.45, { Scale = 1 })
+					c.kills.TextColor3 = DANGER
+					tween(c.kills, 1.2, { TextColor3 = WHITE })
 				end
 				c.shownKills = row.kills
 			end
@@ -451,6 +474,7 @@ end
 -- Respawn strip ------------------------------------------------------------------------------------
 
 local respawnAt = 0
+local lostNow = 0 -- kills my last death cost
 
 local function startRespawn()
 	local gui = WaitGui("ArenaRespawn") :: ScreenGui
@@ -467,6 +491,7 @@ local function startRespawn()
 	local gunInfo = need(strip, "Info") :: Frame
 	local gunName = need(gunInfo, "Gun") :: TextLabel
 	local gunHead = need(gunInfo, "Head") :: TextLabel
+	local headWord = gunHead.Text
 	local title = need(strip, "Title") :: Frame
 	local titleLabel = need(title, "Label") :: TextLabel
 	local count = need(strip, "Count") :: Frame
@@ -491,8 +516,9 @@ local function startRespawn()
 		if not known then
 			ArenaArt.set(titlePicture, if entering then "PowerReady" else "Eliminated")
 		end
-		titleLabel.Text = if entering and not picking
-			then "JOINING"
+		titleLabel.Text = if lostNow > 0 and not entering
+			then `YOU LOSE {counted(lostNow, "KILL")}`
+			elseif entering and not picking then "JOINING"
 			elseif entering then "PICK A POWER"
 			else "ELIMINATED"
 		if known then
@@ -501,7 +527,8 @@ local function startRespawn()
 			weapon.Image = k.weapon
 			weapon.Size = if k.isMod then UDim2.fromOffset(44, 44) else UDim2.fromOffset(120, 44)
 			gunName.Text = string.upper(k.gun)
-			gunHead.Visible = k.head
+			gunHead.Visible = k.head or lostNow > 0
+			gunHead.Text = if lostNow > 0 then `YOU LOSE {counted(lostNow, "KILL")}` else headWord
 		end
 	end
 
@@ -571,6 +598,8 @@ local function startRespawn()
 		if kind == "Down" and typeof(data) == "table" then
 			local at = (data :: any).respawnAt
 			respawnAt = if typeof(at) == "number" then at else 0
+			local lost = (data :: any).lost
+			lostNow = if typeof(lost) == "number" then lost else 0
 		end
 	end)
 	RunService.Heartbeat:Connect(refresh)
@@ -831,6 +860,7 @@ function ArenaHudController.start()
 		return
 	end
 	ArenaState.listen()
+	task.spawn(ArenaArt.preload)
 	task.spawn(startTopBar)
 	task.spawn(startRespawn)
 	task.spawn(startResults)

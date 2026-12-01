@@ -36,7 +36,10 @@ local InputMode = require(ReplicatedStorage.Shared.InputMode)
 local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 local TouchControls = require(ReplicatedStorage.Shared.Config.TouchControls)
 local TouchLayout = require(ReplicatedStorage.Shared.TouchLayout)
+local UiMotion = require(ReplicatedStorage.Shared.UiMotion)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
+local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local TouchHud = require(script.Parent.Parent.Util.TouchHud)
 local InputController = require(script.Parent.InputController)
 local ModController = require(script.Parent.ModController)
@@ -379,6 +382,10 @@ local function down(name: string)
 	elseif name == "ModAltButton" then
 		ModController.useAlt()
 	elseif name == "ScoreboardButton" then
+		local face = faceOf(name)
+		if face and ArenaState.on() then
+			UiMotion.confirmPress(face)
+		end
 		ScoreboardController.setHeld(true)
 	end
 end
@@ -836,6 +843,10 @@ function TouchController.start()
 	local scoreboardButton = TouchHud.find("ScoreboardButton")
 	if scoreboardButton then
 		scoreboardButton.Visible = true
+		local _, icon = faceOf("ScoreboardButton")
+		if icon and ArenaState.on() then
+			ArenaArt.replace(icon, "Scoreboard")
+		end
 	end
 
 	TouchHud.onLoadout(refreshAim)
