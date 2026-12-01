@@ -9,6 +9,7 @@
 --   n      progress of the showing part's tasks, by task id (capped at the task's target)
 --   seen   the ids counted by "distinct" tasks (powers, maps), by task id
 --   title  the title the Path gave (Champion), if any
+--   v      Config VERSION when it was written (a save from before a change is migrated once, in clean)
 -- Only the showing part counts (owner 2026-11-26): finishing it clears `n` and `seen` and shows the next part.
 -- Published on the player as the StringValue "Tasks" (JSON of the state).
 
@@ -22,6 +23,7 @@ export type State = {
 	n: { [string]: number },
 	seen: { [string]: { string } },
 	title: string?,
+	v: number?, -- the Path's version this state was last read under (Config VERSION; nil: before 2)
 }
 
 -- Eliminations by loadout slot (Config/Weapons `slot`; the knife counts in neither).
@@ -48,6 +50,14 @@ export type MatchStats = {
 	uses: number, -- power uses
 	powersUsed: { string }, -- the different powers they used
 	powerLevels: { number }, -- [level] = powers they took to at least that level
+	-- the arena's (ArenaService; zero in a duel)
+	arena: boolean,
+	teams: boolean, -- a team deathmatch
+	top3: boolean, -- a free-for-all finished in the top three
+	bestLife: number, -- eliminations in one life
+	stageKills: number, -- stages with an elimination
+	powerKills: number,
+	leaders: number, -- the leader taken down
 }
 
 -- Range counts since the last range write (LobbyServer TaskService). Range bots count only toward
@@ -68,10 +78,11 @@ export type Payout = {
 local TaskPath = {}
 
 local MAX_ID = 40
+local DONE = 1e6 -- as many as any task asks for (clamped to its target)
 local MAX_SEEN = 32
 
 function TaskPath.new(): State
-	return { set = 1, part = 1, n = {}, seen = {} }
+	return { set = 1, part = 1, n = {}, seen = {}, v = Tasks.VERSION }
 end
 
 local function whole(n: unknown, min: number, max: number): number?
@@ -114,11 +125,25 @@ function TaskPath.clean(raw: unknown): State
 	end
 	local n = if typeof(t.n) == "table" then t.n :: { [unknown]: unknown } else {}
 	local seen = if typeof(t.seen) == "table" then t.seen :: { [unknown]: unknown } else {}
-	-- progress saved under a task's old id (Config/Tasks RENAMED) counts for its replacement
-	for old, new in Tasks.RENAMED do
-		if n[new] == nil and n[old] ~= nil then
-			n = table.clone(n)
-			n[new] = n[old]
+	-- a save from before the Path changed keeps what it finished (Config/Tasks REPLACED, RAISED)
+	local old = (whole(t.v, 0, 1000) or 0) < Tasks.VERSION
+	n = table.clone(n)
+	for id, r in Tasks.REPLACED do
+		local had = whole(n[id], 0, 1e6)
+		if had and n[r.to] == nil then
+			if r.keep then
+				n[r.to] = had
+			elseif had >= r.target then
+				n[r.to] = DONE
+			end
+		end
+	end
+	if old then
+		for id, target in Tasks.RAISED do
+			local had = whole(n[id], 0, 1e6)
+			if had and had >= target then
+				n[id] = DONE
+			end
 		end
 	end
 	for _, task in part.tasks do
@@ -181,8 +206,9 @@ function TaskPath.text(task: Tasks.Task): string
 	return string.format(task.text, task.target)
 end
 
-local function fits(task: Tasks.Task, teamSize: number): boolean
-	return task.teamSize == nil or task.teamSize == teamSize
+local function fits(task: Tasks.Task, m: MatchStats): boolean
+	return (task.teamSize == nil or task.teamSize == m.teamSize)
+		and not (task.duel == true and m.arena)
 end
 
 local function addSeen(s: State, task: Tasks.Task, ids: { string })
@@ -203,7 +229,7 @@ end
 local function matchGain(s: State, task: Tasks.Task, m: MatchStats): number
 	local k = task.kind
 	local wonIt = m.played and m.won
-	if not fits(task, m.teamSize) then
+	if not fits(task, m) then
 		return 0
 	end
 	if k == "matchPlay" then
@@ -215,7 +241,9 @@ local function matchGain(s: State, task: Tasks.Task, m: MatchStats): number
 	elseif k == "glitchWin" then
 		return if wonIt and m.glitchWin then 1 else 0
 	elseif k == "winStreak" then
-		s.n[task.id] = if wonIt then (s.n[task.id] or 0) + 1 else 0
+		if m.played or not m.arena then -- (the part of an arena match somebody left is no match)
+			s.n[task.id] = if wonIt then (s.n[task.id] or 0) + 1 else 0
+		end
 		return 0
 	elseif k == "roundWin" then
 		return m.roundsWon
@@ -245,6 +273,22 @@ local function matchGain(s: State, task: Tasks.Task, m: MatchStats): number
 		if m.played and m.map ~= "" then
 			addSeen(s, task, { m.map })
 		end
+	elseif k == "arenaPlay" then
+		return if m.arena and m.played then 1 else 0
+	elseif k == "arenaTop3" then
+		return if m.top3 then 1 else 0
+	elseif k == "teamWin" then
+		return if m.arena and m.teams and wonIt then 1 else 0
+	elseif k == "lifeKills" then
+		s.n[task.id] = math.max(s.n[task.id] or 0, math.min(m.bestLife, task.target))
+	elseif k == "stageKills" then
+		return m.stageKills
+	elseif k == "powerKills" then
+		return m.powerKills
+	elseif k == "leaderKills" then
+		return m.leaders
+	elseif k == "mapElims" then
+		return if m.arena and m.map == task.map then m.elims else 0
 	elseif k == "mapWinDistinct" then
 		if wonIt and m.map ~= "" then
 			addSeen(s, task, { m.map })
@@ -433,6 +477,13 @@ function TaskPath.cleanMatch(raw: unknown): MatchStats?
 		uses = n(t.uses),
 		powersUsed = list(t.powersUsed, Tasks.POWER_COUNT + 8, MAX_ID),
 		powerLevels = counts(t.powerLevels, 3),
+		arena = t.arena == true,
+		teams = t.teams == true,
+		top3 = t.top3 == true,
+		bestLife = n(t.bestLife),
+		stageKills = n(t.stageKills),
+		powerKills = n(t.powerKills),
+		leaders = n(t.leaders),
 	}
 end
 

@@ -1,5 +1,7 @@
 --!strict
--- The task Path (vault/01 Design/Tasks and Rewards.md, owner's picks 2026-11-26). Data only: nothing reads this yet.
+-- The task Path (vault/01 Design/Tasks and Rewards.md, owner's picks 2026-11-26; turned towards the arena 2026-11-30,
+-- Arena Release Build §5: about two in three are the arena's or either's, the rest need duels, none of them in the first
+-- set). Data only.
 --   * One-time, per account: 6 sets in order, each 3 parts, each part 3 tasks (Veteran part 3 has 4).
 --   * It opens back in the lobby after the onboarding matches (Config/Match ONBOARDING_MATCHES = 2).
 --   * One part shows at a time (the lobby's three-row LobbyTasks panel). A task only counts while its part is
@@ -37,6 +39,14 @@ export type Kind =
 	| "powerLevel" -- powers taken to `level` in a match
 	| "mapDistinct" -- different maps played on
 	| "mapWinDistinct" -- different maps won on
+	| "arenaPlay" -- finish an arena match (a free-for-all or a team deathmatch)
+	| "arenaTop3" -- finish a free-for-all in the top three
+	| "teamWin" -- win a team deathmatch
+	| "lifeKills" -- arena eliminations in one life (the best life counts, not a sum)
+	| "stageKills" -- arena stages with an elimination
+	| "powerKills" -- arena eliminations with a power
+	| "leaderKills" -- the leader of a free-for-all taken down
+	| "mapElims" -- arena eliminations on one map (`map`)
 	| "level" -- reach this player level (checks the current level)
 
 -- The loadout slots a task can filter on (the knife's "Melee" slot only counts for plain eliminations).
@@ -51,6 +61,8 @@ export type Task = {
 	teamSize: number?, -- 1, 2 or 3: only matches of that size
 	slot: Slot?, -- elims: only with the gun in this loadout slot (Config/Weapons `slot`)
 	level: number?, -- powerLevel: the level; multiElim: eliminations in the streak
+	map: string?, -- mapElims: the map's id
+	duel: boolean?, -- only duels count (matches and rounds of the arena don't)
 }
 export type Part = { tasks: { Task } }
 export type SetReward = { coins: number?, tickets: number?, title: string? }
@@ -99,11 +111,11 @@ local SETS: { TaskSet } = {
 			part(
 				t("rec2_play", "matchPlay", 2, "Finish %d matches"),
 				t("rec2_draft", "powerDraft", 6, "Draft %d powers"),
-				t("rec2_elims", "elims", 5, "Get %d eliminations")
+				t("rec2_elims", "elims", 10, "Get %d eliminations")
 			),
 			part(
-				t("rec3_wins", "matchWin", 2, "Win %d matches"),
-				t("rec3_elims", "elims", 10, "Get %d eliminations"),
+				t("rec3_arena", "arenaPlay", 3, "Finish %d arena matches"),
+				t("rec3_elims", "elims", 20, "Get %d eliminations"),
 				t("rec3_powerUse", "powerUse", 15, "Use powers %d times")
 			),
 		},
@@ -117,8 +129,14 @@ local SETS: { TaskSet } = {
 		parts = {
 			part(
 				t("roo1_play1v1", "matchPlay", 1, "Play a 1v1", { teamSize = 1 }),
-				t("roo1_play3v3", "matchPlay", 1, "Play a 3v3", { teamSize = 3 }),
-				t("roo1_elims", "elims", 15, "Get %d eliminations")
+				t("roo1_life", "lifeKills", 3, "Get %d eliminations in one life"),
+				t(
+					"roo1_bigArena",
+					"mapElims",
+					15,
+					"Get %d eliminations on Big Arena",
+					{ map = "BigArena" }
+				)
 			),
 			part(
 				t("roo2_powers", "powerDistinct", 5, "Use %d different powers"),
@@ -128,11 +146,11 @@ local SETS: { TaskSet } = {
 					1,
 					"Get an elimination with your primary and your secondary in one match"
 				),
-				t("roo2_wins", "matchWin", 3, "Win %d matches")
+				t("roo2_top3", "arenaTop3", 1, "Finish a free-for-all in the top three")
 			),
 			part(
-				t("roo3_headshots", "headshotElims", 5, "Get %d headshot eliminations"),
-				t("roo3_wins", "matchWin", 5, "Win %d matches"),
+				t("roo3_headshots", "headshotElims", 10, "Get %d headshot eliminations"),
+				t("roo3_stages", "stageKills", 10, "Get an elimination in %d stages"),
 				t("roo3_double", "multiElim", 1, "Get a double elimination", { level = 2 })
 			),
 		},
@@ -145,24 +163,30 @@ local SETS: { TaskSet } = {
 		reward = { coins = 500 },
 		parts = {
 			part(
-				t("con1_wins", "matchWin", 5, "Win %d matches"),
-				t("con1_elims", "elims", 30, "Get %d eliminations"),
+				t("con1_duels", "matchPlay", 3, "Finish %d duels", { duel = true }),
 				t(
-					"con1_powerL2",
+					"con1_dockyard",
+					"mapElims",
+					30,
+					"Get %d eliminations on Dockyard",
+					{ map = "Dockyard" }
+				),
+				t(
+					"con1_powerL3",
 					"powerLevel",
 					1,
-					"Take a power to level 2 in a match",
-					{ level = 2 }
+					"Take a power to level 3 in a match",
+					{ level = 3 }
 				)
 			),
 			part(
-				t("con2_noDeath", "roundNoDeath", 3, "Win %d rounds without dying"),
-				t("con2_double", "multiElim", 2, "Get %d double eliminations", { level = 2 }),
-				t("con2_glitchWin", "glitchWin", 1, "Win a match after picking a Glitched power")
+				t("con2_noDeath", "roundNoDeath", 3, "Win %d duel rounds without dying"),
+				t("con2_double", "multiElim", 5, "Get %d double eliminations", { level = 2 }),
+				t("con2_teamWin", "teamWin", 2, "Win %d team deathmatches")
 			),
 			part(
 				t("con3_streak", "winStreak", 2, "Win %d matches in a row"),
-				t("con3_maps", "mapDistinct", 6, "Play on %d different maps"),
+				t("con3_powerKills", "powerKills", 10, "Get %d eliminations with a power"),
 				t("con3_wins2v2", "matchWin", 3, "Win %d 2v2s", { teamSize = 2 })
 			),
 		},
@@ -176,11 +200,17 @@ local SETS: { TaskSet } = {
 		parts = {
 			part(
 				t("due1_wins1v1", "matchWin", 5, "Win %d 1v1s", { teamSize = 1 }),
-				t("due1_elims", "elims", 60, "Get %d eliminations"),
-				t("due1_flawless", "matchFlawless", 1, "Win a match without losing a round")
+				t(
+					"due1_canyon",
+					"mapElims",
+					60,
+					"Get %d eliminations on Canyon",
+					{ map = "CanyonOutpost" }
+				),
+				t("due1_flawless", "matchFlawless", 1, "Win a duel without losing a round")
 			),
 			part(
-				t("due2_streak", "winStreak", 3, "Win %d matches in a row"),
+				t("due2_life", "lifeKills", 6, "Get %d eliminations in one life"),
 				t("due2_mapWins", "mapWinDistinct", 8, "Win on %d different maps"),
 				t("due2_allPowers", "powerDistinct", POWER_COUNT, "Use every power at least once")
 			),
@@ -189,7 +219,7 @@ local SETS: { TaskSet } = {
 				t(
 					"due3_secondary",
 					"elims",
-					10,
+					20,
 					"Get %d eliminations with your secondary",
 					{ slot = "Secondary" }
 				),
@@ -206,19 +236,19 @@ local SETS: { TaskSet } = {
 		parts = {
 			part(
 				t("vet1_wins", "matchWin", 15, "Win %d matches"),
-				t("vet1_headshots", "headshotElims", 25, "Get %d headshot eliminations"),
+				t("vet1_headshots", "headshotElims", 50, "Get %d headshot eliminations"),
 				t("vet1_level15", "level", 15, "Reach level %d")
 			),
 			part(
 				t("vet2_wins1v1", "matchWin", 5, "Win %d 1v1s", { teamSize = 1 }),
 				t("vet2_wins2v2", "matchWin", 5, "Win %d 2v2s", { teamSize = 2 }),
-				t("vet2_wins3v3", "matchWin", 5, "Win %d 3v3s", { teamSize = 3 })
+				t("vet2_top3", "arenaTop3", 10, "Finish %d free-for-alls in the top three")
 			),
 			part( -- four tasks (owner 2026-11-26)
-				t("vet3_noDeath", "roundNoDeath", 15, "Win %d rounds without dying"),
+				t("vet3_noDeath", "roundNoDeath", 15, "Win %d duel rounds without dying"),
 				t("vet3_level20", "level", 20, "Reach level %d"),
-				t("vet3_flawless", "matchFlawless", 3, "Win %d matches without losing a round"),
-				t("vet3_headshots", "headshotElims", 30, "Get %d headshot eliminations")
+				t("vet3_leaders", "leaderKills", 15, "Take the leader down %d times"),
+				t("vet3_headshots", "headshotElims", 60, "Get %d headshot eliminations")
 			),
 		},
 	},
@@ -230,8 +260,14 @@ local SETS: { TaskSet } = {
 		reward = { tickets = 1, coins = 1000, title = "Champion" },
 		parts = {
 			part(
-				t("cha1_elims", "elims", 150, "Get %d eliminations"),
-				t("cha1_streak", "winStreak", 5, "Win %d matches in a row"),
+				t(
+					"cha1_foundry",
+					"mapElims",
+					100,
+					"Get %d eliminations on Foundry",
+					{ map = "Foundry4" }
+				),
+				t("cha1_triples", "multiElim", 15, "Get %d triple eliminations", { level = 3 }),
 				t("cha1_wins", "matchWin", 20, "Win %d matches")
 			),
 			part(
@@ -242,12 +278,12 @@ local SETS: { TaskSet } = {
 					"Eliminate the whole enemy team alone in a 3v3 round",
 					{ teamSize = 3 }
 				),
-				t("cha2_flawless", "matchFlawless", 5, "Win %d matches without losing a round"),
+				t("cha2_flawless", "matchFlawless", 5, "Win %d duels without losing a round"),
 				t("cha2_wins1v1", "matchWin", 10, "Win %d 1v1s", { teamSize = 1 })
 			),
 			part(
 				t("cha3_wins", "matchWin", 30, "Win %d matches"),
-				t("cha3_elims", "elims", 300, "Get %d eliminations"),
+				t("cha3_elims", "elims", 500, "Get %d eliminations"),
 				t("cha3_level30", "level", 30, "Reach level %d")
 			),
 		},
@@ -268,10 +304,42 @@ return table.freeze({
 	MULTI_ELIM_WINDOW = 4, -- s between eliminations for a double / triple
 	POWER_COUNT = POWER_COUNT,
 	SETS = table.freeze(SETS),
-	-- Old task id → its replacement (2026-11-26: the weapon tiers left with the gun loadout), so a save's
-	-- progress on the old task carries over (TaskPath.clean).
-	RENAMED = table.freeze({
-		roo2_tierSweep = "roo2_bothGuns",
-		due3_sidearm = "due3_secondary",
-	} :: { [string]: string }),
+	-- A task that gave way to another in its place (2026-11-26: the weapon tiers left with the gun loadout; 2026-11-30:
+	-- the Path turned towards the arena). A save in the middle of that part keeps what it finished: `keep` carries the
+	-- old count over (the same counter), else the new task counts as done if the old one was (`target`: the old one's).
+	-- Its coins were paid then, so none are paid again (TaskPath.clean).
+	REPLACED = table.freeze({
+		roo2_tierSweep = { to = "roo2_bothGuns", target = 1, keep = true },
+		due3_sidearm = { to = "due3_secondary", target = 10, keep = true },
+		rec3_wins = { to = "rec3_arena", target = 2, keep = false },
+		roo1_play3v3 = { to = "roo1_life", target = 1, keep = false },
+		roo1_elims = { to = "roo1_bigArena", target = 15, keep = false },
+		roo2_wins = { to = "roo2_top3", target = 3, keep = false },
+		roo3_wins = { to = "roo3_stages", target = 5, keep = false },
+		con1_wins = { to = "con1_duels", target = 5, keep = false },
+		con1_elims = { to = "con1_dockyard", target = 30, keep = false },
+		con1_powerL2 = { to = "con1_powerL3", target = 1, keep = false },
+		con2_glitchWin = { to = "con2_teamWin", target = 1, keep = false },
+		con3_maps = { to = "con3_powerKills", target = 6, keep = false },
+		due1_elims = { to = "due1_canyon", target = 60, keep = false },
+		due2_streak = { to = "due2_life", target = 3, keep = false },
+		vet2_wins3v3 = { to = "vet2_top3", target = 5, keep = false },
+		vet3_flawless = { to = "vet3_leaders", target = 3, keep = false },
+		cha1_elims = { to = "cha1_foundry", target = 150, keep = false },
+		cha1_streak = { to = "cha1_triples", target = 5, keep = false },
+	} :: { [string]: { to: string, target: number, keep: boolean } }),
+	-- Tasks whose target went up (2026-11-30: the arena gives far more eliminations): a save that had finished the old
+	-- one stays finished, and is not paid again.
+	RAISED = table.freeze({
+		rec2_elims = 5,
+		rec3_elims = 10,
+		roo3_headshots = 5,
+		con2_double = 2,
+		due3_secondary = 10,
+		vet1_headshots = 25,
+		vet3_headshots = 30,
+		cha3_elims = 300,
+	} :: { [string]: number }),
+	-- Bumped whenever a target or a task changes: RAISED is applied once, to a save from before it (TaskPath `v`).
+	VERSION = 2,
 })
