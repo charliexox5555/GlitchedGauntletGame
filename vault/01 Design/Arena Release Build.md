@@ -113,3 +113,33 @@ In the arena: **Big Arena, Dockyard, Canyon, Foundry.** Not built yet, for the o
 - `gauntlet-vault` first; house rules in `CLAUDE.md`. Commit small steps on `main`, exact paths only, never `git add -A`; other people's edits in the tree stay theirs. Don't push or publish. Never show who is a bot. `AuthorityMode` stays Automatic. Never stop a Play session or close a Studio you didn't start: check the Studio state first, and wait if the other session is testing.
 - Each step: tested with two clients where people meet, phone / iPad / desktop captures for screens, duels and the practice lane still right, `stylua` and `selene` clean, the pure rules under `tools/checks`. A security review on every remote.
 - Update the plan, Code Map, INDEX, Home (own lines) and a playtest note as steps land. The owner saves the place after Studio edits: say when.
+
+## Build: as built (2026-12-01)
+§1 to §7 are built and Studio-tested ([playtest](../05%20Production/Playtests/2026-12-01%20Arena%20Release%20Build.md)); not published. Numbers are in `Config/Arena`, `Config/Economy`, `Config/Progression`, `Config/Loadout`, `Config/Tasks`, `Config/Onboarding`. What was decided while building (P, the owner can change each):
+
+- **Leaving takes your powers off every screen** (others' too), and a bot that comes back or gives up its seat likewise (before, the fire stayed on screen and burned nobody).
+- **A duel search runs on in the arena**: start it in the lobby, join the arena, the bar shows it under the clock. When it finds one you leave the arena at once (MATCH FOUND and the trip are the lobby's). That never costs a streak. There is no button to start a search from inside the arena.
+- **Only a party's leader takes the party along**; a member who walks in goes alone (being pulled out of the Shop by somebody else's step was worse).
+- **4V4 and 5V5 (SOON) are off the PLAY menu** to make room; the four duel queues stand in one row under the arena.
+- **The count on PLAY and the portal is everybody fighting**, bots too, and shows nothing during a vote or while nobody is in (both would tell).
+- **Team match sides:** whoever joins goes to a party member's side where it fits, else to the side with fewer people, else the losing one. Bots even the numbers, so a side is never short of fighters; "two short" counts people.
+- **The team card** has a chance of 0.5 in a vote after one without it, which comes to one vote in three (simulated: 33%).
+- **The streak with one other person** counts the same person at most three times a day, as duels do; with more people in it there is no such cap.
+- **Gun XP is kills only:** about 85 a match for the main gun, 757 an hour; a duel gives about 107, 860 an hour (kills, rounds, wins). Adding stages survived would have passed duels by half.
+- **The pass counts arena time as it is:** a full match is 6 of a tier's 10 minutes, so about 5 tiers an hour of arena. Duels give about half that. If the pass runs out too fast, scale it (`SeasonPass`).
+- **A match's free pack and the first-gun offer** come after match 1 of either kind; the offer stays until match 4 (2 before: the next arena match follows at once).
+- **A late joiner's place and team win pay in full** after a minute in it; a win for the streak and First Win needs half the match.
+
+### Income and prices (model, from Studio fights)
+A match is 360 s and about 397 s to the next one: 8.9 an hour. Bots' fights: 12 to 15 kills a fighter in six minutes.
+
+| Coins | Weak (6 kills) | Middle (13) | Strong (22) |
+|---|---|---|---|
+| a match | 47 | 72 | 100 |
+| an hour of matches | 420 | 640 | 890 |
+| a 45 min session, with First Win, login (286 a day on average) and level rewards | about 760 | about 1,050 | about 1,300 |
+
+- **The price table fits as proposed:** sidearm 1,000 to 1,500 = one session; Hornet to Lancer 1,800 to 2,700 = 1.7 to 2.6; Marksman 4,200 = 4; Scout, Spirit 5,000 = 5; Mauler 6,500 = 6; Deadeye 9,000 = 8.6. The whole set (40,200) is 38 middle sessions, about 25 with the task Path's 16,375 coins.
+- **The daily cap of 1,000 stays:** a middle player meets it after 1.6 hours of arena, a strong one after 1.1; two hours of arena would be 1,280 and 1,780. Raise it to 1,500 only if long sessions should pay more than login and tasks do.
+- **Not too cheap at that income:** Surge pack 900 (about one session), charm box 850, daily skins 1,000 / 2,500. **Duels** pay about 580 an hour, so the arena is slightly better paid.
+- **Free cases that are left (nothing changed, the owner decides):** the group reward (500 coins + Standard case). Season pass tiers have cases and goodie bags of their own. Coin packs 4 to 6 and the Starter Bundle add a case where paid random items are allowed.

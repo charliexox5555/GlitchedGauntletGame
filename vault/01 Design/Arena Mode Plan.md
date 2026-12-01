@@ -132,6 +132,8 @@ Top search results show no game called Draft Arena; Power Arena exists (a fighti
 No ads before step 4.
 
 ### What is left before it can be released (checked in the code 2026-11-30)
+**2026-12-01: points 1 to 4 are built** ([Release Build](Arena%20Release%20Build.md#build-as-built-2026-12-01)); 5 and 6 are the owner's. Team deathmatch and parties are in too.
+
 **Must:**
 1. A way in: JOIN ARENA in PLAY (today only the Studio F7 button) and the arena on by itself in public lobby servers (`MatchHost` starts it only in Studio with `ArenaTest`).
 2. Progress: XP, coins, gun XP, tasks, First Win and badges at the end of a match. Today an arena match pays nothing.
@@ -159,7 +161,7 @@ After step 2, two weeks or 300 Home players, whichever is later. Three of four: 
 - Settled (owner 2026-11-30): **the vote stays in the lobby.** Known cost: the lobby shows only real players: the bots' faces are on the vote cards, but their bodies are nowhere. Somebody who looks for the winner they just lost to won't find them.
 
 ## 18. Step 1 as built (2026-11-30)
-Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%20Tech/Code%20Map.md) (ArenaService row). Tests and numbers: [Arena First Playable](../05%20Production/Playtests/2026-11-30%20Arena%20First%20Playable.md).
+(Since 2026-12-01 in every public lobby server, `Config/Release.ARENA_OPEN`; the Studio door is gone.) Code: [Code Map](../04%20Tech/Code%20Map.md) (ArenaService row). Tests and numbers: [Arena First Playable](../05%20Production/Playtests/2026-11-30%20Arena%20First%20Playable.md).
 
 **Choices made while building (P, the owner can change each):**
 - **Powers refill on a respawn, and in between by kills or by time** (`Config/Arena POWER_KILLS`; third pass):

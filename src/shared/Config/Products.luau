@@ -137,7 +137,7 @@ Products.LIST = table.freeze({
 		-- owner 2026-11-27: the Lancer, a skin for it, a Standard Case, a Strike Box (charms) and
 		-- 1,500 coins (was 2 cases + 1,500 coins + 3 Tickets)
 		coins = 1500,
-		gun = "Bulldog", -- the Lancer (2,500 coins to unlock)
+		gun = "Bulldog", -- the Lancer (Config/Loadout PRICES)
 		starterSkin = table.freeze({ gun = "Bulldog", line = "Payload" }), -- Rare, in the game
 		skinCoins = 1000, -- instead of the skin when it's already owned
 		case = "CaseStandard",

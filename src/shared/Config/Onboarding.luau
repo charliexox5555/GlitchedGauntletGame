@@ -60,7 +60,7 @@ return table.freeze({
 	-- (KEEP sets its `bit` in `seen`, a bought gun ends it by itself) or `untilMatches` matches are played.
 	FIRST_UNLOCK = table.freeze({
 		fromMatches = 1,
-		untilMatches = 2,
+		untilMatches = 4, -- (2 until 2026-11-30: an arena match leads straight into the next one)
 		bit = 8,
 		text = "NEW GUN",
 		keep = "KEEP HAVOC",
