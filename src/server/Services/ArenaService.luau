@@ -158,6 +158,8 @@ local matchNo = 0
 local matchKey = "" -- names this match's payments
 local live = false
 local started = 0 -- os.clock() this match went live
+local liveStageTime = Config.STAGE_TIME
+local liveEndsAt = 0 -- server time shared by the match and the lobby
 local stage = 0
 local part: string? = nil -- of the intermission: "results" | "vote" | "load"
 local partEnds = 0
@@ -384,7 +386,7 @@ local function showDoor()
 		ArenaMapName = map.name,
 		ArenaCount = if n > 0 and part ~= "results" and part ~= "vote" then n else nil,
 		ArenaEndsAt = if live
-			then started + (serverNow() - os.clock()) + stageTime() * Config.STAGES
+			then liveEndsAt
 			elseif part == "results" then partEnds + Config.INTERMISSION.vote
 			else partEnds,
 	})
@@ -923,6 +925,7 @@ local function changeSides(f: Fighter)
 	end
 	f.side = short
 	wearTeam(f)
+	meet()
 	remote:FireClient(f.player, "Moved", nil)
 	balanceBots()
 	dirty = true
@@ -953,6 +956,9 @@ local function onDowned(humanoid: Humanoid)
 	end
 	-- after the hit's own listeners (onHit): whose elimination it was
 	task.defer(function()
+		if not live or not current(f, life) then
+			return
+		end
 		if not f.credited then
 			local root = body:FindFirstChild("HumanoidRootPart")
 			local arena = MapService.map()
@@ -969,9 +975,6 @@ local function onDowned(humanoid: Humanoid)
 					ArenaStats.simple(f.player, "Fall", 1, where())
 				end
 			end
-		end
-		if not current(f, life) then
-			return
 		end
 		changeSides(f)
 		if f.player then
@@ -1061,7 +1064,7 @@ local function onHit(
 		return nil
 	end
 	v.credited = true
-	local king = not teams() and ArenaRules.leader(ranked()) == v.id
+	local king = a.player ~= nil and not teams() and ArenaRules.leader(ranked()) == v.id
 	setKills(a, a.kills + 1)
 	countKill(a, sourceId, headshot == true, king)
 	if teams() and a.side > 0 then
@@ -1363,7 +1366,10 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 	end
 	local since = f.since
 	if since then
-		f.seconds += os.clock() - since
+		f.seconds += math.max(
+			math.min(os.clock(), started + liveStageTime * Config.STAGES) - since,
+			0
+		)
 		f.since = nil
 	end
 	local others: { number } = {}
@@ -1377,7 +1383,7 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 	local m: ArenaPay.Match = {
 		teams = teams(),
 		seconds = f.seconds,
-		length = stageTime() * Config.STAGES,
+		length = liveStageTime * Config.STAGES,
 		kills = f.kills,
 		assists = f.assists,
 		finished = finished,
@@ -1527,6 +1533,9 @@ local function onJoin(player: Player)
 	takeSide(f)
 	fighters[id] = f
 	wearTeam(f)
+	if live then
+		meet()
+	end
 	setBotLevel()
 	if stage > 0 then -- (the first one here: the match brings its bots with it)
 		balanceBots()
@@ -1558,7 +1567,6 @@ local function onLeave(player: Player)
 		dropPick(f)
 	end
 	if live then
-		meet()
 		payOut(f, false, 0, why)
 	end
 	fighters[f.id] = nil
@@ -1822,34 +1830,37 @@ local function runMatch()
 	live = true
 	part = nil
 	started = os.clock()
+	liveStageTime = stageTime()
+	local length = liveStageTime * Config.STAGES
+	liveEndsAt = serverNow() + length
 	for _, f in fighters do
 		if f.player then
 			f.since = started
 		end
 	end
 	MatchState.set("Round", matchNo)
-	setPhase("Live", stageTime() * Config.STAGES)
+	MatchState.set("EndsAt", liveEndsAt)
+	MatchState.set("Phase", "Live")
 	BotService.setFighting(people() > 0)
+	meet()
 	startStage(1)
-	local length = stageTime() * Config.STAGES
 	while Context.alive do
 		local elapsed = os.clock() - started
 		if elapsed >= length then
 			break
 		end
-		local n = ArenaRules.stageAt(elapsed, stageTime(), Config.STAGES)
+		local n = ArenaRules.stageAt(elapsed, liveStageTime, Config.STAGES)
 		if n ~= stage then
 			startStage(n)
 		end
 		checkIdle()
 		checkBodies()
-		meet()
 		stepTable()
 		task.wait(Config.POLL)
 	end
 end
 
--- Who has been in this match with whom (real people).
+-- Who has been in this match with whom (real people). Only the start, a join or a side change adds pairs.
 function meet()
 	for _, f in fighters do
 		if f.player then
@@ -2096,7 +2107,6 @@ end
 
 local function clearOut()
 	if live then -- (after an error in a match: what was played is paid, nobody loses a streak)
-		meet()
 		payEverybody("shutdown")
 	end
 	clearField()
@@ -2218,7 +2228,6 @@ function ArenaService.start()
 	game:BindToClose(function()
 		if Context.alive and live then
 			live = false
-			meet()
 			payEverybody("shutdown")
 			ProgressionService.waitForWrites(25)
 		end
