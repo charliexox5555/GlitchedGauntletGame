@@ -44,3 +44,11 @@ For whoever continues. Brief: [Arena Release Build](../01%20Design/Arena%20Relea
 - **Half done:** no implementation changes are pending. The next gameplay run should check the client presentation.
 - **Next:** run a fresh synced session, open Shop in the lobby and again after returning, then finish an arena match and vote. Force `ArenaMode = "tdm"` in Studio to check the outline from cover and at range.
 - **Untested:** in-game Shop activation and Daily claims after returning, a full vote window with the return cover up, and outline contrast during live matches.
+
+## Final Luau verification (2026-12-01)
+
+- **Done:** `94de5cd8` freezes the ballot at its deadline, keeps delayed bot votes tied to their ballot, and counts analytics only when a selection changes. First-time players retry within the original entry window if a voted match fills, with retries stopping on sit-out, a duel trip or timeout.
+- **Done:** all 590 source files compiled. StyLua, Selene, and the Rojo build passed. Standalone simulations covered ballot deadlines and duplicate votes, first-time seat retries, Shop login rendering and claim requests, duplicate payout after a simulated DataStore timeout, old Path saves, duel routing, arena roster continuity, TDM ally visibility, and analytics and admin replays.
+- **Half done:** live runtime verification. All simulated scenarios ran against Luau source with mocked engine services.
+- **Next:** repeat the prior owner playtest checks in a fresh synced run and confirm live event delivery in Creator Hub before interpreting the A/B data.
+- **Untested:** live teleports and DataStore writes, the full Studio arena-to-Shop interaction, GPU/audio behavior, and dashboard ingestion. The existing Studio output also retained two asset-loading warnings whose IDs were absent from the checked source and current asset properties.

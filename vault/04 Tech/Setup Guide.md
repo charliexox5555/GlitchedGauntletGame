@@ -45,8 +45,11 @@ Run source checks before sharing changes.
 ```powershell
 stylua --check src
 selene src
+lune run tools/checks/compile_src.luau
 rojo build default.project.json -o "$env:TEMP/gauntlet-check.rbxl"
 ```
+
+The compiler check walks every Luau source file and catches code-generation failures such as the local-register limit. Lune is pinned alongside the other tools in `rokit.toml`.
 
 - **Git.** Start with `git status --short --branch`, inspect `git diff` and `git diff --cached`, and use `git fetch origin` to refresh the remote refs when needed. Compare with `git log --left-right --oneline HEAD...origin/main`. Stage only the agreed paths. Coordinate integration of remote changes when there is local work. Use `git pull --ff-only` when a clean checkout can fast-forward. Push the intended commit or branch when agreed. CI checks formatting, lint and both code-only Rojo trees.
 - **Local playtest.** Lobby Studio logs the teleport payload in Output. In Match toggle `TestMode` under Workspace Properties → Attributes before Play. Set team size and map in `Config/AssetData/MatchSettings`. Clear `ForceMap` to exercise voting. Test real teleport in a published experience when release testing is authorized. [Studio settings](State%20Values%20and%20Asset%20Data.md#editing-active-assets)
