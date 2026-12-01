@@ -37,6 +37,7 @@ return table.freeze({
 	GUIDE = table.freeze({ goalFrom = 2, goalUntil = 10, holdMatches = 2, holdMax = 90 }),
 	-- Seconds a first-timer is covered at most while the arena is between two matches.
 	FIRST_WAIT_MAX = 60,
+	FIRST_ENTRY = table.freeze({ waitForLaneOrSeat = 40, retry = 3, poll = 0.1, ballotPoll = 0.25 }),
 
 	-- PLAY goes straight into the Beginner queue (no menu) while matches played is below this: the first match only.
 	-- The player presses it themselves (owner 2026-11-29: no auto-queue on arrival, so they learn where PLAY is);

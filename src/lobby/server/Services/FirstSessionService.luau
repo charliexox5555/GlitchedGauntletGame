@@ -22,6 +22,7 @@ local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Release = require(ReplicatedStorage.Shared.Config.Release)
 local ArenaDoorService = require(script.Parent.ArenaDoorService)
+local ArenaVoteService = require(script.Parent.ArenaVoteService)
 local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Telemetry = require(script.Parent.Parent.Telemetry)
@@ -75,41 +76,59 @@ local function save(player: Player, lesson: string)
 	end
 end
 
--- Somebody new waits this long for the lane to let go of them, or for a seat in a full arena.
-local FIRST_WAIT, FULL_AGAIN = 40, 3
-
 -- A new player into the arena. Between two matches they are down for the next one, behind a cover with the vote on it
 -- (client DuelLoadingController, Player attribute FirstWait).
 local function toArena(player: Player)
 	local startedWith = generation[player]
 	task.spawn(function()
-		local by = os.clock() + FIRST_WAIT
-		while player.Parent == Players and generation[player] == startedWith and os.clock() < by do
+		local E = OnbConfig.FIRST_ENTRY
+		local startedAt = os.clock()
+		local by = startedAt + E.waitForLaneOrSeat
+		local startingZone = PlayZone.get(player)
+		local fromLesson = if startingZone == "Match" then PlayZone.matchId(player) else nil
+		local function pending(): boolean
+			return player.Parent == Players
+				and generation[player] == startedWith
+				and not ArenaVoteService.declinedAfter(player, startedAt)
+		end
+		while pending() and os.clock() < by do
 			if PlayZone.get(player) ~= "Lobby" then
-				task.wait(0.1) -- (the practice lane is closing)
+				if not fromLesson or fromLesson ~= PlayZone.matchId(player) then
+					return -- the player deliberately went elsewhere
+				end
+				task.wait(E.poll) -- the practice lane is closing
 				continue
+			end
+			fromLesson = nil
+			local queue = StateValues.get(player, "QueueStatus")
+			if queue == "found" or queue == "teleporting" then
+				return
 			end
 			if not ArenaDoorService.enter(player, "first") then
-				task.wait(FULL_AGAIN)
+				task.wait(E.retry)
 				continue
 			end
-			if PlayZone.get(player) == "Lobby" then
-				player:SetAttribute("FirstWait", true)
-				local last = os.clock() + OnbConfig.FIRST_WAIT_MAX
-				while
-					player.Parent == Players
-					and generation[player] == startedWith
-					and PlayZone.get(player) == "Lobby"
-					and player:GetAttribute("ArenaIn") == true
-					and os.clock() < last
-				do
-					task.wait(0.25)
-				end
-				if player.Parent == Players and generation[player] == startedWith then
-					player:SetAttribute("FirstWait", nil)
-				end
+			if PlayZone.get(player) ~= "Lobby" then
+				return
 			end
-			return
+			player:SetAttribute("FirstWait", true)
+			local last = os.clock() + OnbConfig.FIRST_WAIT_MAX
+			while
+				pending()
+				and PlayZone.get(player) == "Lobby"
+				and player:GetAttribute(ArenaVoteService.IN) == true
+				and os.clock() < last
+			do
+				task.wait(E.ballotPoll)
+			end
+			if player.Parent == Players and generation[player] == startedWith then
+				player:SetAttribute("FirstWait", nil)
+			end
+			if not pending() or PlayZone.get(player) ~= "Lobby" then
+				return
+			end
+			-- The ballot can end without taking this player if every seat filled. Retry within the same entry window.
+			task.wait(E.retry)
 		end
 	end)
 end

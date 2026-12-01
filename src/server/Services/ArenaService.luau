@@ -1983,13 +1983,14 @@ end
 -- The bots vote like anybody else, over the vote's length.
 local function botVotes(options: { string }, seconds: number)
 	local B = Config.BOT_VOTE
+	local ballotId = matchNo
 	for _, f in fighters do
 		local info = if f.bot then BotService.infoOf(f.bot) else nil
 		if info and info.portraitUserId and rng:NextNumber() < B.chance then
 			local id, pick = f.id, options[rng:NextInteger(1, #options)]
 			task.delay(seconds * rng:NextNumber(B.from, B.to), function()
 				if Context.alive and fighters[id] then
-					ArenaVoteService.cast(id, info.portraitUserId, pick)
+					ArenaVoteService.cast(ballotId, id, info.portraitUserId, pick)
 				end
 			end)
 		end

@@ -81,21 +81,20 @@ local function numberOf(who: string): number
 	return n
 end
 
-local function cast(who: string, portrait: number?, map: string)
+local function accepting(b: Ballot): boolean
+	return b.winner == nil and workspace:GetServerTimeNow() < b.endsAt
+end
+
+local function cast(who: string, portrait: number?, map: string): boolean
 	local b = ballot
-	if
-		not b
-		or b.winner
-		or workspace:GetServerTimeNow() >= b.endsAt
-		or not table.find(b.options, map)
-	then
-		return
+	if not b or not accepting(b) or not table.find(b.options, map) then
+		return false
 	end
 	local id = numberOf(who)
 	for i, v in b.voters do
 		if v.id == id then
 			if v.map == map then
-				return
+				return false
 			end
 			table.remove(b.voters, i)
 			break
@@ -103,12 +102,13 @@ local function cast(who: string, portrait: number?, map: string)
 	end
 	table.insert(b.voters, { id = id, portrait = portrait, map = map })
 	publish()
+	return true
 end
 
 local function drop(who: string)
 	local b = ballot
 	local id = numbers[who]
-	if not b or b.winner or not id then
+	if not b or not accepting(b) or not id then
 		return
 	end
 	for i, v in b.voters do
@@ -141,6 +141,10 @@ function ArenaVoteService.declined(player: Player): boolean
 	return os.clock() - (declinedAt[player] or -math.huge) < Config.PARTY_AGAIN
 end
 
+function ArenaVoteService.declinedAfter(player: Player, startedAt: number): boolean
+	return (declinedAt[player] or -math.huge) > startedAt
+end
+
 function ArenaVoteService.withdraw(player: Player)
 	setIn(player, false)
 	drop("p" .. player.UserId)
@@ -167,8 +171,10 @@ function ArenaVoteService.open(id: number, options: { string }, seconds: number)
 end
 
 -- A vote from a fighter of the arena itself.
-function ArenaVoteService.cast(who: string, portrait: number?, map: string)
-	cast(who, portrait, map)
+function ArenaVoteService.cast(id: number, who: string, portrait: number?, map: string)
+	if ballot and ballot.id == id then
+		cast(who, portrait, map)
+	end
 end
 
 -- The vote is over: the map with the most votes (a tie, or no vote: one of those at random), shown to everybody.
@@ -176,6 +182,9 @@ function ArenaVoteService.close(): string?
 	local b = ballot
 	if not b then
 		return nil
+	end
+	if b.winner then
+		return b.winner
 	end
 	local counts: { [string]: number } = {}
 	local most = 0
@@ -271,29 +280,25 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown, ballo
 	end
 	local action = Validate.enum(actionArg, ACTIONS)
 	local b = ballot
-	if
-		not action
-		or not b
-		or b.winner
-		or ballotId ~= b.id
-		or workspace:GetServerTimeNow() >= b.endsAt
-		or not free(player)
-	then
+	if not action or not b or ballotId ~= b.id or not accepting(b) or not free(player) then
 		return
 	end
 	if action == "vote" then
 		local map = Validate.string(arg, 48)
 		if map and table.find(b.options, map) then
-			remote:FireClient(player, numberOf("p" .. player.UserId), b.id)
-			cast("p" .. player.UserId, player.UserId, map)
+			local who = "p" .. player.UserId
+			local changed = cast(who, player.UserId, map)
+			remote:FireClient(player, numberOf(who), b.id)
 			setIn(player, true)
-			arenaStats().voted(player, map)
+			if changed then
+				arenaStats().voted(player, map)
+			end
 		end
 	elseif typeof(arg) == "boolean" then
-		setIn(player, arg)
-		if not arg then
-			drop("p" .. player.UserId)
-			ArenaVoteService.decline(player)
+		if arg then
+			setIn(player, true)
+		else
+			ArenaVoteService.withdraw(player)
 		end
 	end
 end
