@@ -837,29 +837,6 @@ function QueueService.resetOnboarding(player: Player)
 	end
 end
 
--- Starts matchmaking from a Lobby V5 duel pad while the player is idle; returns true when searching.
-function QueueService.joinFromPad(player: Player, modeId: string): boolean
-	local info = Config.MODE_BY_ID[modeId]
-	if not info or not info.enabled then
-		return false
-	end
-	local s = states[player]
-	if not s or s.status ~= "idle" then
-		return false
-	end
-	join(player, info)
-	local after = states[player]
-	return after ~= nil and after.status == "searching" and after.mode == modeId
-end
-
--- Stops a pad-started matchmaking search if the player is still searching that mode.
-function QueueService.leaveFromPad(player: Player, modeId: string)
-	local s = states[player]
-	if s and s.status == "searching" and s.mode == modeId then
-		leave(player)
-	end
-end
-
 function QueueService.init()
 	queueEvent = LobbyNet.event("QueueEvent")
 	StateValues.set(LobbyNet.folder, "BotFillAfter", FILL_AFTER)

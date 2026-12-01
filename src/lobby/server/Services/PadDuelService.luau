@@ -2,7 +2,7 @@
 -- Each LobbyV5 queue bay has one pad (its `LobbyQueue`-tagged QueueZone) split
 -- in two halves (Square_A / Square_B): the halves are the two teams. When both halves hold teamSize real players
 -- from this server the pad counts down (Config.PAD.countdown) and QueueService launches a reserved-server duel.
--- Someone stepping off stops the count.
+-- An incomplete pad waits for players. The menu queue is a separate way to find a duel.
 -- The mode comes from the pad's `Mode` attribute or its bay's name (Bay_05_1v1).
 -- Server only: no remotes. Clients draw the pad's state from the pad model's attributes (PadDuelController):
 --   PadMode, PadNeed (players per side), PadA / PadB (on each half), PadStartsAt (server time, 0 = not counting).
@@ -38,8 +38,6 @@ type Pad = {
 }
 
 local pads: { [BasePart]: Pad } = {}
-local padQueued: { [Player]: string } = {}
-local stoodOnPad: { [Player]: BasePart } = {}
 
 local function modeOf(zone: BasePart): string?
 	local attr = zone:GetAttribute("Mode")
@@ -100,11 +98,7 @@ local function eligible(player: Player): BasePart?
 		return nil
 	end
 	local status = StateValues.get(player, "QueueStatus")
-	if
-		status ~= nil
-		and status ~= "idle"
-		and not (status == "searching" and padQueued[player] ~= nil)
-	then
+	if status ~= nil and status ~= "idle" then
 		return nil
 	end
 	local character = player.Character
@@ -145,31 +139,7 @@ local function publish(pad: Pad, startsAt: number)
 	pad.model:SetAttribute("PadStartsAt", startsAt)
 end
 
-local function clearPadQueue(players: { Player })
-	for _, p in players do
-		local queuedMode = padQueued[p]
-		if queuedMode then
-			padQueued[p] = nil
-			QueueService.leaveFromPad(p, queuedMode)
-		end
-	end
-end
-
 local function step()
-	-- Drop stale padQueued entries (cancelled via HUD, matched, teleported, or left the Lobby).
-	for p, mode in padQueued do
-		if p.Parent == Players and PlayZone.get(p) ~= "Lobby" then
-			padQueued[p] = nil
-			QueueService.leaveFromPad(p, mode) -- (walked off it into the arena or the range)
-		elseif
-			p.Parent ~= Players
-			or PlayZone.get(p) ~= "Lobby"
-			or StateValues.get(p, "QueueStatus") ~= "searching"
-		then
-			padQueued[p] = nil
-		end
-	end
-
 	-- Everyone counted once, on the first pad they stand on.
 	local roots: { [Player]: BasePart } = {}
 	for _, player in Players:GetPlayers() do
@@ -179,8 +149,6 @@ local function step()
 		end
 	end
 	local taken: { [Player]: boolean } = {}
-	local onZone: { [Player]: BasePart } = {}
-	local onMode: { [Player]: string } = {}
 	local now = os.clock()
 	for _, pad in pads do
 		if not pad.zone:IsDescendantOf(workspace) then
@@ -192,8 +160,6 @@ local function step()
 				local side = sideOf(pad, root.Position)
 				if side then
 					taken[player] = true
-					onZone[player] = pad.zone
-					onMode[player] = pad.mode
 					table.insert(sides[side], player)
 				end
 			end
@@ -207,26 +173,10 @@ local function step()
 		if not full then
 			pad.countFrom = nil
 			publish(pad, 0)
-			for _, sidePlayers in sides do
-				for _, p in sidePlayers do
-					if
-						stoodOnPad[p] ~= pad.zone
-						and StateValues.get(p, "QueueStatus") == "idle"
-					then
-						if QueueService.joinFromPad(p, pad.mode) then
-							padQueued[p] = pad.mode
-						end
-					end
-				end
-			end
 		elseif not pad.countFrom then
-			clearPadQueue(sides[1])
-			clearPadQueue(sides[2])
 			pad.countFrom = now
 			publish(pad, workspace:GetServerTimeNow() + Config.PAD.countdown)
 		elseif now - pad.countFrom >= Config.PAD.countdown then
-			clearPadQueue(sides[1])
-			clearPadQueue(sides[2])
 			pad.countFrom = nil
 			publish(pad, 0)
 			local teams = { table.clone(sides[1]), table.clone(sides[2]) }
@@ -235,15 +185,6 @@ local function step()
 			publish(pad, pad.model:GetAttribute("PadStartsAt") :: number)
 		end
 	end
-
-	-- Cancel matchmaking if a player steps off the pad that started it.
-	for p, mode in padQueued do
-		if onMode[p] ~= mode then
-			padQueued[p] = nil
-			QueueService.leaveFromPad(p, mode)
-		end
-	end
-	stoodOnPad = onZone
 end
 
 function PadDuelService.start()
@@ -256,10 +197,6 @@ function PadDuelService.start()
 		end
 		return
 	end
-	Players.PlayerRemoving:Connect(function(player: Player)
-		padQueued[player] = nil
-		stoodOnPad[player] = nil
-	end)
 	for _, zone in CollectionService:GetTagged(TAG) do
 		addPad(zone)
 	end
