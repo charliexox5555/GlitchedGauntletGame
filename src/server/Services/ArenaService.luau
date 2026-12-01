@@ -795,6 +795,16 @@ local function onHit(
 	end
 	if isUp(a) then
 		chargePowers(a, false)
+		if a.bot then
+			BotService.addReserve(a.bot, Config.KILL_AMMO_MAGS)
+		elseif a.player then
+			local own = gun ~= nil and WeaponService.getLoadout(a.player)[gun.slot] == sourceId
+			WeaponService.addReserve(
+				a.player,
+				if gun and own and gun.slot ~= "Melee" then gun.slot else "Primary",
+				Config.KILL_AMMO_MAGS
+			)
+		end
 	end
 	local assists: { number } = {}
 	for id, at in v.hurtBy do

@@ -43,7 +43,7 @@ Single spikes to 28 and 44 ms (map load, avatars) were not chased.
 
 ## Second pass (2026-11-30, night, after the owner's answers)
 - Dash used, two kills in one life: back, and not before; a respawn fills it. Sixteen knife kills: each victim one kill down, never below none, KNIFED shown; the strip, the skull on the slot and the cards looked at on 1080p. Nothing heals. A 1v1 to 3-0 with powers: `PER ROUND` on its cards, no arena pieces, no errors. ChatGPT's 22 icons are in and were looked at in the same runs.
-- **Seen: a long life runs out of bullets** (30 + 120 gone, NO AMMO), because ammo only refills on a respawn. Not changed: the owner decides.
+- **Seen: a long life runs out of bullets** (30 + 120 gone, NO AMMO), because ammo only refilled on a respawn. Now a kill puts one magazine into the reserve (owner): nine kills, 90 → 120 each time a magazine was missing, nothing past 120, the magazine untouched, client and server counts equal, no errors. Not tried: killing in the middle of a reload, a shotgun, a pistol kill.
 - Not run again: two clients, phone.
 
 ## Not tested

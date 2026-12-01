@@ -227,6 +227,8 @@ local function buildTicks(r: Ui, mag: number)
 	end
 end
 
+local gainUntil = 0 -- the reserve lights up until then (ammoGain)
+
 local function drawAmmo()
 	local r = ui
 	if not r then
@@ -253,7 +255,10 @@ local function drawAmmo()
 	local color = if ammoNow == 0 then RED elseif ammoNow <= ammoMag * LOW_AMMO then AMBER else WHITE
 	setNumber(r.mag, tostring(ammoNow), color)
 	r.size.Text = "/" .. (if ammoReserve == nil then "∞" else tostring(ammoReserve))
-	r.size.TextColor3 = if ammoReserve == 0 then RED else MUTED
+	r.size.TextColor3 = if ammoReserve == 0
+		then RED
+		elseif os.clock() < gainUntil then GOLD
+		else MUTED
 	buildTicks(r, ammoMag)
 	local tickColor = if color == WHITE then TEXT else color
 	if ammoMag <= MAX_TICKS then
@@ -465,6 +470,28 @@ local function showKills(s: any, on: boolean)
 	if skull then
 		skull.Visible = on
 	end
+end
+
+-- The reserve just grew (a kill in the arena): its number jumps and lights up for a moment.
+function BottomHud.ammoGain()
+	local r = ui
+	if not r then
+		return
+	end
+	gainUntil = os.clock() + 0.9
+	local found = r.size:FindFirstChild("Gain")
+	local pop: UIScale
+	if found and found:IsA("UIScale") then
+		pop = found
+	else
+		pop = Instance.new("UIScale")
+		pop.Name = "Gain"
+		pop.Parent = r.size
+	end
+	pop.Scale = 1.35
+	tween(pop, 0.36, { Scale = 1 })
+	drawAmmo()
+	task.delay(0.95, drawAmmo)
 end
 
 function BottomHud.setModsVisible(any: boolean)

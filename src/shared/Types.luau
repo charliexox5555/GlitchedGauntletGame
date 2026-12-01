@@ -211,6 +211,8 @@ export type WeaponState = {
 	seedBase: number, -- spread seeds come from this + the shot counter
 	shotIndex: number, -- last shot counter the server accepted
 	resync: boolean?, -- take shotIndex as it is, even if it's lower than yours
+	-- Only this much more reserve for these slots, everything else left to your own count (WeaponService.addReserve)
+	reserveAdd: { [Slot]: number }?,
 }
 
 export type HitConfirm = {

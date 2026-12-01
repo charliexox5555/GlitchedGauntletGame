@@ -76,6 +76,9 @@ return table.freeze({
 	-- also brings it back sooner). A respawn fills everything anyway. From `assistFrom` on, an assist counts as a kill.
 	POWER_KILLS = table.freeze({ 2, 1, 1 }),
 	POWER_ASSIST_FROM = 3,
+	-- Magazines a kill puts into the reserve of the gun that made it (a knife or a power: the primary), never past a full
+	-- reserve. The magazine in the gun is left as it is (owner 2026-11-30).
+	KILL_AMMO_MAGS = 1,
 
 	-- Kills in a row on this client's own screen (ArenaKillFx): the window, the words, the streak of one life.
 	MULTI = table.freeze({

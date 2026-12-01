@@ -18,6 +18,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BotsConfig = require(Shared.Config.Bots)
+local Ammo = require(Shared.Util.Ammo)
 local Combat = require(Shared.Config.Combat)
 local GunLoadout = require(Shared.GunLoadout)
 local Health = require(Shared.Health)
@@ -1611,6 +1612,16 @@ function BotService.refillOne(key: any)
 	local bot = byKey[key]
 	if bot then
 		BotMods.refill(bot)
+	end
+end
+
+-- Magazines into the reserve of the gun in a bot's hand (the arena: for a kill).
+function BotService.addReserve(key: any, mags: number)
+	local bot = byKey[key]
+	local s = bot and bot.gun.equipped and bot.gun.slots[bot.gun.equipped]
+	if s then
+		s.reserve =
+			math.min(s.reserve + math.floor(s.config.magSize * mags), Ammo.roundReserve(s.config))
 	end
 end
 

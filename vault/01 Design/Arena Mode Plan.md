@@ -24,6 +24,7 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 - **Most kills wins: a deathmatch, no points (D, 2026-11-30 evening).** Assists are shown and decide nothing. Falling off the map takes one kill away, never below none (P). A tie: whoever got there first wins.
 - The leader wears a crown everyone sees (P).
 - **A kill heals nothing (D, 2026-11-30 night).**
+- **A kill gives back ammo (D): one magazine into the reserve** of the gun that made it (a knife or a power: the primary), never past a full reserve; the magazine in the gun stays as it is (`KILL_AMMO_MAGS`).
 - **Killed with a knife: you lose one kill (D, 2026-11-30 night)**, never below none.
 - **Powers come back for kills (D the idea, P the numbers): a power that is used up is full again after 2 kills in the same life at level 1, 1 kill at level 2 and 3; at level 3 an assist counts too.** A respawn fills everything. No refill at a stage's start any more.
 - Respawn 3 s, or as long as the power pick takes, 8 s at most. Spawn away from enemies and out of their sight; 1.5 s shield that ends when you shoot.

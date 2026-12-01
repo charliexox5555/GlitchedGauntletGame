@@ -1604,6 +1604,20 @@ local function onWeaponState(state: Types.WeaponState)
 	if typeof(state) ~= "table" or typeof(state.slots) ~= "table" then
 		return
 	end
+	local more = state.reserveAdd
+	if typeof(more) == "table" then
+		for slot, add in more do
+			local existing = slots[slot]
+			if existing and existing.reserve ~= nil and typeof(add) == "number" and add > 0 then
+				existing.reserve += add
+				if slot == equipped then
+					BottomHud.ammoGain()
+				end
+			end
+		end
+		updateHudWeapon()
+		return
+	end
 	if typeof(state.seedBase) == "number" then
 		seedBase = state.seedBase
 	end

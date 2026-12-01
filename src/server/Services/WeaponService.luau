@@ -541,6 +541,28 @@ function WeaponService.refill(player: Player)
 	sendState(player)
 end
 
+-- `mags` magazines more in one gun's reserve (the arena: for a kill), never past a full one. The magazine stays as it is.
+-- Sent as a difference: the player's own count of a magazine being fired or reloaded keeps leading.
+function WeaponService.addReserve(player: Player, slot: Slot, mags: number)
+	local state = states[player]
+	local s = state and state.slots[slot]
+	if not state or not s or s.reserve == nil then
+		return
+	end
+	local add = math.min(
+		math.floor(s.config.magSize * mags),
+		math.max(Ammo.roundReserve(s.config) - s.reserve, 0)
+	)
+	if add <= 0 then
+		return
+	end
+	s.reserve += add
+	local message = snapshot(state)
+	message.reserveAdd = { [slot] = add } :: { [Slot]: number }
+	Net.event("WeaponState"):FireClient(player, message)
+	publishAmmo(player, state)
+end
+
 -- Remote handlers --------------------------------------------------------------
 
 -- lihfolk-ignore: remote-unvalidated-args (slot is checked with isSlot below)
