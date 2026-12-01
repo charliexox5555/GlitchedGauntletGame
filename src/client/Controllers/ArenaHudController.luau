@@ -35,6 +35,7 @@ local SpectateController = require(script.Parent.SpectateController)
 local TopBarController = require(script.Parent.TopBarController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
+local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
 local ArenaFinale = require(script.Parent.Parent.Util.ArenaFinale)
 local ArenaKillFx = require(script.Parent.Parent.Util.ArenaKillFx)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
@@ -230,6 +231,7 @@ local function startTopBar()
 	local hintLabel = need(hint, "Label") :: TextLabel
 	local hintWhen = need(hint, "When") :: TextLabel
 	local timerPop = need(timer, "Pop") :: UIScale
+	ArenaArt.set(need(hint, "Picture") :: ImageLabel, "PowerReady")
 	local sides = { need(bar, "Left") :: Frame, need(bar, "Right") :: Frame }
 	local template = need(need(UiRoot.templates(), "Arena"), "Card") :: Frame
 	local home = root.Position
@@ -245,6 +247,7 @@ local function startTopBar()
 		local pop = need(cell, "Pop") :: UIScale
 		pop.Scale = 0.6
 		tween(pop, 0.3, { Scale = 1 })
+		ArenaArt.crown(need(holder, "Crown"))
 		return {
 			holder = holder,
 			cell = cell,
@@ -470,6 +473,7 @@ local function startRespawn()
 	local coveredSettings: ScreenGui? = nil
 
 	gui.Enabled = false
+	local titlePicture = need(title, "Picture") :: ImageLabel
 	local function fill(k: any, picking: boolean, entering: boolean)
 		local known = k ~= nil
 		cell.Visible, team.Visible, cap.Visible = known, known, known
@@ -479,6 +483,9 @@ local function startRespawn()
 			(gap :: Frame).Visible = known
 		end
 		title.Visible = not known
+		if not known then
+			ArenaArt.set(titlePicture, if entering then "PowerReady" else "Eliminated")
+		end
 		titleLabel.Text = if entering and not picking
 			then "JOINING"
 			elseif entering then "PICK A POWER"
@@ -580,6 +587,7 @@ local function startWorld()
 	crown.Position = UDim2.fromScale(0.5, 0.5)
 	crown.Size = UDim2.fromScale(1, 1)
 	crown.Visible = true
+	ArenaArt.crown(crown)
 	crown.Parent = board
 	board.Parent = player:WaitForChild("PlayerGui")
 
@@ -659,6 +667,13 @@ local function startResults()
 	local shownPart: string? = nil
 	gui.Enabled = false
 
+	ArenaArt.crown(need(headline, "Crown"))
+	ArenaArt.set(need(page, "Rays") :: ImageLabel, "WinnerRays")
+	for place = 1, Config.TOP_FACES do
+		local block = need(need(three, "Place" .. place), "Block")
+		local number = need(block, "Place") :: TextLabel
+		number.Visible = not ArenaArt.set(need(block, "Badge") :: ImageLabel, "Place" .. place)
+	end
 	local left = false
 	UiMotion.button(leave, need(leaveFace, "Pop") :: UIScale, function()
 		if not left then
@@ -759,7 +774,8 @@ local function startResults()
 			-- the results come in over the last pose of the winners' cutscene (ArenaFinale says when)
 			gui.Enabled = shownNow == "vote"
 			if was == "results" then
-				ArenaFinale.stop()
+				ArenaFinale.stop() -- (it puts the cursor away)
+				CameraController.setCursorVisible(shownNow ~= nil)
 			end
 			if (was == nil) ~= (shownNow == nil) then
 				CameraController.setCursorVisible(shownNow ~= nil)

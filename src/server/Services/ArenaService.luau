@@ -86,6 +86,8 @@ type Fighter = {
 	credited: boolean, -- this life's end was somebody's elimination
 	retiring: boolean, -- a bot that leaves on its next death
 	ready: boolean, -- their screens are up
+	waited: boolean, -- their own avatar was already waited for once
+	offSince: number?, -- os.clock() they were first seen on a body that isn't theirs
 	leftAt: number,
 	activeAt: number,
 	seenAt: CFrame?,
@@ -420,16 +422,18 @@ local function spawnPerson(f: Fighter, life: number)
 			pcall(player.RequestStreamAroundAsync, player, spot.Position, STREAM_WAIT)
 		end)
 		player.ReplicationFocus = nil
-		local body = CharacterService.spawnBody(
-			player,
-			at,
-			MatchConfig.ARENA_SPAWN.ownWait,
-			function(new)
-				mark(f, new, at)
-			end
-		)
-		if not body then
+		local waitFor = if f.waited then 0 else MatchConfig.ARENA_SPAWN.ownWait
+		f.waited = true
+		local body = CharacterService.spawnBody(player, at, waitFor, function(new)
+			mark(f, new, at)
+		end, function(): boolean
+			return current(f, life) and live and player.Parent == PlayersService
+		end)
+		if not body and current(f, life) and live then
 			local ok, err = pcall(CharacterService.loadCharacter, player, false)
+			if not current(f, life) then
+				return
+			end
 			body = player.Character
 			if ok and body then
 				body:PivotTo(at)
@@ -472,6 +476,7 @@ local function spawnPerson(f: Fighter, life: number)
 	end
 end
 
+-- Once: false when no body came in time (spawnFighter tries again).
 local function spawnBotBody(f: Fighter, life: number)
 	local spot = chooseSpot(f)
 	if not spot or not f.bot then
@@ -489,7 +494,7 @@ local function spawnBotBody(f: Fighter, life: number)
 		end
 		body = BotService.modelOf(f.bot)
 	end
-	if not body or not current(f, life) then
+	if not body or body == before or not body.Parent or not current(f, life) then
 		return
 	end
 	local guns = DraftService.seat(f.key).botGuns
@@ -500,13 +505,32 @@ end
 
 local function spawnFighter(f: Fighter, life: number)
 	if f.bot then
-		spawnBotBody(f, life)
+		while current(f, life) and live and f.state ~= "up" do
+			spawnBotBody(f, life)
+			task.wait(0.5)
+		end
 	else
 		spawnPerson(f, life)
 	end
 end
 
 -- Picks ----------------------------------------------------------------------------------
+
+-- The open pick's card goes on, and the pick is spent.
+local function landPick(f: Fighter): string?
+	local certain = DraftService.seat(f.key).glitchReason == "underdog"
+	local id = DraftService.closeOne(f.key)
+	if id then
+		f.taken += 1
+		if certain then
+			f.glitchDue = false
+		end
+		giveKit(f)
+		publishOwed(f)
+		dirty = true
+	end
+	return id
+end
 
 -- One pick, start to end: cards dealt, locked in or the clock out, the power in its slot. Returns when it is over.
 local function runPick(f: Fighter, life: number): boolean
@@ -527,9 +551,6 @@ local function runPick(f: Fighter, life: number): boolean
 		return false
 	end
 	local seat = DraftService.seat(f.key)
-	if certain and seat.glitchReason == "underdog" then
-		f.glitchDue = false
-	end
 	if f.bot then
 		BotService.draft(f.bot, seat, nil)
 		task.wait(between(Config.BOT.pick))
@@ -547,14 +568,7 @@ local function runPick(f: Fighter, life: number): boolean
 	if not current(f, life) then
 		return false -- (whoever ended this flow closed the pick)
 	end
-	local id = DraftService.closeOne(f.key)
-	if id then
-		f.taken += 1
-		giveKit(f)
-		publishOwed(f)
-		dirty = true
-	end
-	return id ~= nil
+	return landPick(f) ~= nil
 end
 
 local function dropPick(f: Fighter)
@@ -680,10 +694,13 @@ local function onDowned(humanoid: Humanoid)
 		end
 		if f.retiring then
 			task.wait(Config.RESPAWN)
-			if current(f, life) then
+			if not current(f, life) then
+				return
+			elseif f.retiring then
 				removeBot(f)
+				return
 			end
-			return
+			-- (somebody left meanwhile: it stays)
 		end
 		comeBack(f, life)
 	end)
@@ -776,6 +793,8 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		credited = false,
 		retiring = false,
 		ready = false,
+		waited = false,
+		offSince = nil,
 		leftAt = -math.huge,
 		activeAt = os.clock(),
 		seenAt = nil,
@@ -834,6 +853,7 @@ function removeBot(f: Fighter)
 	DraftService.forget(f.key)
 	fighters[f.id] = nil
 	if f.bot then
+		BotService.releaseLook(f.bot)
 		BotService.remove(f.bot)
 	end
 	dirty = true
@@ -934,7 +954,9 @@ local function onJoin(player: Player)
 	fighters[id] = f
 	StateValues.set(player, Teams.ATTRIBUTE, f.team)
 	setBotLevel()
-	balanceBots()
+	if stage > 0 then -- (the first one here: the match brings its bots with it)
+		balanceBots()
+	end
 	BotService.setFighting(live)
 	enter(f)
 	dirty = true
@@ -954,7 +976,12 @@ local function onLeave(player: Player)
 		return
 	end
 	f.life += 1
-	dropPick(f)
+	-- cards that were open are taken as they stand: walking out and back in never deals them again
+	if live and DraftService.seat(f.key).solo then
+		landPick(f)
+	else
+		dropPick(f)
+	end
 	fighters[f.id] = nil
 	f.player = nil
 	f.body = nil
@@ -1064,6 +1091,33 @@ local function checkIdle()
 	end
 end
 
+-- A body this arena didn't make (Roblox finishing an old load) replaced a fighter's, or theirs is gone: a new one.
+local OFF_FOR = 0.5
+local function checkBodies()
+	local now = os.clock()
+	for _, f in fighters do
+		local player = f.player
+		if not player or f.state ~= "up" then
+			f.offSince = nil
+			continue
+		end
+		local body = f.body
+		if body and body.Parent and player.Character == body then
+			f.offSince = nil
+			continue
+		end
+		local since = f.offSince or now
+		f.offSince = since
+		if now - since >= OFF_FOR then
+			f.offSince = nil
+			f.life += 1
+			f.state = "down"
+			HealthLog.problem("arena body replaced", player, Context.id)
+			task.spawn(spawnFighter, f, f.life)
+		end
+	end
+end
+
 -- The match ------------------------------------------------------------------------------------
 
 -- The next match's map, empty table and first cards. `stayed`: whoever is here.
@@ -1155,6 +1209,7 @@ local function runMatch()
 			startStage(n)
 		end
 		checkIdle()
+		checkBodies()
 		stepTable()
 		task.wait(Config.POLL)
 	end
@@ -1280,6 +1335,22 @@ local function clearOut()
 	end
 	BotService.clear()
 	table.clear(kept)
+	-- (after an error: whoever is here comes in again with the next match)
+	for _, f in fighters do
+		f.life += 1
+		f.state = "entering"
+		f.body = nil
+		dropPick(f)
+		local player = f.player
+		if player then
+			setLocked(player, true)
+			local body = player.Character
+			if body then
+				player.Character = nil
+				body:Destroy()
+			end
+		end
+	end
 	live = false
 	part = nil
 	results = {}
@@ -1341,6 +1412,14 @@ function ArenaService.start()
 			f.activeAt = os.clock()
 		end
 	end))
+	BotService.onFired(function(key: any)
+		for _, f in fighters do
+			if f.bot == key then
+				dropShield(f)
+				break
+			end
+		end
+	end)
 	ModService.onUsed(function(player: Player)
 		local f = fighters["p" .. player.UserId]
 		if f then

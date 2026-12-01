@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ArenaConfig = require(RS.Shared.Config.Arena)
+local ArenaIcons = require(RS.Shared.Config.ArenaIcons)
 local Net = require(RS.Shared.Net)
 local PlayZone = require(RS.Shared.PlayZone)
 local UiMotion = require(RS.Shared.UiMotion)
@@ -114,6 +115,22 @@ function MatchSettingsButton.start()
 					count += 1
 				end
 				button.Size = UDim2.fromOffset(btnSize, btnSize)
+				local drawn = button:FindFirstChild("Glyph", true)
+				if drawn and drawn:IsA("GuiObject") and ArenaIcons.Leave ~= "" then
+					-- the picture instead of the one drawn with frames
+					local picture = drawn.Parent and drawn.Parent:FindFirstChild("Icon")
+					if not picture then
+						local made = Instance.new("ImageLabel")
+						made.Name = "Icon"
+						made.AnchorPoint = Vector2.new(0.5, 0.5)
+						made.Position = UDim2.fromScale(0.5, 0.5)
+						made.BackgroundTransparency = 1
+						made.ScaleType = Enum.ScaleType.Fit
+						made.Image = ArenaIcons.Leave
+						made.Parent = drawn.Parent
+					end
+					drawn.Visible = false
+				end
 				local icon = button:FindFirstChild("Icon", true)
 				if icon and icon:IsA("ImageLabel") then
 					local iconSize = math.round(btnSize * 26 / 44)
@@ -245,7 +262,8 @@ function MatchSettingsButton.start()
 		local function hook(a: Instance)
 			if a:IsA("InputAction") and a.Name == "RangeLeave" then
 				a.Pressed:Connect(function()
-					if Router.current() == nil then
+					-- (the arena leaves by its button: L and D-pad left are too easy to press in a fight)
+					if Router.current() == nil and PlayZone.get(player) == "Range" then
 						leaveRange()
 					end
 				end)

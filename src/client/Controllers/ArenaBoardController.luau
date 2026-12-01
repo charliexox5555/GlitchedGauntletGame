@@ -18,6 +18,7 @@ local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 
 local DraftController = require(script.Parent.DraftController)
+local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
@@ -58,6 +59,7 @@ local function addRow(s: State, place: number, line: ArenaState.Row, leader: str
 	number.Text = tostring(place)
 	local crown = child(body, "Crown") :: Frame
 	crown.Visible = line.id == leader
+	ArenaArt.crown(crown)
 	local mark = child(body, "Mine") :: Frame
 	mark.Visible = mine
 	local cell = child(body, "Cell") :: Frame

@@ -23,8 +23,8 @@ local NAVY, NAVY_HI, CARD = hex("262629"), hex("39393C"), hex("2B2B2F")
 local SILVER, BRONZE = hex("C9D2DE"), hex("D9935A")
 local CAP_R = "rbxassetid://130377997107460"
 local SHADOW = "rbxassetid://121253415859134"
--- Pictures (vault/02 Art/Handoff - Arena Icons.md). "" draws the stand-in made of frames.
-local ICON = { crown = "" }
+-- Pictures come from Shared/Config/ArenaIcons at run time (Util/ArenaArt): every "Picture" / "Medal" / "Badge" slot here
+-- is hidden until its id is in.
 local CENTRE = Vector2.new(0.5, 0.5)
 
 local function make(class: string, props: { [string]: any }, parent: Instance?): any
@@ -81,32 +81,29 @@ local T = make("Folder", { Name = "Arena" }, Templates)
 -- The crown: a base and three points, flat gold -----------------------------------------------
 local crown = make("Frame", { Name = "Crown", AnchorPoint = CENTRE, Size = UDim2.fromOffset(26, 20), BackgroundTransparency = 1, ZIndex = 8 }, T)
 make("UIAspectRatioConstraint", { AspectRatio = 1.3 }, crown)
-if ICON.crown ~= "" then
-	make("ImageLabel", { Name = "Picture", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = ICON.crown, ScaleType = Enum.ScaleType.Fit, ZIndex = 8 }, crown)
-else
-	make("Frame", {
-		Name = "Base",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.fromScale(0.82, 0.36),
+make("ImageLabel", { Name = "Picture", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 8, Visible = false }, crown)
+make("Frame", {
+	Name = "Base",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.fromScale(0.5, 1),
+	Size = UDim2.fromScale(0.82, 0.36),
+	BackgroundColor3 = GOLD,
+	BorderSizePixel = 0,
+	ZIndex = 8,
+}, crown)
+for i, x in { 0.16, 0.5, 0.84 } do
+	local mid = i == 2
+	make("UIAspectRatioConstraint", {}, make("Frame", {
+		Name = "Point" .. i,
+		AnchorPoint = CENTRE,
+		Position = UDim2.fromScale(x, if mid then 0.46 else 0.54),
+		Size = UDim2.fromScale(1, if mid then 0.62 else 0.46),
+		SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		Rotation = 45,
 		BackgroundColor3 = GOLD,
 		BorderSizePixel = 0,
 		ZIndex = 8,
-	}, crown)
-	for i, x in { 0.16, 0.5, 0.84 } do
-		local mid = i == 2
-		make("UIAspectRatioConstraint", {}, make("Frame", {
-			Name = "Point" .. i,
-			AnchorPoint = CENTRE,
-			Position = UDim2.fromScale(x, if mid then 0.46 else 0.54),
-			Size = UDim2.fromScale(1, if mid then 0.62 else 0.46),
-			SizeConstraint = Enum.SizeConstraint.RelativeYY,
-			Rotation = 45,
-			BackgroundColor3 = GOLD,
-			BorderSizePixel = 0,
-			ZIndex = 8,
-		}, crown))
-	end
+	}, crown))
 end
 
 -- Top bar ---------------------------------------------------------------------------------------
@@ -150,6 +147,7 @@ make("UICorner", { CornerRadius = UDim.new(0, 6) }, hint)
 make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }, hint)
 list(hint, 8)
 make("UIScale", { Name = "Pop" }, hint)
+make("ImageLabel", { Name = "Picture", LayoutOrder = 0, Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Visible = false }, hint)
 text(hint, "Label", "POWER READY", 15, GOLD, { LayoutOrder = 1 })
 text(hint, "When", "ON RESPAWN", 15, MUTED, { LayoutOrder = 2, FontFace = BOLD })
 topBar.Parent = Match
@@ -221,6 +219,8 @@ strip.Team.Kicker.Text = "ELIMINATED BY"
 -- the way in has nobody to name
 local title = make("Frame", { Name = "Title", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 72), BackgroundTransparency = 1, LayoutOrder = -1, Visible = false }, strip)
 make("UIPadding", { PaddingLeft = UDim.new(0, 26), PaddingRight = UDim.new(0, 26) }, title)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }, title)
+make("ImageLabel", { Name = "Picture", Size = UDim2.fromOffset(44, 44), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Visible = false }, title)
 text(title, "Label", "PICK A POWER", 28, WHITE, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) })
 local count = make("Frame", { Name = "Count", Size = UDim2.fromOffset(112, 72), BackgroundColor3 = NAVY_HI, BorderSizePixel = 0, LayoutOrder = 999 }, strip)
 text(count, "Value", "3", 34, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), AutomaticSize = Enum.AutomaticSize.X })
@@ -340,6 +340,17 @@ for order, name in { "SlashL", "", "SlashR" } do
 end
 text(word, "Label", "DOUBLE", 46, WHITE, { LayoutOrder = 2, Size = UDim2.fromOffset(0, 56) })
 make("UIStroke", { Color = hex("06080C"), Thickness = 2.5, Transparency = 0.25 }, word.Label)
+make("ImageLabel", {
+	Name = "Medal",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 0.632, -34),
+	Size = UDim2.fromOffset(128, 128),
+	BackgroundTransparency = 1,
+	ScaleType = Enum.ScaleType.Fit,
+	ImageTransparency = 1,
+	Visible = false,
+}, kc)
+make("UIScale", { Name = "Pop" }, kc.Medal)
 -- the lead changing hands: a strip under the top bar
 local lead = make("CanvasGroup", {
 	Name = "Lead",
@@ -412,6 +423,16 @@ local page = make("Frame", { Name = "Results", Size = UDim2.fromScale(1, 1), Bac
 -- the headline: a crown, who won, with how many
 local headline = make("CanvasGroup", { Name = "Headline", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 34), Size = UDim2.fromOffset(1300, 170), BackgroundTransparency = 1 }, page)
 make("UIScale", { Name = "Pop" }, headline)
+make("ImageLabel", {
+	Name = "Rays",
+	AnchorPoint = CENTRE,
+	Position = UDim2.new(0.5, 0, 0, 100),
+	Size = UDim2.fromOffset(1100, 420),
+	BackgroundTransparency = 1,
+	ScaleType = Enum.ScaleType.Fit,
+	ZIndex = 0,
+	Visible = false,
+}, page)
 local bigCrown = crown:Clone()
 bigCrown.Size = UDim2.fromOffset(70, 54)
 bigCrown.Position = UDim2.new(0.5, 0, 0, 32)
@@ -437,6 +458,7 @@ for _, spec in { { 1, 0.5, 460, 118, GOLD }, { 2, 0.155, 390, 96, SILVER }, { 3,
 	make("UIScale", { Name = "Pop" }, f)
 	local block = make("Frame", { Name = "Block", Size = UDim2.fromOffset(h * 0.72, h), BackgroundColor3 = color, BorderSizePixel = 0 }, f)
 	text(block, "Place", tostring(place), if place == 1 then 54 else 42, INK, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5) })
+	make("ImageLabel", { Name = "Badge", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.86), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 5, Visible = false }, block)
 	make("ImageLabel", { Name = "Cap", Position = UDim2.fromOffset(h * 0.72, 0), Size = UDim2.fromOffset(h * 0.34, h), BackgroundTransparency = 1, Image = CAP_R, ImageColor3 = color, ZIndex = 2 }, f)
 	local portrait = make("ImageLabel", {
 		Name = "Portrait",

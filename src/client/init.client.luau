@@ -285,6 +285,10 @@ local function stop()
 			if controllers then
 				if wasArmed then
 					require(controllers.MatchEndController).stop()
+					local util = old:FindFirstChild("Util")
+					if util then
+						require(util.ArenaFinale).stop() -- left from the arena's results
+					end
 					require(controllers.TouchController).stop()
 				end
 				require(controllers.AudioController).stop()

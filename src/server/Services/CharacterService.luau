@@ -226,11 +226,15 @@ function CharacterService.spawnBody(
 	player: Player,
 	at: CFrame,
 	waitFor: number,
-	mark: ((body: Model) -> ())?
+	mark: ((body: Model) -> ())?,
+	still: (() -> boolean)? -- asked after the wait: false makes no body (they left, or another spawn took over)
 ): Model?
 	local deadline = os.clock() + waitFor
 	while not ownBodies[player] and os.clock() < deadline and player.Parent == Players do
 		task.wait()
+	end
+	if still and not still() then
+		return nil
 	end
 	local source = ownBodies[player] or plainBody
 	if not source or player.Parent ~= Players then

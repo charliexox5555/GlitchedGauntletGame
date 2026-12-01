@@ -406,6 +406,19 @@ function Identity.poolStatus(): (number, number, number)
 	return readyCount, friendAttempts + backupAttempts, pendingFriends
 end
 
+-- One look back in the pool.
+function Identity.release(userId: number?)
+	if userId == nil then
+		return
+	end
+	used[userId] = nil
+	for model in storedUses do
+		if model:GetAttribute("BackupUserId") == userId then
+			storedUses[model] = nil
+		end
+	end
+end
+
 function Identity.releaseLooks()
 	table.clear(used)
 	table.clear(storedUses)

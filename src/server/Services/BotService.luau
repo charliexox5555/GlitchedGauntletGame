@@ -1110,6 +1110,8 @@ local function watchdog(bot: Bot, now: number)
 	w.anchor, w.anchorAt, w.turnSince = pos, now, nil
 end
 
+local firedHook: ((key: any) -> ())? = nil -- BotService.onFired
+
 local function think(bot: Bot, now: number)
 	Brain.think(bot, worldFor(bot), now)
 end
@@ -1199,6 +1201,9 @@ local function step(dt: number)
 			if head then
 				hearShot(model, head.Position)
 			end
+			if firedHook then
+				firedHook(bot.key)
+			end
 		end
 	end
 	if STUDIO and #bots > 0 then
@@ -1262,6 +1267,19 @@ function BotService.setLevel(level: number)
 			bot.level, bot.baseProfile, bot.profile = at, nextProfile, nextProfile
 			StateValues.set(bot.seat, "Difficulty", name)
 		end
+	end
+end
+
+-- Told when a bot fires (the arena: its spawn shield ends).
+function BotService.onFired(fn: (key: any) -> ())
+	firedHook = fn
+end
+
+-- A bot that leaves for good gives its look back (the arena's bots come and go for hours).
+function BotService.releaseLook(key: any)
+	local bot = byKey[key]
+	if bot then
+		Identity.release(bot.portraitUserId)
 	end
 end
 

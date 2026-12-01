@@ -19,6 +19,7 @@ local UiMotion = require(ReplicatedStorage.Shared.UiMotion)
 local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 local VfxTextures = require(ReplicatedStorage.Shared.Config.VfxTextures)
 
+local ArenaArt = require(script.Parent.ArenaArt)
 local ArenaState = require(script.Parent.ArenaState)
 local UiSound = require(script.Parent.UiSound)
 local WaitGui = require(script.Parent.WaitGui)
@@ -43,6 +44,8 @@ local EDGE_FADE = 0.45
 local WORD_HOLD = 1.15
 local LEAD_HOLD = 1.8
 local REDUCED_SHARDS = 5
+local MEDAL: { [string]: string } =
+	{ DOUBLE = "Double", TRIPLE = "Triple", QUAD = "Quad", RAMPAGE = "Rampage" }
 
 type Screen = {
 	edges: { Frame },
@@ -50,6 +53,8 @@ type Screen = {
 	wordPop: UIScale,
 	wordLabel: TextLabel,
 	slashes: { ImageLabel },
+	medal: ImageLabel,
+	medalPop: UIScale,
 	lead: CanvasGroup,
 	leadPop: UIScale,
 	leadLabel: TextLabel,
@@ -253,13 +258,21 @@ local function flashEdges(color: Color3, peak: number)
 end
 
 -- The word slams in over the kill pop, the slashes run out from it, and it goes.
-local function showWord(text: string, color: Color3, big: boolean)
+local function showWord(text: string, color: Color3, big: boolean, medal: string)
 	local s = screen
 	if not s then
 		return
 	end
 	wordToken += 1
 	local token = wordToken
+	-- its medal, once the pictures are in
+	if ArenaArt.set(s.medal, medal) then
+		s.medal.ImageTransparency = 0
+		s.medal.Rotation = -14
+		s.medalPop.Scale = 2
+		tween(s.medal, 0.3, { Rotation = 0 }, Enum.EasingStyle.Back)
+		tween(s.medalPop, 0.14, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end
 	s.wordLabel.Text = text
 	s.wordLabel.TextColor3 = color
 	s.word.Visible = true
@@ -281,9 +294,11 @@ local function showWord(text: string, color: Color3, big: boolean)
 			return
 		end
 		tween(s.word, 0.2, { GroupTransparency = 1 })
+		tween(s.medal, 0.2, { ImageTransparency = 1 })
 		task.delay(0.21, function()
 			if token == wordToken then
 				s.word.Visible = false
+				s.medal.Visible = false
 			end
 		end)
 	end)
@@ -348,13 +363,13 @@ local function onKill(victim: Model)
 	)
 	local word = ArenaRules.multiName(chain, Config.MULTI.names)
 	if king then
-		showWord("LEADER DOWN", GOLD, true)
+		showWord("LEADER DOWN", GOLD, true, "LeaderDown")
 		UiSound.play("RoundWon")
 	elseif word ~= "" then
-		showWord(word, if chain >= 3 then GOLD else WHITE, chain >= 4)
+		showWord(word, if chain >= 3 then GOLD else WHITE, chain >= 4, MEDAL[word] or "")
 		UiSound.play("Score", 0.9 + 0.12 * math.min(chain, 5))
 	elseif table.find(Config.STREAK, lifeKills) then
-		showWord(`{lifeKills} IN A ROW`, GOLD, false)
+		showWord(`{lifeKills} IN A ROW`, GOLD, false, "Streak")
 		UiSound.play("Score", 1.1)
 	end
 end
@@ -386,12 +401,15 @@ function ArenaKillFx.start()
 	local canvas = need(gui, "Canvas") :: Frame
 	local word = need(canvas, "Word") :: CanvasGroup
 	local lead = need(canvas, "Lead") :: CanvasGroup
+	ArenaArt.crown(need(need(lead, "Block"), "Crown"))
 	screen = {
 		edges = { need(gui, "EdgeLeft") :: Frame, need(gui, "EdgeRight") :: Frame },
 		word = word,
 		wordPop = need(word, "Pop") :: UIScale,
 		wordLabel = need(word, "Label") :: TextLabel,
 		slashes = { need(word, "SlashL") :: ImageLabel, need(word, "SlashR") :: ImageLabel },
+		medal = need(canvas, "Medal") :: ImageLabel,
+		medalPop = need(need(canvas, "Medal"), "Pop") :: UIScale,
 		lead = lead,
 		leadPop = need(lead, "Pop") :: UIScale,
 		leadLabel = need(need(lead, "Text"), "Label") :: TextLabel,
