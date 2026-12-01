@@ -32,7 +32,42 @@ Phone figures are estimates until measured in step 2.
    - State: 12 segment lamps = people or the clock; vote = iris half shut; load = shut.
    - Phone: 11 rings + 12 blades moving, about 10k tris. Cheap. Risk: closest to a portal seen before, and the owner turned down a vault door once.
 
+## Built (2026-12-01): The Deck
+`Workspace.LobbyV5.Shell.Duels.ArenaGate` (268 parts), placed by `tools/studio/lobby_v5/BuildArenaGate.luau` (sent with `upload_build.py`, kit in `ServerStorage.V5Kit.ArenaPortalKit`). Front face at z -1704, opening 16.5 x 21.5 leaning 12 degrees.
+
+- **Out of the way:** Bay_04_1v1, Bay_05_1v1, gantry Line_0 and the middle bollard are in `ServerStorage.V5Retired` with their tags off. Six bays stay.
+- **Model** (`tools/blender/arena_portal/gate.py`, live Blender): each piece is shells united (manifold solver), cut, then a one-segment bevel, split by material. Every piece 1 shell, 0 non-manifold edges. Triangles: Gate 3,988, Leaf 774 (x8, no bevel), Card 2,384 (x5), Mini 540 (x5), feet and brace 1,228: 26.7k in all.
+- **Parts:** platform, road, kerbs, rails and colliders, two girders into the rock, knee braces on the longer runway span, chevrons from the tunnel, an ARENA sign and a two-line status plate hung like the bays' signs.
+- **Walk-in part:** `Door`, tagged `ArenaPortal`, 4.6 to 7 studs inside the gate; a wall behind it keeps anybody from falling.
+
+**`LobbyClient/Controllers/ArenaPortalFx`:**
+
+| | What happens |
+|---|---|
+| Idle | a riffle runs down eight card frames (roll, sway, a pulse of light), five outlines are drawn in, three drifting sheets at three depths (beams), cards drawn in from the room, the fan breathes, loose cards turn over to another power |
+| Near (46 to 15 studs) | the stack squares up and comes closer, the riffle and the floor arrows quicken, the fan opens, loose cards make way and face you, the hum comes up |
+| Live, or nobody in yet | open down to the live map's slanted picture; plate "12 PLAYING" / mode in turn, map and clock ("OPEN NOW" when empty) |
+| Vote | the end card comes half way up, the maps flip by, the light runs outward; plate "MAP VOTE", "JOIN NEXT 0:09" |
+| Load (people in) | the end card stands close behind the mouth; plate "STARTING" |
+| Arena off | the end card shuts the mouth |
+| Walk in | from 3 studs before the gate, only moving in: six card frames riffle past the screen edges and the last covers it at 0.44 s, over the loading cover, then off it in 0.18 s. No camera move. Refused: lifts after 1.7 s. During a vote the gate answers but the screen stays yours |
+
+- **Low** (Optimized VFX, or graphics 1 to 3): 30 Hz, three outlines, three loose cards, two sheets, the outer fan cards hidden, half the particles. **Reduced motion:** nothing moves, the walk-in is a 0.2 s fade. Studio switches on Workspace: `PortalLow`, `PortalStill`.
+- **Sound:** AmbHum (real recording), the draft's own CardIn cue five times climbing, then Open. No whoosh of its own.
+- **Server:** nothing added; the join is `ArenaDoorService` (release session). No remotes here.
+
+**Measured** (Studio on the owner's PC, from 30 studs): +64 draw calls and +28.6k triangles in full, +48 and +21.6k in low; whole frame 4.17 ms with and without it. 41 CFrames a frame in one BulkMoveTo. **Not measured on a phone.**
+
+**Tested:** live, vote and load faked by attributes; empty arena real; two real walk-ins through to the arena (cards 0.45 s, then zone, then cover); stream-out and back; low; reduced motion; no console errors. **Not tested:** a real phone, two clients, a refused join (arena full), a real map vote.
+
+Captures (`Arena Portal/`): ![spawn](Arena%20Portal/01_spawn.jpg) ![deck](Arena%20Portal/02_deck.jpg) ![close](Arena%20Portal/03_close.jpg) ![side](Arena%20Portal/04_side.jpg) ![vote](Arena%20Portal/05_vote.jpg) ![shut](Arena%20Portal/06_shut.jpg) ![low and still](Arena%20Portal/07_low_still.jpg)
+(02 has the fan before its last fit; 05 and 06 are the pass before.)
+
+**Open:** the hub still says DUELS over the way here (gateway badge and the wall screen); the loading cover says LOADING DUEL for the arena too; the hall is dark next to the hub.
+
 ## Source
-- `tools/blender/arena_portal/concepts.py` (block-outs, live Blender), `boards.py` (the boards); `concepts/ArenaPortal_Concepts.blend`.
-- The spawn pictures lay the render on a real Studio capture; the big pictures use a stand-in room, so the rock and light are not the lobby's.
-- The owner's VFX Library plugin isn't in the Studio MCP's plugin list; ask for it to be opened before the effects pass.
+- `tools/blender/arena_portal/gate.py` → `art-source/lobby/ArenaPortal/ArenaPortal.blend`, `art-source/lobby/Exports/ArenaPortal.fbx` (asset 95851763974683). Textures `tools/vfx/make_portal_vfx.py` → `art-source/vfx/portal/`, ids in `Config/VfxTextures` (PORTAL_*).
+- The FBX import turns the model half round: the build script's frame `Gf` puts it back (x = world -x, z = into the chasm).
+- Exact booleans dropped parts of the gate without an error; the MANIFOLD solver didn't. Check shells and non-manifold edges after every union.
+- Concept block-outs: `tools/blender/arena_portal/concepts.py`, `boards.py`; `concepts/ArenaPortal_Concepts.blend`. The spawn pictures lay the render on a real Studio capture.
+- The owner's VFX Library plugin isn't in the Studio MCP's plugin list, so its textures were not looked at.
