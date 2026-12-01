@@ -31,6 +31,7 @@ local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local TestMode = require(ReplicatedStorage.Shared.TestMode)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local UiSound = require(script.Parent.Parent.Util.UiSound)
 local UiMotion = require(game:GetService("ReplicatedStorage").Shared.UiMotion) -- the one motion module (lobby + match)
@@ -245,6 +246,42 @@ local function freeHalfWidth(
 		end
 	end
 	return math.max(math.min(cx - left, right - cx), 0)
+end
+
+-- The arena's bar (Controllers/ArenaHudController) sits in the same row by the same rules as this one: the scale it
+-- gets there, its spot (dropped under Roblox's buttons when the row is too tight) and where it ends (screen px).
+function TopBarController.place(
+	gui: ScreenGui,
+	rowHome: UDim2,
+	natural: number,
+	width: number
+): (number, UDim2, number)
+	local size = gui.AbsoluteSize
+	local origin = gui.AbsolutePosition + GuiService:GetGuiInset()
+	local screenWidth = GuiService:GetInsetArea(Enum.ScreenInsets.None).Width
+	local cx = origin.X + size.X / 2
+	local boxes = neighbours(gui.Parent or gui, screenWidth)
+	local function fitAt(top: number): number
+		local half = freeHalfWidth(boxes, cx, top, top + BAR_HEIGHT * natural, screenWidth)
+		return math.min(natural, 2 * half / width)
+	end
+	local rowTop = origin.Y + rowHome.Y.Scale * size.Y + rowHome.Y.Offset
+	local scale, spot = fitAt(rowTop), rowHome
+	local inset = GuiService.TopbarInset
+	if
+		(scale < natural * ROW_KEEP or BAR_HEIGHT * scale < ROW_MIN_PX)
+		and inset.Height > 0
+		and inset.Max.Y + DROP_GAP > rowTop
+	then
+		local dropTop = inset.Max.Y + DROP_GAP
+		local dropped = fitAt(dropTop)
+		if dropped > scale then
+			scale = dropped
+			spot = UDim2.new(rowHome.X.Scale, rowHome.X.Offset, 0, dropTop - origin.Y)
+		end
+	end
+	local foot = math.round(origin.Y + spot.Y.Scale * size.Y + spot.Y.Offset + BAR_HEIGHT * scale)
+	return scale, spot, foot
 end
 
 -- The bar's screen. The map vote shows the bar before anyone spawns (and
@@ -558,6 +595,7 @@ function TopBarController.start()
 			and phase ~= "Waiting"
 			and not TestMode.isOn()
 			and MatchState.get("Mode") ~= LessonConfig.MODE -- the practice lane has no score or clock
+			and not ArenaState.on() -- (Controllers/ArenaHudController has its own)
 		-- Over the map vote's screen (it covers every other HUD).
 		gui.DisplayOrder = if phase == "Vote" then VOTE_ORDER else baseOrder
 		if not root.Visible then

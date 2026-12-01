@@ -67,6 +67,7 @@ export type View = {
 	focus: boolean?,
 	ownedGuns: { GunView }?,
 	gunSlot: string?,
+	noEnemy: boolean?, -- the arena: no enemy side, no row of its powers
 }
 
 export type Handlers = {
@@ -305,6 +306,12 @@ local function fitCanvas(s: State)
 		if root.Visible and typeof(foot) == "number" then
 			top = math.max(top, foot + PHONE.barGap)
 		end
+	end
+	-- the arena: under its respawn strip (Controllers/ArenaHudController)
+	local strip = s.gui.Parent and s.gui.Parent:FindFirstChild("ArenaRespawn")
+	local stripFoot = strip and strip:GetAttribute("BarFoot")
+	if strip and strip:IsA("ScreenGui") and strip.Enabled and typeof(stripFoot) == "number" then
+		top = math.max(top, stripFoot + PHONE.barGap)
 	end
 	local bottom = s.gui.AbsoluteSize.Y - math.max(0, full.Max.Y - safe.Max.Y) - 8
 	if right <= left or bottom <= top then
@@ -970,11 +977,12 @@ function DraftScreen.show(view: View, handlers: Handlers)
 	if isPhone() then
 		layoutPhone(s, inUse, hasSwapBar)
 		fillEnemy(s, view.enemy)
+		s.enemyRow.Visible = s.enemyRow.Visible and not view.noEnemy
 		return
 	end
 	placeHint(s, UDim2.new(0.5, 0, 0.5, 405), Vector2.new(1180, 38), 20)
 	s.hint.TextXAlignment = Enum.TextXAlignment.Center
-	s.enemyRow.Visible = true
+	s.enemyRow.Visible = not view.noEnemy
 	s.swapBar.AnchorPoint = Vector2.new(0.5, 0)
 	s.swapBar.Position = UDim2.new(0.5, 0, 0.5, SWAP.top)
 	s.swapBar.Size = UDim2.fromOffset(COL_W * 3 + 56, SWAP.titleH + 4 + SWAP.chip.Y)

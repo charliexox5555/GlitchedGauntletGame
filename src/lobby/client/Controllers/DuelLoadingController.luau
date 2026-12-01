@@ -19,6 +19,8 @@ local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local LoadingLayout =
 	require(ReplicatedFirst:WaitForChild("Loading"):WaitForChild("LoadingLayout") :: ModuleScript)
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
+
 local DuelLoadingController = {}
 
 local player = Players.LocalPlayer
@@ -164,6 +166,12 @@ local function showDuel(matchId: string)
 		local phase = MatchState.phase()
 		if phase == "Vote" then
 			return true
+		end
+		if matchId == ArenaConfig.ID then
+			-- the arena shows itself from above until this player has a body in it (ArenaHudController)
+			local matches = workspace:FindFirstChild("Matches")
+			local world = matches and matches:FindFirstChild(matchId)
+			return world ~= nil and world:FindFirstChildOfClass("Model") ~= nil
 		end
 		if phase == nil or phase == "Waiting" then
 			return false

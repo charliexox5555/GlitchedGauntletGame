@@ -23,6 +23,8 @@ local Mods = require(ReplicatedStorage.Shared.Mods)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
+local ArenaBoardController = require(script.Parent.ArenaBoardController)
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
 
@@ -231,8 +233,8 @@ end
 
 local function setOpen(on: boolean)
 	local s = state
-	if not s or open == on then
-		return
+	if not s or open == on or (on and ArenaState.on()) then
+		return -- (the arena has its own list: ArenaBoardController)
 	end
 	open = on
 	openGen += 1
@@ -317,6 +319,10 @@ end
 
 -- Touch: the touch screen's scoreboard button, held like Tab.
 function ScoreboardController.setHeld(on: boolean)
+	if ArenaState.on() then
+		ArenaBoardController.setHeld(on)
+		return
+	end
 	if on then
 		local phase = MatchState.phase()
 		if phase ~= "MatchEnd" and phase ~= "Waiting" and phase ~= "Vote" then

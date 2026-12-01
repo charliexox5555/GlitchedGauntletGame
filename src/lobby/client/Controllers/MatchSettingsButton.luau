@@ -10,6 +10,8 @@ local RS = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local ArenaConfig = require(RS.Shared.Config.Arena)
+local Net = require(RS.Shared.Net)
 local PlayZone = require(RS.Shared.PlayZone)
 local UiMotion = require(RS.Shared.UiMotion)
 local UiLayout = require(RS.Shared.UiLayout)
@@ -54,8 +56,17 @@ local function touchRowEnd(playerGui: Instance): GuiObject?
 	return last
 end
 
+-- The arena: in and out any time (Services/ArenaService).
+local function inArena(): boolean
+	return PlayZone.get(player) == "Match" and PlayZone.matchId(player) == ArenaConfig.ID
+end
+
 -- Back to the lobby from the range (a menu open closes first).
 local function leaveRange()
+	if inArena() then
+		Net.event("Arena"):FireServer("Leave")
+		return
+	end
 	if PlayZone.get(player) ~= "Range" or UserInputService:GetFocusedTextBox() ~= nil then
 		return
 	end
@@ -98,7 +109,7 @@ function MatchSettingsButton.start()
 		for _, name in { "Leave", "Settings" } do
 			local button = bar:FindFirstChild(name)
 			if button and button:IsA("GuiButton") then
-				button.Visible = name ~= "Leave" or inRange
+				button.Visible = name ~= "Leave" or inRange or inArena()
 				if button.Visible then
 					count += 1
 				end

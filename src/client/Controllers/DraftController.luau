@@ -120,6 +120,25 @@ local function setOpen(value: boolean)
 	DraftScreen.setOpen(value)
 end
 
+-- The arena: this pick is mine alone, open on its own clock whatever the match's phase is (DraftService.dealOne).
+local SOLO_GRACE = 1.5 -- seconds past its clock the server's word may take
+local function soloOpen(): boolean
+	local o = offer
+	return o ~= nil
+		and o.solo == true
+		and workspace:GetServerTimeNow() < o.endsAt + SOLO_GRACE
+		and StateValues.get(player, "DraftLocked") ~= true
+end
+
+-- Seconds left to pick.
+local function pickLeft(): number
+	local o = offer
+	if o and o.solo then
+		return math.max(o.endsAt - workspace:GetServerTimeNow(), 0)
+	end
+	return MatchState.timeLeft()
+end
+
 local function nothingToPick(o: MatchState.DraftOffer): boolean
 	return #o.abilities == 0 and #(o.upgrades or {}) == 0
 end
@@ -191,7 +210,7 @@ local function statLine(id: string, from: string, to: string): string
 	return table.concat(lines, " · ")
 end
 
-local function chargesText(id: string): string
+local function chargesText(id: string, solo: boolean?): string
 	local stats = Mods.stats(id, "L1")
 	if not stats then
 		return ""
@@ -206,7 +225,7 @@ local function chargesText(id: string): string
 			number(cooldown)
 		)
 	end
-	return string.format("%d PER ROUND", charges)
+	return string.format(if solo then "%d PER LIFE" else "%d PER ROUND", charges)
 end
 
 -- A card's short name for the hint ("Recon", "Stim · Quick Stims").
@@ -232,7 +251,7 @@ local function hintText(): (string, Color3)
 		return "", C.textSecondary
 	end
 	if locked then
-		return "Locked in. Waiting for the other players.", C.ready
+		return if o.solo then "Locked in." else "Locked in. Waiting for the other players.", C.ready
 	end
 	local touch = compact
 	-- a controller gets its own buttons (owner 2026-11-26: it said keyboard keys on a controller)
@@ -274,7 +293,7 @@ local function hintText(): (string, Color3)
 			else "Pick a card (or Q / E / T), then LOCK IN (Enter).",
 			C.textSecondary
 	end
-	local left = MatchState.timeLeft()
+	local left = pickLeft()
 	if left <= URGENT and left > 0 then
 		-- What the server gives you if the clock runs out (DraftService.close).
 		local gun = selectedGun or o.guns[1]
@@ -327,8 +346,14 @@ local function updateHint()
 		return
 	end
 	local text, color = hintText()
-	if compact and offer and not locked and MatchState.get("Mode") ~= LessonConfig.MODE then
-		local left = math.max(0, math.ceil(MatchState.timeLeft()))
+	if
+		compact
+		and offer
+		and not offer.solo -- (its clock is on the strip above)
+		and not locked
+		and MatchState.get("Mode") ~= LessonConfig.MODE
+	then
+		local left = math.max(0, math.ceil(pickLeft()))
 		text = string.format("%d:%02d  ·  %s", left // 60, left % 60, text)
 	end
 	if text ~= shownHint then
@@ -500,8 +525,16 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 	local columns: { DraftScreen.ColumnView } = {}
 	local free = firstFree(o)
 	local newShown = 0
-	for slot = 1, ModsConfig.SLOTS do
-		local owned = o.kit[slot] or ""
+	-- A row of new powers (the arena's first picks): one per column whatever is in that slot, and a Glitched card in
+	-- the last column when one turned up.
+	local ups = o.upgrades or {}
+	local row = o.solo == true
+		and free ~= nil
+		and #o.abilities > 0
+		and (#ups == 0 or (#ups == 1 and string.sub(ups[1].level, 1, 1) == "G"))
+	for column = 1, ModsConfig.SLOTS do
+		local slot = if row and column > #o.abilities and ups[1] then ups[1].slot else column
+		local owned = if row and column <= #o.abilities then "" else o.kit[slot] or ""
 		local level = (o.levels or {})[slot] or ""
 		local col: DraftScreen.ColumnView = {}
 		if owned == "" then
@@ -519,7 +552,7 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 					color = Theme.ROLE[def.role] or C.ally,
 					art = Theme.CARD_ART[id] or "",
 					note = if string.sub(l1Note, -1) == "." then l1Note else l1Note .. ".",
-					charges = chargesText(id),
+					charges = chargesText(id, o.solo),
 					trial = o.trialAbilities ~= nil and table.find(o.trialAbilities, id) ~= nil,
 				}
 			end
@@ -548,7 +581,8 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 			end
 			if #paths > 0 then
 				col.paths = paths
-			elseif not o.focus then -- focus (onboarding): nothing to pick here, the column hides
+				col.keySlot = slot
+			elseif not o.focus and not row then -- focus (onboarding): nothing to pick here, the column hides
 				local pathName = if def then (def.paths :: any)[string.sub(level, 1, 1)] else nil
 				col.maxed = {
 					icon = if def then def.icon else "",
@@ -561,7 +595,7 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 				}
 			end
 		end
-		columns[slot] = col
+		columns[column] = col
 	end
 	local enemy: { DraftScreen.EnemyView } = {}
 	for _, entry in o.enemyKit do
@@ -592,6 +626,7 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 		focus = o.focus,
 		ownedGuns = ownedGuns,
 		gunSlot = o.gunSlot,
+		noEnemy = o.solo,
 	}
 end
 
@@ -712,6 +747,15 @@ end
 -- phase did were shut for good. Owner 2026-11-29: "my picks ... does not load up".)
 local function syncVisibility()
 	local phase = MatchState.phase()
+	if offer and offer.solo then
+		if not soloOpen() then
+			offer = nil
+			setOpen(false)
+		elseif not isOpen and not locked and DraftScreen.active() then
+			showScreen(offer)
+		end
+		return
+	end
 	if phase ~= "Draft" and os.clock() - offerAt > EARLY then
 		offer = nil -- that pick is over
 		if phase == "Vote" or phase == "Waiting" or phase == "MatchEnd" then
@@ -728,8 +772,14 @@ end
 
 -- A pick running with no cards for its round (a lost or early message, a late start): ask for them.
 local function askForCards()
-	local round = MatchState.get("Round")
-	if MatchState.phase() ~= "Draft" or typeof(round) ~= "number" or offerRound == round then
+	local solo = StateValues.get(player, "ArenaPick")
+	local mine = typeof(solo) == "number" and solo > 0
+	local round = if mine then solo else MatchState.get("Round")
+	if
+		(MatchState.phase() ~= "Draft" and not mine)
+		or typeof(round) ~= "number"
+		or offerRound == round
+	then
 		pickSince = nil
 		return
 	end
@@ -745,6 +795,10 @@ end
 
 function DraftController.isOpen(): boolean
 	return isOpen
+end
+
+function DraftController.timeLeft(): number
+	return pickLeft()
 end
 
 function DraftController.start()
@@ -766,6 +820,12 @@ function DraftController.start()
 		if offerRound == o.round and (offer ~= nil or locked) then
 			return -- these cards again (asked for while they were on their way): the pick goes on as it is
 		end
+		if o.solo then
+			if o.endsAt > workspace:GetServerTimeNow() then
+				show(o)
+			end
+			return
+		end
 		if
 			o.endsAt > workspace:GetServerTimeNow()
 			or (MatchState.phase() == "Draft" and o.round == round)
@@ -785,6 +845,9 @@ function DraftController.start()
 			task.wait(0.25)
 			if isOpen then
 				updateHint()
+			end
+			if offer and offer.solo then
+				syncVisibility() -- its own clock ran out
 			end
 			askForCards()
 		end

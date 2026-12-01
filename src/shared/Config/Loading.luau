@@ -52,7 +52,12 @@ return table.freeze({
 	backdrop = table.freeze({
 		order = 7,
 		fadeOut = 0.45,
-		watching = table.freeze({ Live = true, SuddenDeath = true, RoundEnd = true }) :: { [string]: boolean },
+		watching = table.freeze({
+			Live = true,
+			SuddenDeath = true,
+			RoundEnd = true,
+			Intermission = true,
+		}) :: { [string]: boolean },
 	}),
 	-- The vote's pictures are on this device before the vote starts (its clock waits for the ready signal), at most:
 	picturesWait = 4,

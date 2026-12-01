@@ -31,6 +31,7 @@ local Mods = require(ReplicatedStorage.Shared.Mods)
 local Accuracy = require(ReplicatedStorage.Shared.Util.Accuracy)
 local Ease = require(ReplicatedStorage.Shared.Util.Ease)
 local Fighters = require(ReplicatedStorage.Shared.Util.Fighters)
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local GunSounds = require(ReplicatedStorage.Shared.Config.GunSounds)
 local Juice = require(ReplicatedStorage.Shared.Config.Juice)
@@ -330,11 +331,11 @@ local function fighterView(holder: Instance): DeathScreen.Fighter
 	}
 end
 
--- Desktop: who killed you, with what, and their HP left.
-local function showKilledBy()
+-- Who killed you, with what, and their HP left (nil: the zone, a fall, your own Molly).
+local function killedByView(): DeathScreen.KilledBy?
 	local k = killer
 	if not k or k == player or k == myBody then
-		return -- the zone, a fall, your own Molly
+		return nil
 	end
 	local view = fighterView(k) :: any
 	local def = Mods.def(killedWith)
@@ -345,7 +346,19 @@ local function showKilledBy()
 	view.head = killedHead
 	local body: Model? = if k:IsA("Player") then k.Character elseif k:IsA("Model") then k else nil
 	view.hp = if body and alive(body) then Health.get(humanoidOf(body)) else nil
-	DeathScreen.killedBy(view)
+	return view
+end
+
+-- The arena's respawn strip (Controllers/ArenaHudController) says it there.
+function SpectateController.killedBy(): DeathScreen.KilledBy?
+	return killedByView()
+end
+
+local function showKilledBy()
+	local view = killedByView()
+	if view and not ArenaState.on() then
+		DeathScreen.killedBy(view)
+	end
 end
 
 -- The Studio-built spectate bar (DeathScreen) on every device; the old
@@ -1292,7 +1305,13 @@ local function tick()
 	local phase = MatchState.phase()
 	if
 		mode ~= "Off"
-		and (phase == "MatchEnd" or phase == "Waiting" or phase == "Vote" or phase == "Replay")
+		and (
+			phase == "MatchEnd"
+			or phase == "Waiting"
+			or phase == "Vote"
+			or phase == "Replay"
+			or phase == "Intermission"
+		)
 	then
 		stop()
 		return
