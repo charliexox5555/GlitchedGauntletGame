@@ -212,15 +212,6 @@ local function free(player: Player): boolean
 		and (status == nil or status == "idle" or status == "searching")
 end
 
-function ArenaVoteService.anyGoing(): boolean
-	for _, player in going do
-		if free(player) then
-			return true
-		end
-	end
-	return false
-end
-
 -- The vote goes, and with `bring` everybody who is going goes into the arena.
 function ArenaVoteService.finish(bring: boolean)
 	between = false

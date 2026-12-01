@@ -1778,16 +1778,18 @@ local function clearField()
 	Net.event("ModFx"):FireAllClients("RoundClear", { match = true })
 end
 
--- The next match's map, empty table and first cards. `stayed`: whoever is here.
-local function prepare(nextMap: Config.MapEntry, nextMode: string): boolean
+-- The next match's map, empty table and first cards. Empty rounds can reuse the loaded map.
+local function prepare(nextMap: Config.MapEntry, nextMode: string, reuseMap: boolean?): boolean
 	for _, f in fighters do
 		f.life += 1
 		dropPick(f)
 	end
-	map = nextMap
-	if not MapService.load(map.id) then
+	if reuseMap and MapService.map() then
+		MapService.resetGlass()
+	elseif not MapService.load(nextMap.id) then
 		return false
 	end
+	map = nextMap
 	local arena = MapService.map() :: Model
 	local pivot = arena:GetPivot()
 	local ends: { { Vector3 } } = { {}, {} }
@@ -1809,6 +1811,7 @@ local function prepare(nextMap: Config.MapEntry, nextMode: string): boolean
 	matchNo += 1
 	table.clear(joinsDue)
 	matchKey = string.sub(HttpService:GenerateGUID(false), 1, 13) .. matchNo
+	results = {}
 	stage = 1
 	mode = nextMode
 	for side = 1, 2 do
@@ -1942,18 +1945,25 @@ local function waitOut(seconds: number)
 	end
 end
 
--- The first cards of a match: until everybody here has picked (and a moment more), INTERMISSION.load at most.
+-- Give people time for their first pick. In an empty arena, wait only for the bots' opening drafts.
 local function firstPicks()
 	local I = Config.INTERMISSION
 	local by = os.clock() + I.load
 	local settled: number? = nil
 	while Context.alive and os.clock() < by do
-		local waiting = people() == 0
+		local hasPeople, waitingForPeople, waitingForBots = false, false, false
 		for _, f in fighters do
-			if f.player and f.taken < 1 then
-				waiting = true
+			if f.player then
+				hasPeople = true
+				if f.taken < 1 then
+					waitingForPeople = true
+					break
+				end
+			elseif f.bot and not f.retiring and f.taken < 1 then
+				waitingForBots = true
 			end
 		end
+		local waiting = if hasPeople then waitingForPeople else waitingForBots
 		if waiting then
 			settled = nil
 		else
@@ -2050,11 +2060,52 @@ local function showWinners()
 	end
 end
 
+local function nextRound(
+	nextMap: Config.MapEntry,
+	nextMode: string,
+	reuseMap: boolean?,
+	revealed: number?
+): boolean
+	if not Context.alive or not prepare(nextMap, nextMode, reuseMap) then
+		return false
+	end
+	setBotLevel()
+	for _, f in list() do
+		if f.retiring then
+			removeBot(f)
+		end
+	end
+	BotService.spreadLooks()
+	if revealed then
+		waitOut(revealed - os.clock())
+		if not Context.alive then
+			return false
+		end
+	end
+	local loadTime = Config.INTERMISSION.load
+	setPhase(Config.PHASE_BREAK :: any, loadTime)
+	setPart("load", loadTime)
+	for _, f in list() do
+		enter(f)
+	end
+	balanceBots(true) -- new bots start their own entry
+	if ArenaVoteService.between() then
+		ArenaVoteService.finish(true)
+	end
+	firstPicks()
+	return Context.alive
+end
+
 -- Between two matches: the top three and your own line; then everybody is in the lobby for the next map's vote; then
 -- whoever is going comes in again, with the first cards.
 local function intermission(): boolean
 	local I = Config.INTERMISSION
 	live = false
+	local audience = people()
+	if audience == 0 then
+		BotService.setFighting(false)
+		return nextRound(map, "ffa", true)
+	end
 	winner = if teams() then ArenaRules.teamWinner(score[1], score[2]) else 0
 	results = takeResults()
 	for place, f in ranked() do
@@ -2065,7 +2116,7 @@ local function intermission(): boolean
 			end
 		end
 	end
-	ArenaStats.mapPlayed(where(), people())
+	ArenaStats.mapPlayed(where(), audience)
 	for _, f in fighters do
 		f.life += 1
 		f.state = "entering"
@@ -2084,9 +2135,8 @@ local function intermission(): boolean
 	setPart("results", I.results)
 	sendTable()
 	waitOut(I.results)
-	if people() == 0 then -- (nobody to vote: no ballot in the lobby either)
-		ArenaVoteService.finish(false)
-		return false
+	if not Context.alive or people() == 0 then
+		return nextRound(map, "ffa", true)
 	end
 	local options = ballot()
 	ArenaVoteService.open(matchNo, options, I.vote)
@@ -2103,39 +2153,9 @@ local function intermission(): boolean
 	botVotes(options, I.vote)
 	waitOut(I.vote)
 	local picked = ArenaVoteService.close()
-	if not ArenaVoteService.anyGoing() then
-		ArenaVoteService.finish(false)
-		return false
-	end
 	local revealed = os.clock() + I.reveal
 	local pickedMode, pickedMap = ArenaRules.parse(picked or "")
-	if not prepare(mapOf(pickedMap), modeOf(pickedMode)) then
-		ArenaVoteService.finish(false)
-		return false
-	end
-	setBotLevel()
-	for _, f in list() do
-		if f.retiring then
-			removeBot(f)
-		end
-	end
-	BotService.spreadLooks()
-	if teams() then -- five a side from the start (whoever comes in takes a bot's place)
-		for side = 1, 2 do
-			for _ = sideInfo(side).total + 1, Config.TEAM.size do
-				addBot(side)
-			end
-		end
-	end
-	waitOut(revealed - os.clock())
-	setPhase(Config.PHASE_BREAK :: any, I.load)
-	setPart("load", I.load)
-	for _, f in list() do
-		enter(f)
-	end
-	ArenaVoteService.finish(true)
-	firstPicks()
-	return people() > 0
+	return nextRound(mapOf(pickedMap), modeOf(pickedMode), false, revealed)
 end
 
 local function payEverybody(why: string)
@@ -2200,33 +2220,15 @@ local function loop()
 	MatchState.set("WeaponPhase", MatchState.phaseFor(1).name)
 	clearOut()
 	while Context.alive do
-		-- nobody here: nothing runs
-		while Context.alive and people() == 0 do
-			task.wait(0.25)
-		end
-		if not Context.alive then
-			return
-		end
-		if prepare(map, mode) then
-			setBotLevel()
-			setPhase(Config.PHASE_BREAK :: any, Config.INTERMISSION.load)
-			setPart("load", Config.INTERMISSION.load)
-			balanceBots(true)
-			for _, f in list() do
-				if f.state == "entering" then
-					enter(f)
-				end
-			end
-			firstPicks()
-			local again = people() > 0
-			while again and Context.alive do
-				runMatch()
-				again = intermission()
-			end
-		else
-			task.wait(3)
+		local ready = nextRound(map, mode)
+		while ready and Context.alive do
+			runMatch()
+			ready = Context.alive and intermission()
 		end
 		clearOut()
+		if Context.alive then
+			task.wait(Config.SPAWN_RETRY)
+		end
 	end
 end
 
