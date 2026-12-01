@@ -37,7 +37,7 @@ local groundFov = 0 -- the movement FOV kick we had when we last stood on someth
 local jumpAskedAt = -math.huge -- os.clock() of the last jump press
 local groundedAt = -math.huge -- the last time we stood on something
 local jumpedAt = -math.huge -- the last time the Humanoid actually jumped
-local lobbyTouchPush: number? = nil
+local lobbyTouchMove: Vector2? = nil -- nil hands movement back to Roblox's controls
 
 local function character(): Model?
 	return player.Character
@@ -45,14 +45,9 @@ end
 
 -- The lobby hub's stick push for the simulation (Simulation/Movement
 -- setLobbyPush): on a controller a light push walks slowly and the run needs
--- Movement.TOUCH_RUN_PUSH. The hub walks on Roblox's engine controls (no
--- PlayerModule to ask), so the push is read from the left stick itself,
--- rescaled past the player's STICK DEADZONE setting. Our floating touch
--- stick provides its eased push directly. Keys and native fallback are full push.
+-- Movement.TOUCH_RUN_PUSH. Read the controller's left stick past the player's
+-- STICK DEADZONE setting. Keys and native touch fallback are full push.
 local function lobbyPush(): number
-	if lobbyTouchPush ~= nil then
-		return lobbyTouchPush
-	end
 	if not InputMode.gamepad() then
 		return 1
 	end
@@ -185,8 +180,8 @@ function MovementController.requestJump()
 	jumpAskedAt = os.clock()
 end
 
-function MovementController.setLobbyTouchPush(push: number?)
-	lobbyTouchPush = push
+function MovementController.setLobbyTouchMove(move: Vector2?)
+	lobbyTouchMove = move
 end
 
 function MovementController.start()
@@ -194,10 +189,19 @@ function MovementController.start()
 	-- The lobby hub's glide (Simulation/Movement), every frame after Roblox's
 	-- controls (Input), Shared/SettingsApply's rebinds and the custom stick (Input + 1).
 	RunService:BindToRenderStep("GGLobbyGlide", Enum.RenderPriority.Input.Value + 2, function(dt)
-		if PlayZone.get(player) == "Lobby" then
+		if PlayZone.get(player) ~= "Lobby" then
+			return
+		end
+		local touch = lobbyTouchMove
+		if touch then
+			-- Supply the input every frame, including neutral. The glide writes its
+			-- own direction back to the Humanoid while it slows down.
+			MovementSim.setLobbyPush(touch.Magnitude)
+			player:Move(Vector3.new(touch.X, 0, touch.Y), true)
+		else
 			MovementSim.setLobbyPush(lobbyPush())
 		end
-		MovementSim.lobbyGlideStep(dt)
+		MovementSim.lobbyGlideStep(dt, touch == Vector2.zero)
 	end)
 	local function watchJumps(c: Model)
 		local humanoid = c:WaitForChild("Humanoid", 5)

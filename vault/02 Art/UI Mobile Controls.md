@@ -296,3 +296,5 @@ Owner: mobile players are losing; "improve mobile movement and control if there'
 On a phone or tablet, the lobby uses the same floating stick, Jump and Slide. The controls follow the player's saved left-handed layout and touch settings. A forward push sprints with Auto Sprint on. With Auto Sprint off, pushing past the ring straight ahead engages sprint lock. Slide crouches while standing and slides while running. Swiping the open camera area still turns the lobby camera.
 
 The lobby client takes its movement controls from the existing `UI.Match.Touch` template. Full-screen menus that block movement and loading covers hide the controls and clear held inputs. Menus that allow walking, such as walk-through Shop displays, keep the controls available.
+
+Lifting the thumb or cancelling the touch supplies a neutral direction on every frame. The lobby glide applies its normal braking and comes to a stop.

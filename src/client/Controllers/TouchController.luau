@@ -234,7 +234,10 @@ end
 
 local function releaseStick()
 	stickInput = nil
-	stickTarget = Vector2.zero -- `step` eases the move down to it
+	stickTarget = Vector2.zero
+	if lobbyOnly then
+		moveVector = Vector2.zero -- the lobby glide already handles braking
+	end
 	pushed = false
 	lockSince = nil
 	local at = restPoint()
@@ -291,13 +294,11 @@ local function easeStick(dt: number)
 	if (moveVector - stickTarget).Magnitude < 0.02 then
 		moveVector = stickTarget
 	end
-	local resting = moveVector == Vector2.zero
-	local push = if resting and not stickInput then nil else moveVector.Magnitude
-	if lobbyOnly then
-		MovementController.setLobbyTouchPush(push)
-	else
+	if not lobbyOnly then
 		-- Nothing on the stick: keys and pads move at full speed.
-		MovementSim.setOwnPush(push or 1)
+		MovementSim.setOwnPush(
+			if moveVector == Vector2.zero and not stickInput then 1 else moveVector.Magnitude
+		)
 	end
 end
 
@@ -311,6 +312,13 @@ local function step(dt: number)
 	local g = gui
 	if not g or not g.Enabled then
 		return
+	end
+	local held = stickInput
+	if lobbyOnly and held then
+		local inputState = held.UserInputState
+		if inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+			releaseStick()
+		end
 	end
 	local n = nub
 	if stickInput and n then
@@ -331,12 +339,16 @@ local function step(dt: number)
 	else
 		standSince = nil
 	end
-	local moving = moveVector.Magnitude > 0
-	if moving or wasMoving then
-		-- Camera-relative, like Roblox's own stick (screen y down = backwards).
-		player:Move(Vector3.new(moveVector.X, 0, moveVector.Y), true)
+	if lobbyOnly then
+		MovementController.setLobbyTouchMove(moveVector)
+	else
+		local moving = moveVector.Magnitude > 0
+		if moving or wasMoving then
+			-- Camera-relative, like Roblox's own stick (screen y down = backwards).
+			player:Move(Vector3.new(moveVector.X, 0, moveVector.Y), true)
+		end
+		wasMoving = moving
 	end
-	wasMoving = moving
 	if pushed then
 		local now = os.clock()
 		lockSince = lockSince or now
@@ -624,9 +636,6 @@ end
 -- Hidden in the vote / draft / replay / match end, and while you're down or
 -- spectating (like RIVALS: the death and spectate screens own the bottom).
 local function visible(): boolean
-	if not TouchHud.enabled() then
-		return false
-	end
 	-- A full-screen menu is open over the game (the Settings menu, or any lobby menu in the range:
 	-- LoadoutController): the controls go so nothing under the menu takes a tap (owner 2026-11-26).
 	if player:GetAttribute("GameSettingsOpen") == true then
@@ -682,7 +691,7 @@ local function releaseMovement()
 	wasMoving = false
 	standSince = nil
 	if lobbyOnly then
-		MovementController.setLobbyTouchPush(nil)
+		MovementController.setLobbyTouchMove(Vector2.zero)
 	else
 		MovementSim.setOwnPush(1)
 	end
@@ -717,7 +726,8 @@ local function refresh()
 	if not g then
 		return
 	end
-	local on = visible()
+	local touchEnabled = TouchHud.enabled()
+	local on = touchEnabled and visible()
 	if g.Enabled ~= on then
 		g.Enabled = on
 		if on then
@@ -731,7 +741,8 @@ local function refresh()
 		end
 	end
 	if lobbyOnly then
-		CoreUi.setLobbyTouch(TouchHud.enabled())
+		CoreUi.setLobbyTouch(touchEnabled)
+		MovementController.setLobbyTouchMove(if touchEnabled then moveVector else nil)
 	elseif on then
 		pcall(function()
 			GuiService.TouchControlsEnabled = false
@@ -750,6 +761,7 @@ function TouchController.stop()
 		releaseMovement()
 	end
 	if lobbyOnly then
+		MovementController.setLobbyTouchMove(nil)
 		CoreUi.setLobbyTouch(false)
 		if g then
 			g:Destroy()

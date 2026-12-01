@@ -78,8 +78,7 @@ local ownFiredAt = -math.huge
 --   ownGlideAskedAt os.clock() of that reading (stale = no glide step bound)
 --   ownGlideActive  this step's state glides (ground, not a slide or dash)
 --   ownGlideTarget  this step's speed to glide toward
--- The stick push there comes from Roblox's own controls (MovementController),
--- kept apart from the match TouchController's.
+-- MovementController supplies lobby stick push separately from match touch input.
 local ownGlide = Vector3.zero
 local ownGlideAsked = Vector3.zero
 local ownGlideAskedAt = -math.huge
@@ -505,16 +504,17 @@ function MovementSim.noteOwnShot()
 end
 
 -- The lobby glide, once per rendered frame after Roblox's controls (and
--- Shared/SettingsApply's rebinds) set the move direction (MovementController):
--- reads that raw direction, eases the glide toward it and hands the Humanoid
+-- Shared/SettingsApply's rebinds and the floating stick) set the move direction:
+-- reads that raw direction (explicitly zero while the custom stick is neutral),
+-- eases the glide toward it and hands the Humanoid
 -- the glide's direction and speed for this frame's physics.
-function MovementSim.lobbyGlideStep(dt: number)
+function MovementSim.lobbyGlideStep(dt: number, touchNeutral: boolean)
 	local character = Players.LocalPlayer and Players.LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not humanoid or dt ~= dt or dt <= 0 then
 		return
 	end
-	local raw = humanoid.MoveDirection * Vector3.new(1, 0, 1)
+	local raw = if touchNeutral then Vector3.zero else humanoid.MoveDirection * Vector3.new(1, 0, 1)
 	ownGlideAsked = raw
 	ownGlideAskedAt = os.clock()
 	if not ownGlideActive or ownCharacter ~= character then
@@ -570,8 +570,7 @@ function MovementSim.lobbyGlideStep(dt: number)
 	end
 end
 
--- The local player's stick push in the lobby hub, 0-1 (MovementController,
--- from Roblox's own thumbstick or a gamepad; 1 for keys).
+-- The custom touch or gamepad stick's push in the hub, 0-1 (MovementController).
 function MovementSim.setLobbyPush(push: number)
 	ownLobbyPush = if push == push then math.clamp(push, 0, 1) else 1
 end
