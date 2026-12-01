@@ -462,9 +462,9 @@ local function refreshHero()
 	local state = arenaInfo("ArenaState")
 	local count = arenaInfo("ArenaCount")
 	local ends = arenaInfo("ArenaEndsAt")
-	local left = if typeof(ends) == "number" then ends - workspace:GetServerTimeNow() else 0;
-	(child(face, "Mode") :: TextLabel).Text = mode.name
+	local left = if typeof(ends) == "number" then ends - workspace:GetServerTimeNow() else 0
 	local voting = state == "vote";
+	(child(face, "Mode") :: TextLabel).Text = if voting then "NEXT MATCH" else mode.name;
 	(child(face, "MapName") :: TextLabel).Text = if voting
 		then "MAP VOTE"
 		else string.upper(if typeof(mapName) == "string" then mapName else "ARENA")

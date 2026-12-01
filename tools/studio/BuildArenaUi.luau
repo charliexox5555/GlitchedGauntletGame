@@ -811,6 +811,7 @@ for _, name in { "ArenaHero", "DuelsTitle" } do
 	end
 end
 LobbyUI.PlayMenu.Canvas.Hint.Visible = false
+modes:SetAttribute("PhonePosition", UDim2.new(0.5, 0, 0.5, 64)) -- (clear of the title)
 local X0, X1, GAP = 264, 1656, 14
 local hero = make("TextButton", {
 	Name = "ArenaHero",

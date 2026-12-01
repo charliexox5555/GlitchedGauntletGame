@@ -43,6 +43,11 @@ An old event that already used its second or third field keeps it (MapPlayed, Ma
 | `Return` | 1, 3, 7 | came back on D1 / D3 / D7 after they were put on their side |
 | `WeekSession` | which visit | the day of the first week it was on |
 
+### After the first match: what the two sides are compared on
+`NP <step>`, only for a save on a side, at the same moments on both, guide or not. Value: seconds since the last of these; field 1 what it was about. Each once a visit: `NP bonus` (coins), `NP locker`, `NP gunPage` (a gun they don't own), `NP gunBought` and `NP gunEquipped` (which), `NP pack`, `NP backpack`, `NP packOpen` (the power), `NP power` (that power picked in a match); `NP next` is the next arena match started, field 1 the step before it.
+
+Guides, the practice side only and in no shared funnel: `GD shown`, `GD followed`, `GD skipped`. **This test says which whole path is better, not whether the training or the guiding made the difference.**
+
 ## Which view answers what
 | Question | Where |
 |---|---|

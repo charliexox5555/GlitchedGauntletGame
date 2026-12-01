@@ -34,7 +34,9 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `01 Design/Match Flow.md` (10): rounds, select/draft, timers, weapon phases, as built
 - `01 Design/First Session.md` (5): **what a new player meets, as built 2026-11-29**: practice lane, PLAY, human-first Beginner 2v2, first gun, mode choice, chosen gun from round 1
 - `01 Design/Arena Mode Plan.md` (16): drop-in free-for-all plan (powers on death, most kills wins, portal, duels on private servers), build steps, stop line, step 1 as built (§18)
-- `01 Design/Arena Release Build.md` (14): the build brief for releasing the arena: clean start, way in, team deathmatch, rewards, tasks, stats, both onboarding paths, portal, maps
+- `01 Design/Arena Release Build.md` (21): the build brief for releasing the arena: clean start, way in, team deathmatch, rewards, tasks, stats, both onboarding paths, portal, maps; as built with income and prices (2026-12-01)
+- `05 Production/Arena Stats.md` (7): every arena funnel and Explore event, what it means, which view answers which question, when the A/B is read
+- `05 Production/Playtests/2026-12-01 Arena Release Build.md` (5): what of §1 to §7 was tested, what not, what was found
 - `02 Art/Handoff - Arena Icons.md` (7): ChatGPT brief for the crown, leave, skull, kill medals, place badges and winner picture; file names, sizes, style
 - `01 Design/First Ten Minutes.md` (11): new-player plan, minute by minute: fight first, one new thing per round, hints without words, what unlocks when, build order, targets, owner decisions
 - `01 Design/Loadout and Power Deck.md` (17): direction 2026-11-26 (**step 1 power deck built**: starter deck, deck of 10, draft from the deck, keys in draft order, powers from cases; **Locker v3 mockup**: RIVALS-style 3D stage, draggable power card): coins unlock guns, gun loadout before the match, round 1 secondary, powers drafted from your own deck, keys in draft order, fewer guns, economy rules, build order

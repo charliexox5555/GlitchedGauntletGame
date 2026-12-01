@@ -127,8 +127,14 @@ In the arena: **Big Arena, Dockyard, Canyon, Foundry.** Not built yet, for the o
 - **The streak with one other person** counts the same person at most three times a day, as duels do; with more people in it there is no such cap.
 - **Gun XP is kills only:** about 85 a match for the main gun, 757 an hour; a duel gives about 107, 860 an hour (kills, rounds, wins). Adding stages survived would have passed duels by half.
 - **The pass counts arena time as it is:** a full match is 6 of a tier's 10 minutes, so about 5 tiers an hour of arena. Duels give about half that. If the pass runs out too fast, scale it (`SeasonPass`).
-- **A match's free pack and the first-gun offer** come after match 1 of either kind; the offer stays until match 4 (2 before: the next arena match follows at once).
-- **A late joiner's place and team win pay in full** after a minute in it; a win for the streak and First Win needs half the match.
+- **A match played** (matches, the first-match bonus, the pack, FINISH N MATCHES) is one finished with half of it played, or three minutes in it. Pay starts at one minute, as written. A late joiner's place and team win pay in full; a win for the streak and First Win needs half the match.
+- **The welcome bonus** tops coins up to the cheapest gun (400), once, after the first match of either kind, for whoever has only the starter guns. **New saves start with 500 coins, so today it pays nothing** unless they spent some; "don't change the coin thing" was read as leaving the 500.
+- **The guided gun offer stays until match 4** (2 before: the next arena match follows at once).
+- **The goal after the second match** is the callout over the Locker button (SHERIFF 180 / 1,000), practice side only, until match 10.
+- **A held seat:** a practice-side player's first two votes, while any menu is open, 90 s at most.
+- **Taken out by a duel** past half the match is no loss, but leaving the game before that duel's trip is (else a lost match could be dodged through the queue).
+- **A party's leader can't pull somebody back** for a minute after they said SIT OUT, left, or were taken along.
+- **A closing server pays everybody** what they have played, and no streak is lost.
 
 ### Income and prices (model, from Studio fights)
 A match is 360 s and about 397 s to the next one: 8.9 an hour. Bots' fights: 12 to 15 kills a fighter in six minutes.
