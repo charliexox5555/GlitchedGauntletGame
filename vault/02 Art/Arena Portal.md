@@ -56,7 +56,7 @@ Phone figures are estimates until measured in step 2.
 - **Sound:** AmbHum (real recording), the draft's own CardIn cue five times climbing, then Open. No whoosh of its own.
 - **Server:** nothing added; the join is `ArenaDoorService` (release session). No remotes here.
 
-**Measured** (Studio on the owner's PC, from 30 studs): +64 draw calls and +28.6k triangles in full, +48 and +21.6k in low; whole frame 4.17 ms with and without it. 41 CFrames a frame in one BulkMoveTo. **Not measured on a phone.**
+**Measured** (Studio on the owner's PC, from 30 studs): +64 draw calls and +28.6k triangles in full, +48 and +21.6k in low; whole frame 4.17 ms with and without it. about 73 CFrames a frame in one BulkMoveTo (fewer in low). **Not measured on a phone.**
 
 **Tested:** live, vote and load faked by attributes; empty arena real; two real walk-ins through to the arena (cards 0.45 s, then zone, then cover); stream-out and back; low; reduced motion; no console errors. **Not tested:** a real phone, two clients, a refused join (arena full), a real map vote.
 
