@@ -210,6 +210,11 @@ function ArenaVoteService.finish(bring: boolean)
 	end
 end
 
+local function arenaStats(): any
+	local services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
+	return require(services:WaitForChild("ArenaStats") :: ModuleScript) :: any
+end
+
 local function onRequest(player: Player, actionArg: unknown, arg: unknown)
 	if not limiter:allow(player, "ArenaVote") then
 		return
@@ -225,6 +230,7 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown)
 			remote:FireClient(player, numberOf("p" .. player.UserId))
 			cast("p" .. player.UserId, player.UserId, map)
 			setIn(player, true)
+			arenaStats().voted(player, map)
 		end
 	elseif typeof(arg) == "boolean" then
 		setIn(player, arg)

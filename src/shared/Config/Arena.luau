@@ -255,6 +255,7 @@ return table.freeze({
 	LEAVE_HOLD = 0.5, -- seconds the LOBBY key is held
 	PICK_DELAY = 0.9, -- seconds of the death camera before the cards open
 	PICK_TIME = 8,
+	SPAWN_DEATH = 3, -- seconds: an elimination this soon after a respawn is counted as a spawn kill (stats)
 	SHIELD_TIME = 1.5, -- nothing hurts a fresh body for this long, or until it shoots or uses a power
 	ENTRY_PICKS_LATE = 2, -- picks on the way in for somebody who joins after stage 1
 	READY_WAIT = 12, -- seconds the way in waits for the player's screens before the first cards anyway

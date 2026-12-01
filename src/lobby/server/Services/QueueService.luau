@@ -704,6 +704,7 @@ local function onRequest(player: Player, action: unknown, mode: unknown)
 		end
 		local info = Config.MODE_BY_ID[mode :: string]
 		if info and info.enabled then
+			Telemetry.event(player, "PlayMenu", 1, info.id)
 			join(player, info)
 		else
 			reject("unknownMode")

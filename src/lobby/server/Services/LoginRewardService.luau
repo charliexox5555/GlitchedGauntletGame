@@ -52,6 +52,7 @@ local function onClaim(player: Player)
 		return
 	end
 	local claimedStep: number? = nil
+	local instead = 0
 	local ok, why = PlayerDataService.transact(player, PlayerDataService.newTxId(), function(data)
 		claimedStep = nil
 		local today = Economy.day(os.time())
@@ -64,8 +65,15 @@ local function onClaim(player: Player)
 		data.tickets = math.min(data.tickets + (reward.tickets or 0), Economy.MAX_TICKETS)
 		local itemId = reward.item
 		local def = if itemId then Inventory.ITEMS[itemId] else nil
+		instead = 0
 		if itemId and def then
-			data.items[itemId] = math.min((data.items[itemId] or 0) + 1, def.maxStack)
+			local have = data.items[itemId] or 0
+			if have < def.maxStack then
+				data.items[itemId] = have + 1
+			else -- a full stack: what it costs, in coins
+				instead = math.min(Economy.itemCoins(itemId), Inventory.MAX_COINS - data.coins)
+				data.coins += instead
+			end
 		end
 		data.login = { last = today, step = step }
 		claimedStep = step
@@ -78,9 +86,9 @@ local function onClaim(player: Player)
 		loginEvent:FireClient(player, {
 			kind = "claimed",
 			step = step,
-			coins = reward.coins,
+			coins = if instead > 0 then (reward.coins or 0) + instead else reward.coins,
 			tickets = reward.tickets,
-			item = reward.item,
+			item = if instead > 0 then nil else reward.item,
 		})
 	elseif not ok then
 		fail(player, why or "saving")

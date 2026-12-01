@@ -16,16 +16,18 @@ Economy.STARTING_TICKETS = 0 -- no free case for match 1 any more (owner 2026-11
 
 -- Login rewards: a 7-day loop. Claim once per UTC day; the day after the last claim
 -- gives the next step, a missed day starts again at step 1, after step 7 comes step 1.
--- `item` = a Config/Inventory item id (one of it). Never anything Robux can buy.
+-- `item` = a Config/Inventory item id (one of it). Never anything Robux can buy, never a case (owner 2026-11-30): a
+-- charm box and a power pack (coins only in the Shop), and few Tickets. A full stack of the item pays its coin price
+-- instead (itemCoins).
 export type Reward = { coins: number?, tickets: number?, item: string? }
 Economy.LOGIN = table.freeze({
 	table.freeze({ coins = 250 }),
 	table.freeze({ tickets = 1 }),
 	table.freeze({ coins = 500 }),
-	table.freeze({ tickets = 2 }),
+	table.freeze({ item = "CaseStrikeBox" }),
 	table.freeze({ coins = 750 }),
-	table.freeze({ tickets = 3 }),
-	table.freeze({ coins = 1000, item = "CaseStandard" }),
+	table.freeze({ item = "CasePower" }),
+	table.freeze({ tickets = 2, coins = 500 }),
 }) :: { Reward }
 
 -- Free Rewards (the lobby's green hologram, owner 2026-11-28): a one-time gift for joining the game's Roblox
@@ -67,6 +69,27 @@ Economy.MATCH_BONUS = table.freeze({
 	firstWin = 150,
 	onboardingMatches = 2,
 })
+
+-- The arena (Shared/ArenaPay, vault/01 Design/Arena Release Build.md §4): `time` x the share of the match played, kills,
+-- the place or the winning team; bots only: MATCH_COINS.botScale; inside the daily cap.
+Economy.ARENA_COINS = table.freeze({
+	time = 35,
+	kill = 2,
+	killMax = 30,
+	place = table.freeze({ 45, 30, 18 }),
+	half = 8,
+	win = 32,
+})
+
+-- What an item is worth in coins when it can't be given (a full stack).
+function Economy.itemCoins(itemId: string): number
+	if itemId == "CasePower" then
+		return Economy.POWER_PACK.coins
+	elseif itemId == "CaseStrikeBox" or itemId == "CaseOverdriveBox" then
+		return Economy.CHARM_BOX.coins
+	end
+	return 0
+end
 
 -- The daily shop: PER PLAYER, rolled by the server at the player's first visit of the
 -- UTC day and saved (PlayerData `daily`), so nothing off their list can be bought.

@@ -13,6 +13,20 @@ local XP = table.freeze({
 	botsOnlyScale = 0.5, -- no real player on the other side: half XP
 })
 
+-- The arena, both modes (vault/01 Design/Arena Release Build.md §4; Shared/ArenaPay). `time` x the share of the match
+-- played; nothing under minSeconds. Bots only: XP.botsOnlyScale, as in duels.
+local ARENA_XP = table.freeze({
+	minSeconds = 60,
+	time = 40,
+	kill = 2,
+	assist = 1, -- inside killMax
+	killMax = 40,
+	place = table.freeze({ 30, 20, 12 }), -- free-for-all
+	half = 6, -- the rest of the top half
+	win = 24, -- the winning team
+	streakShare = 0.5, -- of a match played before it is a win, a loss or (left) a loss
+})
+
 -- XP to go from `level` to the next: 100, 120, 140 ... flat from FLAT_FROM.
 local CURVE = table.freeze({
 	base = 100,
@@ -33,10 +47,10 @@ local STREAK = table.freeze({
 })
 
 local SAVE = table.freeze({
-	minStreak = 3, -- smaller lost streaks aren't offered
+	minStreak = 2, -- smaller lost streaks aren't offered (3 until the arena: a free-for-all win is first place only)
 	seconds = 15 * 60, -- the offer lasts this long (real time, keeps counting offline)
-	basePrice = 100, -- coins; doubles with each save in a row
-	maxPrice = 1600,
+	basePrice = 150, -- coins; doubles with each save in a row (owner 2026-11-30: dearer, a deathmatch win is harder)
+	maxPrice = 2400,
 	confirmRate = 1.0, -- seconds between SaveStreak requests per player
 })
 
@@ -63,6 +77,7 @@ local LEVEL_REWARDS = table.freeze({
 
 return table.freeze({
 	XP = XP,
+	ARENA_XP = ARENA_XP,
 	CURVE = CURVE,
 	xpToNext = xpToNext,
 	MAX_LEVEL = 100_000,

@@ -491,6 +491,7 @@ local function joinArena()
 		LobbyNet.event("ArenaDoor"):FireServer()
 	end
 	Router.close()
+	gui.Enabled = false -- (a screen still closing as the zone changes would come back with the lobby's: ArmedHideController)
 end
 
 local function hookHero(h: GuiButton)

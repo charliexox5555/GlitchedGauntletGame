@@ -20,10 +20,12 @@ local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Co
 local Globals =
 	game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
 local Players = Context.players
+local HttpService = game:GetService("HttpService")
 local PlayersService = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ArenaPay = require(ReplicatedStorage.Shared.ArenaPay)
 local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Config = require(ReplicatedStorage.Shared.Config.Arena)
@@ -44,6 +46,7 @@ local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local ArenaSpawns = require(script.Parent.ArenaSpawns)
 local AutoDifficulty = require(script.Parent.Parent.Bots.AutoDifficulty)
 local BotService = require(script.Parent.BotService)
+local ArenaStats = require(Globals.ArenaStats)
 local CharacterService = require(Globals.CharacterService)
 local DraftService = require(script.Parent.DraftService)
 local HealthService = require(Globals.HealthService)
@@ -66,6 +69,7 @@ local ArenaVoteService = require(
 local LobbyServer = game:GetService("ServerScriptService"):WaitForChild("LobbyServer")
 local ArenaDoorService = require(LobbyServer.Services.ArenaDoorService :: ModuleScript) :: any
 local Parties = require(LobbyServer.Matchmaking.Parties :: ModuleScript) :: any
+local ProgressionService = require(LobbyServer.Services.ProgressionService :: ModuleScript) :: any
 local Net = Context.net
 
 local ArenaService = {}
@@ -110,6 +114,18 @@ type Fighter = {
 	activeAt: number,
 	seenAt: CFrame?,
 	upAt: number, -- os.clock() of this life's start
+	tally: Tally,
+	seconds: number, -- played in this match, up to `since`
+	since: number?, -- os.clock() they came into the running match
+	lifeKills: number,
+	chain: number, -- kills inside Config MULTI.window of each other
+	lastKill: number,
+	met: { [number]: boolean }, -- the other real people this match, by UserId
+	paid: ArenaPay.Pay, -- for this match already
+	paidSeconds: number, -- of `seconds`, paid for already
+	serial: number, -- payments of this match so far
+	streakDone: boolean, -- this match moved the win streak already
+	joinedStage: number,
 }
 
 local ACTIONS = { Ready = true, Sync = true, Leave = true, Respawn = true }
@@ -133,6 +149,7 @@ local mode = "ffa"
 local score: { ArenaRules.Score } = { { kills = 0, reachedAt = 0 }, { kills = 0, reachedAt = 0 } } -- the two sides' (team match)
 local lastHadTeams = false -- the last vote had a team card
 local matchNo = 0
+local matchKey = "" -- names this match's payments
 local live = false
 local started = 0 -- os.clock() this match went live
 local stage = 0
@@ -143,6 +160,10 @@ local winner = 0 -- the side that won (team match; 0: nobody)
 
 local dirty = false
 local sentAt = 0
+
+local where: () -> ArenaStats.Where
+local meet: () -> ()
+local countKill: (a: Fighter, sourceId: string?, headshot: boolean, king: boolean) -> ()
 
 local function serverNow(): number
 	return workspace:GetServerTimeNow()
@@ -166,6 +187,49 @@ end
 
 local function between(range: { number }): number
 	return rng:NextNumber(range[1], range[2])
+end
+
+-- What somebody did since they were last paid for this match (the task Path, gun levels, the lifetime kills).
+export type Tally = {
+	kills: number,
+	heads: number,
+	slots: { Primary: number, Secondary: number },
+	doubles: number,
+	triples: number,
+	drafted: number,
+	levels: { number }, -- powers taken to level 1, 2, 3
+	uses: number,
+	used: { [string]: boolean },
+	guns: { [string]: number },
+	bestLife: number,
+	stages: { [number]: boolean }, -- stages with a kill
+	powerKills: number, -- kills with a power
+	leaders: number, -- the leader taken down
+	knives: number,
+	falls: number,
+	spawnDeaths: number, -- eliminated within Config SPAWN_DEATH seconds of coming back
+}
+
+local function newTally(): Tally
+	return {
+		kills = 0,
+		heads = 0,
+		slots = { Primary = 0, Secondary = 0 },
+		doubles = 0,
+		triples = 0,
+		drafted = 0,
+		levels = { 0, 0, 0 },
+		uses = 0,
+		used = {},
+		guns = {},
+		bestLife = 0,
+		stages = {},
+		powerKills = 0,
+		leaders = 0,
+		knives = 0,
+		falls = 0,
+		spawnDeaths = 0,
+	}
 end
 
 -- Who is here --------------------------------------------------------------------------
@@ -312,7 +376,7 @@ local function showDoor()
 		ArenaMode = mode,
 		ArenaMap = map.id,
 		ArenaMapName = map.name,
-		ArenaCount = if n > 0 then n else nil,
+		ArenaCount = if n > 0 and part ~= "results" and part ~= "vote" then n else nil,
 		ArenaEndsAt = if live
 			then started + (serverNow() - os.clock()) + stageTime() * Config.STAGES
 			elseif part == "results" then partEnds + Config.INTERMISSION.vote
@@ -536,6 +600,9 @@ local function up(f: Fighter, body: Model?)
 	table.clear(f.hurtBy)
 	f.seenAt = nil
 	f.upAt = os.clock()
+	if f.player then
+		ArenaStats.up(f.player, f.deaths, where())
+	end
 	shield(f, body)
 	dirty = true
 end
@@ -662,6 +729,17 @@ local function landPick(f: Fighter): string?
 	local id = DraftService.closeOne(f.key)
 	if id then
 		f.taken += 1
+		if f.player then
+			local seat = DraftService.seat(f.key)
+			f.tally.drafted += 1
+			for slot = 1, ModsConfig.SLOTS do
+				if seat.kit[slot] == id and seat.levels[slot] ~= "" then
+					local n = math.clamp(ArenaRules.levelOf(seat.levels[slot]), 1, 3)
+					f.tally.levels[n] += 1
+					ArenaStats.picked(f.player, id, seat.levels[slot], where())
+				end
+			end
+		end
 		if certain then
 			f.glitchDue = false
 		end
@@ -850,6 +928,11 @@ local function onDowned(humanoid: Humanoid)
 	local life = f.life
 	f.state = "down"
 	f.deaths += 1
+	f.lifeKills = 0
+	if f.player and os.clock() - f.upAt < Config.SPAWN_DEATH then
+		f.tally.spawnDeaths += 1
+		ArenaStats.simple(f.player, "SpawnDeath", 1, where())
+	end
 	f.lost = 0
 	f.owedNow = ArenaRules.owed(stage, f.taken) > 0
 	f.sooner = false
@@ -871,6 +954,10 @@ local function onDowned(humanoid: Humanoid)
 				else -math.huge
 			if root and root:IsA("BasePart") and root.Position.Y < killY then
 				loseKills(f, Config.FALL_COST)
+				f.tally.falls += 1
+				if f.player then
+					ArenaStats.simple(f.player, "Fall", 1, where())
+				end
 			end
 		end
 		if not current(f, life) then
@@ -898,13 +985,52 @@ local function onDowned(humanoid: Humanoid)
 	end)
 end
 
+-- A kill on the record: streaks, gun or power, stage (bots keep none).
+function countKill(a: Fighter, sourceId: string?, headshot: boolean, king: boolean)
+	if not a.player then
+		return
+	end
+	local t = a.tally
+	local now = os.clock()
+	a.lifeKills += 1
+	a.chain = if now - a.lastKill <= Config.MULTI.window then a.chain + 1 else 1
+	a.lastKill = now
+	t.kills += 1
+	t.bestLife = math.max(t.bestLife, a.lifeKills)
+	t.stages[stage] = true
+	t.heads += if headshot then 1 else 0
+	t.leaders += if king then 1 else 0
+	if a.chain == 2 then
+		t.doubles += 1
+	elseif a.chain == 3 then
+		t.triples += 1
+	end
+	local gun = if sourceId then Weapons.get(sourceId) else nil
+	if gun and gun.fireMode == "Melee" then
+		t.knives += 1
+	elseif gun and sourceId then
+		t.guns[sourceId] = (t.guns[sourceId] or 0) + 1
+		if gun.slot == "Primary" or gun.slot == "Secondary" then
+			t.slots[gun.slot] += 1
+		end
+	elseif sourceId then
+		t.powerKills += 1
+	end
+	if a.chain >= 2 then
+		ArenaStats.multi(a.player, a.chain, where())
+	end
+	if gun and gun.fireMode == "Melee" then
+		ArenaStats.simple(a.player, "KnifeKill", 1, where())
+	end
+end
+
 -- Every hit: assists, kills. Returns the assisters (the kill feed).
 local function onHit(
 	attacker: Instance,
 	victim: Model,
 	dealt: number,
 	killed: boolean,
-	_headshot: boolean?,
+	headshot: boolean?,
 	sourceId: string?
 ): { number }?
 	local a, v = fighterOf(attacker), fighterOf(victim)
@@ -925,7 +1051,9 @@ local function onHit(
 		return nil
 	end
 	v.credited = true
+	local king = not teams() and ArenaRules.leader(ranked()) == v.id
 	setKills(a, a.kills + 1)
+	countKill(a, sourceId, headshot == true, king)
 	if teams() and a.side > 0 then
 		score[a.side] = { kills = score[a.side].kills + 1, reachedAt = os.clock() }
 	end
@@ -934,6 +1062,12 @@ local function onHit(
 		loseKills(v, Config.KNIFE_COST)
 	elseif gun and sourceId then
 		a.gunKills[sourceId] = (a.gunKills[sourceId] or 0) + 1
+	end
+	if a.player then
+		ArenaStats.kill(a.player, where())
+	end
+	if v.player then
+		ArenaStats.death(v.player, where())
 	end
 	if isUp(a) then
 		chargePowers(a, false)
@@ -1019,6 +1153,18 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		activeAt = os.clock(),
 		seenAt = nil,
 		upAt = 0,
+		tally = newTally(),
+		seconds = 0,
+		since = nil,
+		lifeKills = 0,
+		chain = 0,
+		lastKill = -math.huge,
+		met = {},
+		paid = { xp = 0, coins = 0 },
+		paidSeconds = 0,
+		serial = 0,
+		streakDone = false,
+		joinedStage = 1,
 	}
 end
 
@@ -1184,6 +1330,129 @@ end
 
 -- People ---------------------------------------------------------------------------------------
 
+-- Where things happen, for the stats.
+function where(): ArenaStats.Where
+	return { teams = teams(), map = map.id, stage = stage, id = matchKey }
+end
+
+-- What this match owes `f`: at its end, or for what they played when they go (`why`: MatchHost.leaveArena). What was
+-- paid before (they had gone and come back) is taken off.
+local function payOut(f: Fighter, finished: boolean, place: number, why: string?)
+	local userId = f.userId
+	if not userId then
+		return
+	end
+	local since = f.since
+	if since then
+		f.seconds += os.clock() - since
+		f.since = nil
+	end
+	local others: { number } = {}
+	for id in f.met do
+		table.insert(others, id)
+	end
+	local n = 0
+	for _ in fighters do
+		n += 1
+	end
+	local m: ArenaPay.Match = {
+		teams = teams(),
+		seconds = f.seconds,
+		length = stageTime() * Config.STAGES,
+		kills = f.kills,
+		assists = f.assists,
+		finished = finished,
+		place = place,
+		fighters = n,
+		won = teams() and f.side == winner,
+		botsOnly = #others == 0,
+	}
+	local owed = math.max(ArenaRules.owed(stage, f.taken), 0)
+	if f.player then
+		if finished then
+			ArenaStats.matchEnd(f.player, m, f.joinedStage, owed, where())
+		else
+			ArenaStats.quit(f.player, m, f.state == "up", why, where())
+		end
+	end
+	if f.seconds < ArenaPay.MIN_SECONDS then
+		return
+	end
+	local total = ArenaPay.total(m)
+	local rest = ArenaPay.rest(total, f.paid)
+	local won = ArenaPay.won(m)
+	local streak = if f.streakDone then nil else ArenaPay.streak(m, won, why == "duel")
+	if streak then
+		f.streakDone = true
+	end
+	local t = f.tally
+	local guns = {}
+	for gun, kills in t.guns do
+		guns[gun] = { kills = kills, rounds = 0, roundsWon = 0 }
+	end
+	local used: { string } = {}
+	for id in t.used do
+		table.insert(used, id)
+	end
+	local stagesWithKill = 0
+	for _ in t.stages do
+		stagesWithKill += 1
+	end
+	f.paid = { xp = math.max(total.xp, f.paid.xp), coins = math.max(total.coins, f.paid.coins) }
+	f.serial += 1
+	f.tally = newTally()
+	local secondsNow = f.seconds
+	local at = where()
+	local ok, err = pcall(ProgressionService.reportArena, userId, {
+		matchKey = matchKey,
+		serial = f.serial,
+		coins = rest.coins,
+		progress = {
+			xp = rest.xp,
+			kills = t.kills,
+			matched = finished,
+			won = won,
+			streak = streak,
+			opponents = if #others == 1 then others else {},
+		},
+		botsOnly = m.botsOnly,
+		liveSeconds = math.floor(secondsNow - f.paidSeconds),
+		tasks = {
+			arena = true,
+			teams = m.teams,
+			played = finished,
+			won = won,
+			top3 = finished and not m.teams and place <= 3,
+			map = at.map,
+			elims = t.kills,
+			headshotElims = t.heads,
+			doubles = t.doubles,
+			triples = t.triples,
+			slotElims = t.slots,
+			drafted = t.drafted,
+			uses = t.uses,
+			powersUsed = used,
+			powerLevels = { t.levels[1], t.levels[2], t.levels[3] },
+			bestLife = t.bestLife,
+			stageKills = stagesWithKill,
+			powerKills = t.powerKills,
+			leaders = t.leaders,
+		},
+		guns = guns,
+		after = function(player: Player, gain: any)
+			ArenaStats.paid(player, rest.coins, rest.xp, at)
+			if finished then
+				ArenaStats.saved(player)
+			end
+			return gain
+		end,
+	})
+	f.paidSeconds = secondsNow
+	if not ok then
+		warn("[ArenaService] progression report failed:", err)
+	end
+end
+
 local function seatName(userId: number): string
 	return "kept:" .. userId
 end
@@ -1216,7 +1485,12 @@ local function onJoin(player: Player)
 	f.ready = false
 	f.activeAt = os.clock()
 	f.joined = os.clock()
+	f.since = if live then os.clock() else nil
+	if f.seconds == 0 then
+		f.joinedStage = math.max(stage, 1)
+	end
 	takeSide(f)
+	ArenaStats.entered(player, live, where())
 	fighters[id] = f
 	wearTeam(f)
 	setBotLevel()
@@ -1246,6 +1520,10 @@ local function onLeave(player: Player)
 		landPick(f)
 	else
 		dropPick(f)
+	end
+	if live then
+		meet()
+		payOut(f, false, 0, Context.leaveReason)
 	end
 	fighters[f.id] = nil
 	f.player = nil
@@ -1391,6 +1669,16 @@ end
 
 -- The match ------------------------------------------------------------------------------------
 
+local function newMatchFor(f: Fighter)
+	f.tally = newTally()
+	f.seconds, f.since = 0, nil
+	f.lifeKills, f.chain, f.lastKill = 0, 0, -math.huge
+	f.met = {}
+	f.paid = { xp = 0, coins = 0 }
+	f.paidSeconds, f.serial, f.streakDone = 0, 0, false
+	f.joinedStage = 1
+end
+
 -- Nothing of a match is left in the world: what everybody put down, threw or lit (timers and fuses in flight too), and
 -- on every screen here that and the holes, casings and bodies.
 local function clearField()
@@ -1432,6 +1720,7 @@ local function prepare(nextMap: Config.MapEntry, nextMode: string): boolean
 	BotService.dropBodies()
 	DraftService.reset()
 	matchNo += 1
+	matchKey = string.sub(HttpService:GenerateGUID(false), 1, 13) .. matchNo
 	stage = 1
 	mode = nextMode
 	for side = 1, 2 do
@@ -1458,6 +1747,7 @@ local function prepare(nextMap: Config.MapEntry, nextMode: string): boolean
 		f.deaths, f.assists = 0, 0
 		table.clear(f.gunKills)
 		f.taken, f.glitchDue = 0, false
+		newMatchFor(f)
 		f.activeAt = os.clock()
 		f.leftAt = -math.huge
 		DraftService.seat(f.key)
@@ -1493,6 +1783,11 @@ local function runMatch()
 	live = true
 	part = nil
 	started = os.clock()
+	for _, f in fighters do
+		if f.player then
+			f.since = started
+		end
+	end
 	MatchState.set("Round", matchNo)
 	setPhase("Live", stageTime() * Config.STAGES)
 	BotService.setFighting(people() > 0)
@@ -1509,8 +1804,23 @@ local function runMatch()
 		end
 		checkIdle()
 		checkBodies()
+		meet()
 		stepTable()
 		task.wait(Config.POLL)
+	end
+end
+
+-- Who has been in this match with whom (real people).
+function meet()
+	for _, f in fighters do
+		if f.player then
+			for _, other in fighters do
+				local id = if other ~= f and other.player then other.userId else nil
+				if id then
+					f.met[id] = true
+				end
+			end
+		end
 	end
 end
 
@@ -1651,6 +1961,12 @@ local function intermission(): boolean
 	live = false
 	winner = if teams() then ArenaRules.teamWinner(score[1], score[2]) else 0
 	results = takeResults()
+	for place, f in ranked() do
+		if f.player then
+			payOut(f, true, place)
+		end
+	end
+	ArenaStats.mapPlayed(where(), people())
 	for _, f in fighters do
 		f.life += 1
 		f.state = "entering"
@@ -1820,11 +2136,18 @@ function ArenaService.start()
 			end
 		end
 	end)
-	ModService.onUsed(function(player: Player)
+	ModService.onUsed(function(player: Player, modId: string?)
 		local f = fighters["p" .. player.UserId]
 		if f then
 			dropShield(f)
 			f.activeAt = os.clock()
+			if live and modId then
+				f.tally.uses += 1
+				if not f.tally.used[modId] then
+					f.tally.used[modId] = true
+					ArenaStats.used(player, modId, where())
+				end
+			end
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player: Player)

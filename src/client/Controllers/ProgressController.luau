@@ -372,7 +372,7 @@ function ProgressController.start()
 	end
 	local LobbyNet = require(lobby:WaitForChild("LobbyNet") :: ModuleScript) :: any
 	LobbyNet.event("ProgressEvent").OnClientEvent:Connect(function(payload: any)
-		if typeof(payload) == "table" and payload.kind == "gain" then
+		if typeof(payload) == "table" and payload.kind == "gain" and not payload.arena then
 			play(payload)
 		end
 	end)

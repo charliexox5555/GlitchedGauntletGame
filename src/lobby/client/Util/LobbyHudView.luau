@@ -26,6 +26,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
+local Release = require(game:GetService("ReplicatedStorage").Shared.Config.Release)
 local SettingsApply = require(game:GetService("ReplicatedStorage").Shared.SettingsApply)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local InputGlyphs = require(ReplicatedStorage.Shared.InputGlyphs)
@@ -1213,7 +1214,9 @@ function LobbyHudView.refresh()
 	s.playTitle.TextColor3 = INK
 	s.playSub.Text = if not QueueState.isLeader()
 		then "YOUR LEADER STARTS"
-		else playSubText or "1V1  ·  2V2  ·  3V3"
+		else playSubText or (if Release.ARENA_OPEN
+			then "ARENA  ·  DUELS"
+			else "1V1  ·  2V2  ·  3V3")
 	s.playSub.TextColor3 = INK
 	-- the bottom group slides away while a menu or MATCH FOUND is up
 	local away = Router.current() ~= nil or status == "found" or status == "teleporting"

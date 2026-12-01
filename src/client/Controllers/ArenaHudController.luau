@@ -33,6 +33,9 @@ local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 
 local LobbyConfig = require(ReplicatedStorage.Lobby.Config)
+local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
+local Progression = require(ReplicatedStorage.Shared.Config.Progression)
+local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local CameraController = require(script.Parent.CameraController)
 local DraftController = require(script.Parent.DraftController)
 local HudController = require(script.Parent.HudController)
@@ -55,6 +58,7 @@ local player = Players.LocalPlayer
 local need = UiWait.child
 
 local HEAD = "rbxassetid://119185654291939"
+local COIN = "rbxassetid://126250416946442"
 local WHITE = Color3.new(1, 1, 1)
 local DANGER = Color3.fromHex("FF4D5E")
 local GOLD = Color3.fromHex("FFC83D")
@@ -975,6 +979,69 @@ local function startResults()
 	end
 	UiMotion.button(leave, need(leaveFace, "Pop") :: UIScale, leaveNow)
 
+	-- What the match paid (ProgressEvent, a moment after it ends): coins, the level bar, then whatever is worth a word:
+	-- a level up, a gun that levelled, the First Win, a pack. It waits for the results and never moves the rest.
+	local pay = need(page, "Pay") :: CanvasGroup
+	local payPop = need(pay, "Pop") :: UIScale
+	local payCoins = need(pay, "Coins") :: TextLabel
+	local payLevel = need(pay, "Level") :: TextLabel
+	local payFill = need(need(pay, "Track"), "Fill") :: Frame
+	local payXp = need(pay, "Xp") :: TextLabel
+	local payExtra = need(pay, "Extra") :: TextLabel;
+	(need(pay, "Coin") :: ImageLabel).Image = COIN
+	local gain: any = nil
+	local function showPay()
+		local g = gain
+		if not g or not gui.Enabled then
+			return
+		end
+		gain = nil
+		payCoins.Text = `+{g.coins or 0}`
+		payXp.Text = `+{g.xp or 0} XP`
+		payLevel.Text = `LV {g.levelTo or 1}`
+		local toNext = Progression.xpToNext(if typeof(g.levelTo) == "number" then g.levelTo else 1)
+		local shown = StateValues.get(player, "XpShare")
+		local share = if typeof(shown) == "number" then math.clamp(shown, 0, 1) else 0
+		local before = math.clamp(share - (g.xp or 0) / toNext, 0, 1)
+		payFill.Size = UDim2.fromScale(if g.levelTo ~= g.levelFrom then 0 else before, 1)
+		tween(payFill, 0.8, { Size = UDim2.fromScale(share, 1) })
+		local words: { string } = {}
+		if g.levelTo ~= g.levelFrom then
+			table.insert(words, "LEVEL UP")
+		end
+		for _, gun in g.guns or {} do
+			if gun.to > gun.from then
+				local w = Weapons.get(gun.id)
+				table.insert(
+					words,
+					`{string.upper(if w then w.displayName else gun.id)} LV {gun.to}`
+				)
+				break
+			end
+		end
+		if g.firstWin then
+			table.insert(words, "FIRST WIN")
+		end
+		if g.streakTo and g.streakTo > (g.streakFrom or 0) and g.streakTo >= 2 then
+			table.insert(words, `{g.streakTo} WINS IN A ROW`)
+		end
+		if g.packGift then
+			table.insert(words, "FREE PACK")
+		end
+		payExtra.Text = table.concat(words, "  ·  ", 1, math.min(#words, 2))
+		pay.Visible = true
+		pay.GroupTransparency = 1
+		tween(pay, 0.2, { GroupTransparency = 0 })
+		payPop.Scale = 1.12
+		tween(payPop, 0.36, { Scale = 1 })
+	end
+	LobbyNet.event("ProgressEvent").OnClientEvent:Connect(function(payload: any)
+		if typeof(payload) == "table" and payload.kind == "gain" and payload.arena then
+			gain = payload
+			showPay()
+		end
+	end)
+
 	-- The headline slams in, the plates come up one after another, the winner's last.
 	local function showResults(all: { ArenaState.Row }, arena: ArenaState.State)
 		local rows = all
@@ -1047,6 +1114,7 @@ local function startResults()
 			and arena.part == "results"
 		if arena and on ~= shownNow then
 			shownNow = on
+			pay.Visible = false
 			gui.Enabled = false -- they come in over the last pose of the winners' cutscene (ArenaFinale says when)
 			if not on then
 				ArenaFinale.stop() -- (it puts the cursor away)
@@ -1059,6 +1127,7 @@ local function startResults()
 				ArenaFinale.play(rows, if arena.mode == "tdm" then arena.winner else nil, function()
 					gui.Enabled = true
 					showResults(rows, arena)
+					task.delay(0.5, showPay)
 				end)
 			end
 		end

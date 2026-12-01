@@ -24,6 +24,7 @@ local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
 local Parties = require(script.Parent.Parent.Matchmaking.Parties)
 local ArenaVoteService = require(script.Parent.ArenaVoteService)
+local Telemetry = require(script.Parent.Parent.Telemetry)
 
 local ArenaDoorService = {}
 
@@ -121,6 +122,15 @@ function ArenaDoorService.enter(player: Player, how: string): boolean
 		end
 	end
 	if ok then
+		Telemetry.arena(player, "offered", how)
+		if how == "portal" then
+			Telemetry.event(
+				player,
+				"PortalEntered",
+				1,
+				if ArenaVoteService.between() then "vote" else "live"
+			)
+		end
 		for _, fn in entered do
 			task.spawn(fn, player, how)
 		end
@@ -145,6 +155,7 @@ end
 
 local function onRequest(player: Player)
 	if limiter:allow(player, "ArenaTravel") then
+		Telemetry.event(player, "PlayMenu", 1, "join")
 		enterWithParty(player, "play")
 	end
 end

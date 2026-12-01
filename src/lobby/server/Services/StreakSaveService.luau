@@ -1,5 +1,5 @@
 --!strict
--- The coin streak save (vault/01 Design/Progression.md). After a lost streak of 3 or more
+-- The coin streak save (vault/01 Design/Progression.md). After a lost streak of 2 or more (Config/Progression SAVE)
 -- the save holds an offer (Shared/Progress `prog.lost`) for 15 minutes; the lobby's
 -- SAVE WINSTREAK button opens a popup that buys it back for coins.
 --   StreakSave (client -> server): ("buy", shownPrice)
@@ -17,6 +17,7 @@ local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local Progress = require(ReplicatedStorage.Shared.Progress)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local Telemetry = require(script.Parent.Parent.Telemetry)
 
 local StreakSaveService = {}
 
@@ -112,6 +113,7 @@ local function onRequest(player: Player, action: unknown, shownPrice: unknown)
 		return true
 	end)
 	if ok then
+		Telemetry.event(player, "StreakSaved", price, "coins")
 		progressEvent:FireClient(player, { kind = "saved" })
 	else
 		fail(player, why or "saving")

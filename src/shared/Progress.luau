@@ -174,6 +174,55 @@ function Progress.tidy(p: Prog, now: number)
 	end
 end
 
+-- A win on the streak: every real opponent under today's cap adds to it.
+local function streakWin(p: Prog, opponents: { number }, now: number)
+	if p.vs.day ~= day(now) then
+		p.vs = { day = day(now), ids = {} }
+	end
+	local fresh = true
+	for _, id in opponents do
+		if (p.vs.ids[tostring(id)] or 0) >= Config.STREAK.sameOpponentPerDay then
+			fresh = false
+		end
+	end
+	for _, id in opponents do
+		local key = tostring(id)
+		if not p.vs.ids[key] and Progress.count(p.vs.ids) >= Config.STREAK.opponentMemory then
+			-- full: drop the opponent beaten least today (never the cap-reached ones first)
+			local drop, least = nil, math.huge
+			for k, n in p.vs.ids do
+				if n < least then
+					drop, least = k, n
+				end
+			end
+			if drop then
+				p.vs.ids[drop] = nil
+			end
+		end
+		p.vs.ids[key] = (p.vs.ids[key] or 0) + 1
+	end
+	if fresh then
+		p.streak = math.min(p.streak + 1, Config.STREAK.max)
+		p.best = math.max(p.best, p.streak)
+	end
+end
+
+-- A loss: the streak ends and may be on offer.
+local function streakLoss(p: Prog, now: number, gain: Gain)
+	if p.streak <= 0 then
+		return
+	end
+	local live = Progress.offer(p, now)
+	if p.streak >= Config.SAVE.minStreak and (not live or p.streak >= live.value) then
+		p.lost = { value = p.streak, expires = now + Config.SAVE.seconds }
+		gain.lostOffer = p.streak
+	end
+	if not live and not gain.lostOffer then
+		p.saves = 0 -- a loss with nothing to save: the price starts over
+	end
+	p.streak = 0
+end
+
 -- Applies one match to `p` (in place) and says what changed.
 function Progress.apply(p: Prog, r: Result, now: number): Gain
 	Progress.tidy(p, now)
@@ -200,53 +249,47 @@ function Progress.apply(p: Prog, r: Result, now: number): Gain
 	-- count at most STREAK.sameOpponentPerDay times a day each); any loss or leave ends it and opens the
 	-- save offer (owner 2026-11-22: losing must end the streak).
 	if r.won then
-		if p.vs.day ~= day(now) then
-			p.vs = { day = day(now), ids = {} }
+		streakWin(p, r.opponents, now)
+	else
+		streakLoss(p, now, gain)
+	end
+	gain.streakTo = p.streak
+	return gain
+end
+
+-- What an arena match (or the part of one since the last payment) did for one player (Shared/ArenaPay).
+export type ArenaResult = {
+	xp: number,
+	kills: number,
+	matched: boolean, -- it counts as a match finished
+	won: boolean,
+	streak: ("win" | "loss")?,
+	opponents: { number }, -- the one other real person, when there was just one
+}
+
+function Progress.applyArena(p: Prog, r: ArenaResult, now: number): Gain
+	Progress.tidy(p, now)
+	local gain: Gain = {
+		xp = math.max(math.floor(r.xp), 0),
+		levelFrom = p.level,
+		levelTo = p.level,
+		streakFrom = p.streak,
+		streakTo = p.streak,
+		lostOffer = nil,
+	}
+	Progress.addXp(p, gain.xp)
+	gain.levelTo = p.level
+	if r.matched then
+		p.matches = math.min(p.matches + 1, BIG)
+		if r.won then
+			p.wins = math.min(p.wins + 1, p.matches)
 		end
-		do
-			-- Every real opponent under today's cap: the win adds to the streak.
-			local fresh = true
-			for _, id in r.opponents do
-				if (p.vs.ids[tostring(id)] or 0) >= Config.STREAK.sameOpponentPerDay then
-					fresh = false
-				end
-			end
-			for _, id in r.opponents do
-				local key = tostring(id)
-				if
-					not p.vs.ids[key]
-					and Progress.count(p.vs.ids) >= Config.STREAK.opponentMemory
-				then
-					-- full: drop the opponent beaten least today (never the cap-reached ones first)
-					local drop, least = nil, math.huge
-					for k, n in p.vs.ids do
-						if n < least then
-							drop, least = k, n
-						end
-					end
-					if drop then
-						p.vs.ids[drop] = nil
-					end
-				end
-				p.vs.ids[key] = (p.vs.ids[key] or 0) + 1
-			end
-			if fresh then
-				p.streak = math.min(p.streak + 1, Config.STREAK.max)
-				p.best = math.max(p.best, p.streak)
-			end
-		end
-	elseif not r.won then
-		if p.streak > 0 then
-			local live = Progress.offer(p, now)
-			if p.streak >= Config.SAVE.minStreak and (not live or p.streak >= live.value) then
-				p.lost = { value = p.streak, expires = now + Config.SAVE.seconds }
-				gain.lostOffer = p.streak
-			end
-			if not live and not gain.lostOffer then
-				p.saves = 0 -- a loss with nothing to save: the price starts over
-			end
-			p.streak = 0
-		end
+	end
+	p.kills = math.min(p.kills + math.max(math.floor(r.kills), 0), BIG)
+	if r.streak == "win" then
+		streakWin(p, r.opponents, now)
+	elseif r.streak == "loss" then
+		streakLoss(p, now, gain)
 	end
 	gain.streakTo = p.streak
 	return gain

@@ -33,17 +33,17 @@ return table.freeze({
 	-- sniper last. The whole set is 30,900 coins.
 	PRICES = table.freeze({
 		Spectre = 400,
-		Sheriff = 700,
-		Shorty = 750,
-		Ghost = 1000,
-		Stinger = 1200,
-		Bucky = 1350,
-		Bulldog = 1800,
-		Guardian = 3000,
-		Marshal = 3500,
-		Phantom = 3500,
-		Odin = 4500,
-		Operator = 6000,
+		Sheriff = 1000,
+		Shorty = 1100,
+		Ghost = 1500,
+		Stinger = 1800,
+		Bucky = 2000,
+		Bulldog = 2700,
+		Guardian = 4200,
+		Marshal = 5000,
+		Phantom = 5000,
+		Odin = 6500,
+		Operator = 9000,
 	} :: { [string]: number }),
 
 	-- Rounds 1..N give only the secondary; later rounds give primary + secondary. 0: your chosen gun from round 1
