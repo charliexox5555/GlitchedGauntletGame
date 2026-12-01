@@ -63,7 +63,9 @@ Phone figures are estimates until measured in step 2.
 Captures (`Arena Portal/`): ![spawn](Arena%20Portal/01_spawn.jpg) ![deck](Arena%20Portal/02_deck.jpg) ![close](Arena%20Portal/03_close.jpg) ![side](Arena%20Portal/04_side.jpg) ![vote](Arena%20Portal/05_vote.jpg) ![shut](Arena%20Portal/06_shut.jpg) ![low and still](Arena%20Portal/07_low_still.jpg)
 (02 has the fan before its last fit; 05 and 06 are the pass before.)
 
-**Open:** the hub still says DUELS over the way here (gateway badge and the wall screen); the loading cover says LOADING DUEL for the arena too; the hall is dark next to the hub.
+**Hub signs (owner 2026-12-01):** the gateway sign reads ARENA with DUELS · 1V1 · 2V2 · 3V3 under it (still red-orange, like its gateway); both hub wall screens read ARENA.
+
+**Open:** the loading cover says LOADING DUEL for the arena too; the hall is dark next to the hub.
 
 ## Source
 - `tools/blender/arena_portal/gate.py` → `art-source/lobby/ArenaPortal/ArenaPortal.blend`, `art-source/lobby/Exports/ArenaPortal.fbx` (asset 95851763974683). Textures `tools/vfx/make_portal_vfx.py` → `art-source/vfx/portal/`, ids in `Config/VfxTextures` (PORTAL_*).

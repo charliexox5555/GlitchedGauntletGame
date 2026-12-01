@@ -25,9 +25,9 @@ local GATES = {
 		top = 25.0,
 		h = 5.0,
 		area = K.AREA.duels,
-		word = "DUELS",
-		sub = "1V1  ·  2V2  ·  3V3",
-		code = "ZONE D-01",
+		word = "ARENA", -- owner 2026-12-01: the arena portal stands through here (was DUELS)
+		sub = "DUELS  ·  1V1  ·  2V2  ·  3V3",
+		code = "ZONE A-01",
 	},
 	{
 		name = "Locker",
@@ -55,7 +55,7 @@ for _, g in GATES do
 		end
 	end
 	W.sign(g.F * CFrame.new(0, g.top, 1.7), gate, {
-		name = "Sign_" .. string.upper(g.name),
+		name = "Sign_" .. g.word,
 		word = g.word,
 		sub = g.sub,
 		code = g.code,
