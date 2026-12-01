@@ -1394,6 +1394,7 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 	}
 	local owed = math.max(ArenaRules.owed(stage, f.taken), 0)
 	if f.player then
+		ArenaStats.played(f.player, matchKey, m.seconds)
 		if finished then
 			ArenaStats.matchEnd(f.player, m, f.joinedStage, owed, where())
 		else
@@ -1687,10 +1688,12 @@ end
 
 -- A body this arena didn't make (Roblox finishing an old load) replaced a fighter's, or theirs is gone: a new one.
 local OFF_FOR = 0.5
-local function checkBodies()
-	local now = os.clock()
+local function checkBodies(now: number)
 	for _, f in fighters do
 		local player = f.player
+		if player and f.since then
+			ArenaStats.played(player, matchKey, f.seconds + now - f.since)
+		end
 		if not player or f.state ~= "up" then
 			f.offSince = nil
 			continue
@@ -1845,7 +1848,8 @@ local function runMatch()
 	meet()
 	startStage(1)
 	while Context.alive do
-		local elapsed = os.clock() - started
+		local now = os.clock()
+		local elapsed = now - started
 		if elapsed >= length then
 			break
 		end
@@ -1854,7 +1858,7 @@ local function runMatch()
 			startStage(n)
 		end
 		checkIdle()
-		checkBodies()
+		checkBodies(now)
 		stepTable()
 		task.wait(Config.POLL)
 	end

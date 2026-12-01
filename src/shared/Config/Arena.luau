@@ -297,6 +297,7 @@ return table.freeze({
 
 	TABLE_EVERY = 0.3, -- seconds between two table sends, at most
 	POLL = 0.1,
+	MATCH_STAT_MARKS = table.freeze({ 60, 180 }), -- seconds of play for the per-match funnels
 	TOP_CARDS = 10, -- square cards in the top bar
 	TOP_FACES = 3, -- on the results screen
 

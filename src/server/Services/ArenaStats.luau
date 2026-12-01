@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local ArenaPay = require(ReplicatedStorage.Shared.ArenaPay)
+local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local Telemetry = require(ServerScriptService.LobbyServer.Telemetry) :: any
 
@@ -15,9 +16,8 @@ local ArenaStats = {}
 
 export type Where = { teams: boolean, map: string, stage: number, id: string }
 
-type Match = { id: string, teams: boolean, inAt: number, out: boolean, ended: boolean }
+type Match = { id: string, teams: boolean, marks: number, ended: boolean }
 
-local MARKS = { 60, 180 } -- seconds in a match worth a step
 local current: { [Player]: Match } = {}
 
 local function matchesOf(player: Player): number
@@ -55,18 +55,25 @@ function ArenaStats.entered(player: Player, live: boolean, w: Where)
 		Telemetry.arena(player, "third")
 	end
 	if last and last.id == w.id then
-		last.out = false -- (back in the same match)
 		return
 	end
-	local m: Match = { id = w.id, teams = w.teams, inAt = os.clock(), out = false, ended = false }
+	local m: Match = { id = w.id, teams = w.teams, marks = 0, ended = false }
 	current[player] = m
 	step(player, m, 1)
-	for i, mark in MARKS do
-		task.delay(mark, function()
-			if current[player] == m and not m.out and not m.ended and player.Parent == Players then
-				step(player, m, i + 1)
-			end
-		end)
+end
+
+-- Use the same accumulated live time as rewards, including across a return to this match.
+function ArenaStats.played(player: Player, matchId: string, seconds: number)
+	local m = current[player]
+	if not m or m.id ~= matchId or m.ended then
+		return
+	end
+	for i = m.marks + 1, #Config.MATCH_STAT_MARKS do
+		if seconds < Config.MATCH_STAT_MARKS[i] then
+			break
+		end
+		m.marks = i
+		step(player, m, i + 1)
 	end
 end
 
@@ -144,10 +151,6 @@ function ArenaStats.quit(player: Player, m: ArenaPay.Match, alive: boolean, why:
 	local how = if alive then "alive" else "dead"
 	event(player, "ArenaQuit", math.floor(m.seconds), `s{w.stage} {how} {why or "server"}`, w)
 	minutes(player, m, w)
-	local c = current[player]
-	if c and c.id == w.id then
-		c.out = true
-	end
 	Telemetry.setMode(player, nil)
 end
 
