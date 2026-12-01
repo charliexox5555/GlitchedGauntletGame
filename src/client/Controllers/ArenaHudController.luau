@@ -219,7 +219,6 @@ local function startTopBar()
 	local timerPop = need(timer, "Pop") :: UIScale
 	local sides = { need(bar, "Left") :: Frame, need(bar, "Right") :: Frame }
 	local template = need(need(UiRoot.templates(), "Arena"), "Card") :: Frame
-	local clockHome = clock.Position
 	local home = root.Position
 	local cards: { [string]: Card } = {}
 	local lastStage, lastMatch = 0, 0
@@ -324,17 +323,10 @@ local function startTopBar()
 		if gui:GetAttribute("BarFoot") ~= foot then
 			gui:SetAttribute("BarFoot", foot)
 		end
-		info.Visible = info.TextSize * fit.Scale >= MIN_TEXT
-		clock.Position = if info.Visible
-			then clockHome
-			else UDim2.new(
-				clockHome.X.Scale,
-				clockHome.X.Offset,
-				0.5,
-				-clock.Size.Y.Offset // 2
-			)
-		-- the hint keeps a readable size under the bar, whatever the bar shrank to
-		hint.TextSize = math.max(15, math.ceil(MIN_TEXT / math.max(fit.Scale, 0.05)))
+		-- the stage and the hint keep a readable size, whatever the bar shrank to
+		local small = math.max(15, math.ceil(MIN_TEXT / math.max(fit.Scale, 0.05)))
+		hint.TextSize = small
+		info.TextSize = math.min(small, 26)
 	end
 
 	local function refresh()
@@ -428,6 +420,7 @@ local function startRespawn()
 	local gaps = { need(strip, "Gap1"), need(strip, "Gap2"), need(strip, "Gap3") }
 	local shown = false
 	local killedBy: any = nil
+	local coveredSettings: ScreenGui? = nil
 
 	gui.Enabled = false
 	local function fill(k: any, picking: boolean, entering: boolean)
@@ -474,12 +467,27 @@ local function startRespawn()
 			value.TextColor3 = if picking and left <= 3 then GOLD else WHITE
 			unit.Text = if picking then "TO PICK" else "RESPAWN"
 			-- a phone's cards start under this strip (Util/DraftScreen)
+			local settings = player.PlayerGui:FindFirstChild("MatchSettingsTopbar")
+			if
+				picking
+				and settings
+				and settings:IsA("ScreenGui")
+				and settings.Enabled
+				and UiLayout.family() == "Phone"
+			then
+				settings.Enabled = false -- its buttons stand on the cards there
+				coveredSettings = settings
+			end
 			local foot = math.round(
 				holder.AbsolutePosition.Y + GuiService:GetGuiInset().Y + holder.AbsoluteSize.Y
 			)
 			if gui:GetAttribute("BarFoot") ~= foot then
 				gui:SetAttribute("BarFoot", foot)
 			end
+		end
+		if not picking and coveredSettings then
+			coveredSettings.Enabled = true
+			coveredSettings = nil
 		end
 		if on == shown then
 			return

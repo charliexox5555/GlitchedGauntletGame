@@ -17,6 +17,7 @@ local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 
+local DraftController = require(script.Parent.DraftController)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
@@ -143,7 +144,7 @@ local function setOpen(on: boolean)
 	if not s or open == on then
 		return
 	end
-	if on and (not ArenaState.on() or MatchState.phase() ~= "Live") then
+	if on and (not ArenaState.on() or MatchState.phase() ~= "Live" or DraftController.isOpen()) then
 		return
 	end
 	open = on
