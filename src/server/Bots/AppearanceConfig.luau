@@ -19,6 +19,10 @@ return table.freeze({
 	-- start flooded its downloads (animations and body meshes failed, a save read took ~58 s); a 2v2 needs <= 3.
 	AVATAR_TEMPLATES = 4,
 	AVATAR_WORKERS = 1,
+	-- The arena: up to nine bots at once, all evening. Built one at a time from everybody in the server, lobby included,
+	-- so they are there before anybody joins.
+	ARENA_TEMPLATES = 16,
+	ARENA_FRIEND_ATTEMPTS = 80,
 	PREFETCH_DELAY = 6, -- seconds after the server starts before outfits are built (players' own assets first)
 	FRIEND_ATTEMPTS = 20,
 	BACKUP_ATTEMPTS = 9,

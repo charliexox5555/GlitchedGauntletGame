@@ -22,6 +22,11 @@ local Identity = {}
 local rng = Random.new()
 local fallbackRig = script.Parent.FallbackRig :: Model
 
+local TEMPLATES = if Context.arena then Config.ARENA_TEMPLATES else Config.AVATAR_TEMPLATES
+local FRIEND_ATTEMPTS = if Context.arena
+	then Config.ARENA_FRIEND_ATTEMPTS
+	else Config.FRIEND_ATTEMPTS
+
 local playerSeen: { [number]: boolean } = {}
 local friendNames: { [string]: boolean } = {}
 local candidates: { [number]: boolean } = {}
@@ -111,7 +116,7 @@ local function nextSource(): number?
 		end
 	end
 	local friends: { number } = {}
-	if friendAttempts < Config.FRIEND_ATTEMPTS then
+	if friendAttempts < FRIEND_ATTEMPTS then
 		for id in candidates do
 			if available(id) and not table.find(Config.BACKUP_USER_IDS, id) then
 				table.insert(friends, id)
@@ -122,7 +127,7 @@ local function nextSource(): number?
 end
 
 local function warm()
-	while workers < Config.AVATAR_WORKERS and readyCount + workers < Config.AVATAR_TEMPLATES do
+	while workers < Config.AVATAR_WORKERS and readyCount + workers < TEMPLATES do
 		local id = nextSource()
 		if not id then
 			return
@@ -404,6 +409,16 @@ end
 
 function Identity.poolStatus(): (number, number, number)
 	return readyCount, friendAttempts + backupAttempts, pendingFriends
+end
+
+-- A look nobody wears is ready.
+function Identity.hasFresh(): boolean
+	for id in ready do
+		if not used[id] and not playerSeen[id] then
+			return true
+		end
+	end
+	return false
 end
 
 -- One look back in the pool.

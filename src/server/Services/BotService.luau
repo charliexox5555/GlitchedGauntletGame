@@ -1275,6 +1275,30 @@ function BotService.onFired(fn: (key: any) -> ())
 	firedHook = fn
 end
 
+-- Two bots in the same look: the second gets one nobody wears, from its next spawn on (the arena, between matches).
+function BotService.spreadLooks()
+	local worn: { [number]: boolean } = {}
+	for _, bot in bots do
+		local id = bot.portraitUserId
+		if not id or bot.avatarPending then
+			continue
+		elseif not worn[id] then
+			worn[id] = true
+		elseif Identity.hasFresh() then
+			bot.avatarPending = true
+			local old = bot.avatar
+			bot.avatar = nil
+			if old then
+				old:Destroy()
+			end
+			prepareAvatar(bot)
+			if bot.portraitUserId then
+				worn[bot.portraitUserId] = true
+			end
+		end
+	end
+end
+
 -- A bot that leaves for good gives its look back (the arena's bots come and go for hours).
 function BotService.releaseLook(key: any)
 	local bot = byKey[key]
@@ -1651,8 +1675,10 @@ end
 
 function BotService.start()
 	if not Context.lesson then -- the practice lane's rival wears the bundled body: no avatar lookups
-		Players.PlayerAdded:Connect(Identity.collect)
-		for _, player in Players:GetPlayers() do
+		-- (the arena: everybody in the server, so the looks are built before anybody joins)
+		local from = if Context.arena then game:GetService("Players") else Players
+		from.PlayerAdded:Connect(Identity.collect)
+		for _, player in from:GetPlayers() do
 			Identity.collect(player)
 		end
 		Identity.prefetch()

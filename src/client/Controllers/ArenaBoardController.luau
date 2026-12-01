@@ -26,7 +26,8 @@ local WaitGui = require(script.Parent.Parent.Util.WaitGui)
 local ArenaBoardController = {}
 
 local NAVY, NAVY_HI = Color3.fromHex("262629"), Color3.fromHex("39393C")
-local WHITE = Color3.fromHex("F4F6F9")
+local WHITE, INK = Color3.fromHex("F4F6F9"), Color3.fromHex("1A1A1D")
+local PLACE = { Color3.fromHex("FFC83D"), Color3.fromHex("C9D2DE"), Color3.fromHex("D9935A") }
 local HEAD = "rbxassetid://119185654291939"
 local OWN = { Top = true, TopGap = true, Head = true } -- the panel's own pieces; the rest are rows
 
@@ -54,9 +55,15 @@ local function addRow(s: State, place: number, line: ArenaState.Row, leader: str
 	local mine = line.id == ArenaState.myId()
 	local body = child(holder, "Body") :: CanvasGroup
 	body.BackgroundColor3 = if mine then NAVY_HI else NAVY
-	body.GroupTransparency = if line.alive then 0 else 0.4
+	body.GroupTransparency = if line.alive then 0 else 0.3
 	local number = child(body, "Place") :: TextLabel
 	number.Text = tostring(place)
+	local color = PLACE[place] or NAVY_HI
+	local block = child(body, "Block") :: Frame
+	block.BackgroundColor3 = color
+	local cap = child(body, "BlockCap") :: ImageLabel
+	cap.ImageColor3 = color
+	number.TextColor3 = if PLACE[place] then INK else WHITE
 	local crown = child(body, "Crown") :: Frame
 	crown.Visible = line.id == leader
 	ArenaArt.crown(crown)

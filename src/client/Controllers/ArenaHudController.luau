@@ -77,8 +77,12 @@ local function ordinal(n: number): string
 		.. (if last == 1 then "ST" elseif last == 2 then "ND" elseif last == 3 then "RD" else "TH")
 end
 
+local function counted(n: number, word: string): string
+	return if n == 1 then `1 {word}` else `{n} {word}S`
+end
+
 local function killsText(n: number): string
-	return if n == 1 then "1 KILL" else `{n} KILLS`
+	return counted(n, "KILL")
 end
 
 local function clockText(seconds: number): string
@@ -217,6 +221,7 @@ type Card = {
 
 local function startTopBar()
 	local gui = WaitGui("ArenaTopBar") :: ScreenGui
+	gui.Enabled = true
 	local root = need(gui, "Root") :: Frame
 	local fit = need(root, "Fit") :: UIScale
 	fit:SetAttribute("CustomFit", true) -- this sets it (like the duel bar): Shared/UiLayout must not write it too
@@ -717,10 +722,10 @@ local function startResults()
 				youLabel.Text = if place == 1 then "YOU CAME FIRST" else `YOU CAME {ordinal(place)}`
 				youLabel.TextColor3 = if place == 1 then GOLD else WHITE
 				youLine.Text = string.format(
-					"%s  ·  %d DEATHS  ·  %d ASSISTS",
+					"%s  ·  %s  ·  %s",
 					killsText(row.kills),
-					row.deaths,
-					row.assists
+					counted(row.deaths, "DEATH"),
+					counted(row.assists, "ASSIST")
 				)
 			end
 		end

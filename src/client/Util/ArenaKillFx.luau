@@ -398,6 +398,7 @@ end
 
 function ArenaKillFx.start()
 	local gui = WaitGui("ArenaKill") :: ScreenGui
+	gui.Enabled = true
 	local canvas = need(gui, "Canvas") :: Frame
 	local word = need(canvas, "Word") :: CanvasGroup
 	local lead = need(canvas, "Lead") :: CanvasGroup

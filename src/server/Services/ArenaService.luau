@@ -91,6 +91,7 @@ type Fighter = {
 	leftAt: number,
 	activeAt: number,
 	seenAt: CFrame?,
+	upAt: number, -- os.clock() of this life's start
 }
 
 local ACTIONS = { Ready = true, Sync = true, Leave = true, Vote = true }
@@ -394,8 +395,8 @@ local function up(f: Fighter, body: Model?)
 	f.state = "up"
 	f.credited = false
 	table.clear(f.hurtBy)
-	f.activeAt = os.clock()
 	f.seenAt = nil
+	f.upAt = os.clock()
 	shield(f, body)
 	dirty = true
 end
@@ -560,6 +561,9 @@ local function runPick(f: Fighter, life: number): boolean
 		local by = os.clock() + Config.PICK_TIME
 		while current(f, life) and not seat.locked and os.clock() < by do
 			task.wait(Config.POLL)
+		end
+		if seat.locked then
+			f.activeAt = os.clock()
 		end
 		if player.Parent == PlayersService and current(f, life) then
 			StateValues.set(player, "ArenaPick", 0)
@@ -798,6 +802,7 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		leftAt = -math.huge,
 		activeAt = os.clock(),
 		seenAt = nil,
+		upAt = 0,
 	}
 end
 
@@ -1057,6 +1062,7 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown)
 end
 
 -- Standing still for too long: back to the lobby.
+local SETTLE = 2
 local function checkIdle()
 	if RunService:IsStudio() and workspace:GetAttribute(Config.NO_IDLE_ATTRIBUTE) == true then
 		return
@@ -1070,13 +1076,18 @@ local function checkIdle()
 		local body = if f.state == "up" then bodyOf(f) else nil
 		local root = body and body:FindFirstChild("HumanoidRootPart")
 		if not (root and root:IsA("BasePart")) then
-			f.activeAt = now
-			continue
+			continue -- (dying and coming back is nothing they did)
+		end
+		if now - f.upAt < SETTLE then
+			continue -- (nor is landing on the spot)
 		end
 		local seen = f.seenAt
+		if not seen then
+			f.seenAt = root.CFrame
+			seen = root.CFrame
+		end
 		if
-			not seen
-			or (root.Position - seen.Position).Magnitude > 0.5
+			(root.Position - seen.Position).Magnitude > 0.5
 			or root.CFrame.LookVector:Dot(seen.LookVector) < 0.999
 		then
 			f.seenAt = root.CFrame
@@ -1154,6 +1165,7 @@ local function prepare(nextMap: Config.MapEntry): boolean
 		f.deaths, f.assists = 0, 0
 		table.clear(f.gunKills)
 		f.taken, f.glitchDue = 0, false
+		f.activeAt = os.clock()
 		f.leftAt = -math.huge
 		DraftService.seat(f.key)
 		giveKit(f) -- empty slots
@@ -1318,6 +1330,7 @@ local function intermission(): boolean
 	end
 	setBotLevel()
 	balanceBots(true)
+	task.spawn(BotService.spreadLooks)
 	setPart("load", I.load)
 	for _, f in list() do
 		enter(f)

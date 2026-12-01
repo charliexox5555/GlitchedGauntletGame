@@ -109,6 +109,7 @@ end
 -- Top bar ---------------------------------------------------------------------------------------
 local topBar = Match.TopBar:Clone()
 topBar.Name = "ArenaTopBar"
+topBar.Enabled = false -- (every match mounts these screens; the arena's controllers switch them on)
 local root = topBar.Root
 root.Shadow:Destroy()
 local bar = root.Bar
@@ -255,14 +256,17 @@ local row = Templates.Scoreboard.Row:Clone()
 row.Name = "Row"
 row.Size = UDim2.fromOffset(W, ROW_H)
 local body = row.Body
-body.Cell.Position = UDim2.fromOffset(92, 0)
+body.Cell.Position = UDim2.fromOffset(108, 0)
 body.Cell.Size = UDim2.fromOffset(ROW_H, ROW_H)
 body.Cell.BackgroundColor3 = CARD
-body.NameLine.Position = UDim2.new(0, 92 + ROW_H + 14, 0.5, 0)
+body.NameLine.Position = UDim2.new(0, 108 + ROW_H + 14, 0.5, 0)
 body.NameLine.Shard:Destroy()
-text(body, "Place", "1", 18, WHITE, { AnchorPoint = CENTRE, Position = UDim2.new(0, 30, 0.5, 0) })
+-- the place on a slanted block, like the top bar's: gold, silver, bronze, then plain
+make("Frame", { Name = "Block", Size = UDim2.fromOffset(52, ROW_H), BackgroundColor3 = NAVY_HI, BorderSizePixel = 0, ZIndex = 2 }, body)
+make("ImageLabel", { Name = "BlockCap", Position = UDim2.fromOffset(52, 0), Size = UDim2.fromOffset(15, ROW_H), BackgroundTransparency = 1, Image = CAP_R, ImageColor3 = NAVY_HI, ZIndex = 2 }, body)
+text(body, "Place", "1", 18, WHITE, { AnchorPoint = CENTRE, Position = UDim2.new(0, 30, 0.5, 0), ZIndex = 4 })
 local rowCrown = crown:Clone()
-rowCrown.Position = UDim2.new(0, 68, 0.5, 0)
+rowCrown.Position = UDim2.new(0, 84, 0.5, 0)
 rowCrown.Visible = false
 rowCrown.Parent = body
 local mine = make("Frame", { Name = "Mine", Size = UDim2.new(0, 5, 1, 0), BackgroundColor3 = hex("3FE0F2"), BorderSizePixel = 0, ZIndex = 5, Visible = false }, body)
@@ -282,6 +286,7 @@ chip.Parent = T
 -- Your kills ----------------------------------------------------------------------------------------
 local kill = make("ScreenGui", {
 	Name = "ArenaKill",
+	Enabled = false,
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
 	ScreenInsets = Enum.ScreenInsets.None,
