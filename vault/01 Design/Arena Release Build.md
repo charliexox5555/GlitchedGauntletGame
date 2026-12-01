@@ -83,8 +83,20 @@ All through `LobbyServer/Telemetry`, server only, live only, custom fields short
 ## 7. New players: both paths (D: build both)
 - By UserId, half and half, kept in the save, the odds and an off switch in config; an admin can force either side on themselves. Only new saves are put on a side.
 - **Practice:** today's practice lane, reworded for the arena, then straight into it.
-- **Straight in:** the first thing they see is the arena (cover → first cards), with the practice's cues on the real fight (move, shoot, use your power, you get a power when you respawn), each gone once done, easy bots for the first match, nobody sent to a menu.
-- Beginner 2v2 leaves the first session on both. Offers and the pack after the first match, Shop open from the first visit (plan §9).
+- **Straight in:** the first thing they see is the arena (cover → first cards). **Plain: nothing is instructed (D, 2026-11-30, third answer)**, no cues, spotlight, arrows, bubbles, pulsing buttons or opened pages, in the fight or in the lobby; only what every player has (key hints on the HUD, red counts on buttons, the note that says what you got). Easy bots for the first match as on the other side, nobody sent to a menu. The cues the plan spoke of (§9) stay off behind a config switch.
+- **The gifts are the same on both sides (D: "enough coins ... for them buying it on both sides ... don't change the coin thing"), only the guiding differs:**
+
+  | When | Both sides | Practice side also |
+  |---|---|---|
+  | First match over (one they finished and played half of, or 3 minutes of play, whichever comes first) | a one-time **welcome bonus** that tops their coins up to the Prowler's price (a first arena match pays about 60 of its 400) | today's guided offer: the Locker pulses, opens on the Prowler, UNLOCK / KEEP HAVOC |
+  | Second match over | the free Surge Pack in the Backpack | today's guide to open it |
+  | After that | nothing more | the next gun as a goal, SHERIFF 180 / 1,000 (P) |
+
+  The bonus and the pack are each paid once, in the match's own transaction; somebody who bought or was given the gun another way gets no bonus. No case and no skin.
+- What is open when (Shop, Backpack, Pass, daily reward popup, party) is the same on both sides: Shop from the first visit (P), the daily reward popup not before the second match is over (P).
+- **Short (D: "I don't want to take up too much time"):** each guide one step, skippable, gone for good after one use. The vote is 12 s: for a practice-side player's first two votes their seat is held while a guide or its page is open, and they go in when they close it, also into a match that has begun.
+- Beginner 2v2 leaves the first session on both.
+- **Comparable numbers:** both sides send the same events at the same moments whether or not a guide was up: bonus paid, Locker opened, gun page seen, gun bought (which), gun equipped, pack got, Backpack opened, pack opened, power from it picked, and the next match started after each, with the seconds in between. Guide steps (shown, followed, skipped) are extra events on the practice side only and stand in no funnel the two share. What this test can say is which whole path is better, not whether the training or the guiding made the difference; say so where it is read.
 - Must survive leaving in the middle, a phone, a full arena (they get a seat: a bot goes), and an arena between two matches (the vote is up: they go into the next one behind a cover, with something to do).
 
 ## 8. The portal (Portal session)
