@@ -46,6 +46,8 @@ local NAMES = { "ArenaState", "ArenaMode", "ArenaMap", "ArenaMapName", "ArenaCou
 local remote = LobbyNet.event("ArenaDoor")
 local limiter = RateLimit.new(Config.RATE)
 local portalAt: { [Player]: number } = {}
+local takenAt: { [Player]: number } = {} -- when a party's leader last took them along
+local watched: { [Instance]: RBXScriptConnection } = {}
 local now: Info? = nil
 local entered: { (player: Player, how: string) -> () } = {}
 
@@ -111,13 +113,15 @@ end
 function ArenaDoorService.enter(player: Player, how: string): boolean
 	if not open() or not free(player) then
 		return false
+	elseif ArenaVoteService.between() and player:GetAttribute(ArenaVoteService.IN) == true then
+		return true -- (down for the next one already)
 	end
 	local ok = true
 	if ArenaVoteService.between() then
 		ArenaVoteService.join(player)
 	else
 		ok = matchHost().joinArena(player)
-		if not ok then
+		if not ok and how ~= "first" then
 			tell(player, "The arena is full")
 		end
 	end
@@ -146,7 +150,14 @@ local function enterWithParty(player: Player, how: string)
 		return
 	end
 	for _, member in Parties.members(player) do
-		if member ~= player and free(member) then
+		if
+			member ~= player
+			and free(member)
+			and not ArenaVoteService.declined(member)
+			and os.clock() - (takenAt[member] or -math.huge) >= Config.PARTY_AGAIN
+			and member:GetAttribute(ArenaVoteService.IN) ~= true
+		then
+			takenAt[member] = os.clock()
 			tell(member, `{string.upper(player.DisplayName)} took you into the arena`)
 			ArenaDoorService.enter(member, "party")
 		end
@@ -194,11 +205,11 @@ local function onTouched(part: BasePart, hit: BasePart)
 end
 
 local function watchPortal(part: Instance)
-	if not part:IsA("BasePart") then
+	if not part:IsA("BasePart") or watched[part] then
 		return
 	end
 	stamp(part)
-	part.Touched:Connect(function(hit: BasePart)
+	watched[part] = part.Touched:Connect(function(hit: BasePart)
 		onTouched(part, hit)
 	end)
 end
@@ -210,12 +221,20 @@ function ArenaDoorService.start()
 	end
 	remote.OnServerEvent:Connect(onRequest)
 	CollectionService:GetInstanceAddedSignal(ArenaDoorService.PORTAL_TAG):Connect(watchPortal)
+	CollectionService:GetInstanceRemovedSignal(ArenaDoorService.PORTAL_TAG):Connect(function(part)
+		local c = watched[part]
+		if c then
+			c:Disconnect()
+			watched[part] = nil
+		end
+	end)
 	for _, part in CollectionService:GetTagged(ArenaDoorService.PORTAL_TAG) do
 		watchPortal(part)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		limiter:forget(player)
 		portalAt[player] = nil
+		takenAt[player] = nil
 	end)
 end
 

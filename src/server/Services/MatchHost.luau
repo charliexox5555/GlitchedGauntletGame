@@ -232,10 +232,19 @@ local function launchRunner(id: string): Script
 end
 
 -- One player back in the lobby: their own avatar at the lobby spawn, no guns.
-local function sendHome(entry: Running, player: Player)
-	if entry.cleanPlayer then
-		entry.cleanPlayer(player)
+-- (an error in a match's clean-up never keeps anybody in it)
+local function clean(entry: Running, player: Player)
+	local fn = entry.cleanPlayer
+	if fn then
+		local ok, err = pcall(fn, player)
+		if not ok then
+			HealthLog.problem("match clean-up failed", player, tostring(err))
+		end
 	end
+end
+
+local function sendHome(entry: Running, player: Player)
+	clean(entry, player)
 	if entry.context then
 		entry.context.removePlayer(player)
 	end
@@ -752,9 +761,7 @@ local function dropFromArena(entry: Running, player: Player)
 	if entry.context then
 		entry.context.leaving[player] = "duel"
 	end
-	if entry.cleanPlayer then
-		entry.cleanPlayer(player)
-	end
+	clean(entry, player)
 	if entry.context then
 		entry.context.removePlayer(player)
 	end
@@ -779,7 +786,8 @@ function MatchHost.joinArena(player: Player): boolean
 		local now = PlayZone.matchId(player)
 		if now ~= entry.id then
 			moved:Disconnect()
-			if now ~= nil and table.find(entry.players, player) then
+			local context = entry.context
+			if now ~= nil and context and context.has(player) then
 				dropFromArena(entry, player)
 			end
 		end

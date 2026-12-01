@@ -160,7 +160,7 @@ local function clear(): boolean
 end
 
 function ArenaCueController.start()
-	if not ArenaState.on() then
+	if not CUES.on or not ArenaState.on() then
 		return
 	end
 	while StateValues.get(player, "DataReady") ~= true do

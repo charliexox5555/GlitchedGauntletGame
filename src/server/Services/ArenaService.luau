@@ -52,6 +52,7 @@ local DraftService = require(script.Parent.DraftService)
 local HealthService = require(Globals.HealthService)
 local MapService = require(script.Parent.MapService)
 local ModService = require(script.Parent.ModService)
+local GunXp = require(ReplicatedStorage.Shared.Config.GunLevels).XP
 local MovementGuard = require(Globals.MovementGuard)
 local WeaponService = require(Globals.WeaponService)
 local PlayerDataService = require(
@@ -125,6 +126,11 @@ type Fighter = {
 	paidSeconds: number, -- of `seconds`, paid for already
 	serial: number, -- payments of this match so far
 	streakDone: boolean, -- this match moved the win streak already
+	counted: boolean, -- it counts as a match played already
+	lossOnQuit: boolean, -- a duel took them out of it past half: leaving the server before the trip is a loss
+	stagesPaid: { [number]: boolean }, -- stages whose kill was counted in an earlier payment
+	gunsPaid: { [string]: number }, -- kills with each gun paid for already
+	foes: { [number]: boolean }, -- of `met`, the ones against them
 	joinedStage: number,
 }
 
@@ -600,6 +606,7 @@ local function up(f: Fighter, body: Model?)
 	table.clear(f.hurtBy)
 	f.seenAt = nil
 	f.upAt = os.clock()
+	f.lifeKills, f.chain = 0, 0
 	if f.player then
 		ArenaStats.up(f.player, f.deaths, where())
 	end
@@ -835,6 +842,9 @@ local function enter(f: Fighter)
 		end
 		if not current(f, life) then
 			return
+		end
+		if player then
+			ArenaStats.entered(player, live, where())
 		end
 		for _ = 1, ArenaRules.entryPicks(stage, f.taken, Config.ENTRY_PICKS_LATE) do
 			if not current(f, life) or not runPick(f, life) then
@@ -1164,6 +1174,11 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		paidSeconds = 0,
 		serial = 0,
 		streakDone = false,
+		counted = false,
+		lossOnQuit = false,
+		stagesPaid = {},
+		gunsPaid = {},
+		foes = {},
 		joinedStage = 1,
 	}
 end
@@ -1385,22 +1400,39 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 	local total = ArenaPay.total(m)
 	local rest = ArenaPay.rest(total, f.paid)
 	local won = ArenaPay.won(m)
-	local streak = if f.streakDone then nil else ArenaPay.streak(m, won, why == "duel")
+	local pulled = why == "duel" or why == "shutdown"
+	local streak = if f.streakDone then nil else ArenaPay.streak(m, won, pulled)
+	f.lossOnQuit = why == "duel" and not f.streakDone and ArenaPay.streak(m, won, false) == "loss"
 	if streak then
 		f.streakDone = true
+	end
+	local matched = not f.counted and ArenaPay.counts(m)
+	f.counted = f.counted or matched
+	local foes: { number } = {}
+	for id in f.foes do
+		table.insert(foes, id)
 	end
 	local t = f.tally
 	local guns = {}
 	for gun, kills in t.guns do
-		guns[gun] = { kills = kills, rounds = 0, roundsWon = 0 }
+		-- (one match's cap over all its payments)
+		local before = f.gunsPaid[gun] or 0
+		local now = math.min(before + kills, GunXp.killMax)
+		f.gunsPaid[gun] = now
+		if now > before then
+			guns[gun] = { kills = now - before, rounds = 0, roundsWon = 0 }
+		end
 	end
 	local used: { string } = {}
 	for id in t.used do
 		table.insert(used, id)
 	end
 	local stagesWithKill = 0
-	for _ in t.stages do
-		stagesWithKill += 1
+	for at in t.stages do
+		if not f.stagesPaid[at] then
+			f.stagesPaid[at] = true
+			stagesWithKill += 1
+		end
 	end
 	f.paid = { xp = math.max(total.xp, f.paid.xp), coins = math.max(total.coins, f.paid.coins) }
 	f.serial += 1
@@ -1414,17 +1446,17 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 		progress = {
 			xp = rest.xp,
 			kills = t.kills,
-			matched = finished,
+			matched = matched,
 			won = won,
 			streak = streak,
-			opponents = if #others == 1 then others else {},
+			opponents = if #others == 1 then foes else {},
 		},
 		botsOnly = m.botsOnly,
 		liveSeconds = math.floor(secondsNow - f.paidSeconds),
 		tasks = {
 			arena = true,
 			teams = m.teams,
-			played = finished,
+			played = finished and ArenaPay.counts(m),
 			won = won,
 			top3 = finished and not m.teams and place <= 3,
 			map = at.map,
@@ -1443,12 +1475,11 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 			leaders = t.leaders,
 		},
 		guns = guns,
-		after = function(player: Player, gain: any)
-			ArenaStats.paid(player, rest.coins, rest.xp, at)
-			if finished then
+		after = function(player: Player, gain: any, coins: number)
+			ArenaStats.paid(player, coins, gain.xp, at)
+			if matched then
 				ArenaStats.saved(player)
 			end
-			return gain
 		end,
 	})
 	f.paidSeconds = secondsNow
@@ -1494,7 +1525,6 @@ local function onJoin(player: Player)
 		f.joinedStage = math.max(stage, 1)
 	end
 	takeSide(f)
-	ArenaStats.entered(player, live, where())
 	fighters[id] = f
 	wearTeam(f)
 	setBotLevel()
@@ -1598,6 +1628,7 @@ local function onRequest(player: Player, actionArg: unknown)
 	elseif action == "Sync" then
 		sendTable(player)
 	elseif action == "Leave" then
+		ArenaVoteService.decline(player) -- (a party's leader doesn't pull them straight back)
 		local home = Context.sendHome
 		if home then
 			home(player, "left")
@@ -1682,6 +1713,8 @@ local function newMatchFor(f: Fighter)
 	f.met = {}
 	f.paid = { xp = 0, coins = 0 }
 	f.paidSeconds, f.serial, f.streakDone = 0, 0, false
+	f.counted, f.lossOnQuit = false, false
+	f.stagesPaid, f.gunsPaid, f.foes = {}, {}, {}
 	f.joinedStage = 1
 end
 
@@ -1824,6 +1857,9 @@ function meet()
 				local id = if other ~= f and other.player then other.userId else nil
 				if id then
 					f.met[id] = true
+					if teamOf(other) ~= teamOf(f) then
+						f.foes[id] = true
+					end
 				end
 			end
 		end
@@ -1969,7 +2005,10 @@ local function intermission(): boolean
 	results = takeResults()
 	for place, f in ranked() do
 		if f.player then
-			payOut(f, true, place)
+			local ok, err = pcall(payOut, f, true, place)
+			if not ok then
+				HealthLog.problem("arena pay failed", f.player, tostring(err))
+			end
 		end
 	end
 	ArenaStats.mapPlayed(where(), people())
@@ -1991,6 +2030,10 @@ local function intermission(): boolean
 	setPart("results", I.results)
 	sendTable()
 	waitOut(I.results)
+	if people() == 0 then -- (nobody to vote: no ballot in the lobby either)
+		ArenaVoteService.finish(false)
+		return false
+	end
 	local options = ballot()
 	ArenaVoteService.open(matchNo, options, I.vote)
 	setPart("vote", I.vote)
@@ -2040,7 +2083,22 @@ local function intermission(): boolean
 	return people() > 0
 end
 
+local function payEverybody(why: string)
+	for _, f in fighters do
+		if f.player then
+			local ok, err = pcall(payOut, f, false, 0, why)
+			if not ok then
+				HealthLog.problem("arena pay failed", f.player, tostring(err))
+			end
+		end
+	end
+end
+
 local function clearOut()
+	if live then -- (after an error in a match: what was played is paid, nobody loses a streak)
+		meet()
+		payEverybody("shutdown")
+	end
 	clearField()
 	for _, f in list() do
 		if f.bot then
@@ -2154,6 +2212,41 @@ function ArenaService.start()
 					ArenaStats.used(player, modId, where())
 				end
 			end
+		end
+	end)
+	-- The server is closing: what everybody played is paid (no streak lost), and the writes get their time.
+	game:BindToClose(function()
+		if Context.alive and live then
+			live = false
+			meet()
+			payEverybody("shutdown")
+			ProgressionService.waitForWrites(25)
+		end
+	end)
+	-- Pulled out of a match past half by a duel and gone from the server before the trip: that was a loss.
+	PlayersService.PlayerRemoving:Connect(function(player: Player)
+		local f = kept[player.UserId]
+		if f and f.lossOnQuit and StateValues.get(player, "QueueStatus") ~= "teleporting" then
+			f.lossOnQuit = false
+			f.streakDone = true
+			f.serial += 1
+			ProgressionService.reportArena(player.UserId, {
+				matchKey = matchKey,
+				serial = f.serial,
+				coins = 0,
+				progress = {
+					xp = 0,
+					kills = 0,
+					matched = false,
+					won = false,
+					streak = "loss",
+					opponents = {},
+				},
+				botsOnly = false,
+				liveSeconds = 0,
+				tasks = nil,
+				guns = nil,
+			})
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player: Player)

@@ -83,6 +83,13 @@ function ArenaPay.streak(m: Match, won: boolean, pulled: boolean): ("win" | "los
 	return if pulled then nil else "loss"
 end
 
+-- Whether it counts as a match played (matches, gifts, tasks): finished with half of it played, or three minutes in it.
+function ArenaPay.counts(m: Match): boolean
+	local X = Progression.ARENA_XP
+	return m.seconds >= X.matchSeconds
+		or (m.finished and ArenaPay.share(m.seconds, m.length) >= X.streakShare)
+end
+
 -- Whether it is a win at all (First Win, wins, badges): first place, or the winning team, with half of it played.
 function ArenaPay.won(m: Match): boolean
 	return m.finished

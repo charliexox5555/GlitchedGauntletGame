@@ -26,6 +26,7 @@ export type Onb = {
 	lesson: string?,
 	-- which way a new player went first (Config SIDES): "practice" or "straight"; nil = a save from before 2026-11-30, or
 	-- the test off. `sideAt` is when (os.time), `visits` how many times they have come in the first week.
+	bonus: boolean?, -- the welcome bonus was decided (paid, or not due)
 	side: string?,
 	sideAt: number?,
 	visits: number?,
@@ -62,6 +63,7 @@ function Onboarding.clean(raw: unknown): Onb
 	o.caseOpened = if t.caseOpened == true then true else nil
 	o.skinEquipped = if t.skinEquipped == true then true else nil
 	o.lesson = if typeof(t.lesson) == "string" and LESSONS[t.lesson] then t.lesson else nil
+	o.bonus = if t.bonus == true then true else nil
 	o.side = if typeof(t.side) == "string" and SIDES[t.side] then t.side else nil
 	o.sideAt = whole(t.sideAt, 2 ^ 40)
 	o.visits = whole(t.visits, 10000)
@@ -77,6 +79,7 @@ function Onboarding.valid(o: Onb): boolean
 		and (o.caseOpened == nil or typeof(o.caseOpened) == "boolean")
 		and (o.skinEquipped == nil or typeof(o.skinEquipped) == "boolean")
 		and (o.lesson == nil or LESSONS[o.lesson] == true)
+		and (o.bonus == nil or typeof(o.bonus) == "boolean")
 		and (o.side == nil or SIDES[o.side] == true)
 		and (o.sideAt == nil or whole(o.sideAt, 2 ^ 40) ~= nil)
 		and (o.visits == nil or whole(o.visits, 10000) ~= nil)
@@ -102,6 +105,46 @@ function Onboarding.sideFor(userId: number): string?
 	end
 	local roll = ((userId % 9973) * 7919 + 4253) % 10007 / 10007
 	return if roll < S.practice then "practice" else "straight"
+end
+
+-- Whether this player is guided in the lobby (callouts, spotlights, the goal). The straight side never is.
+function Onboarding.guided(side: unknown): boolean
+	return side ~= "straight"
+end
+
+-- Nothing but the starter guns.
+function Onboarding.startersOnly(owned: { [string]: boolean }): boolean
+	for _, list in { Loadout.PRIMARIES, Loadout.SECONDARIES } do
+		for _, id in list do
+			if owned[id] and id ~= Loadout.STARTER.Primary and id ~= Loadout.STARTER.Secondary then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- What the welcome bonus tops a new player's coins up to: the cheapest gun.
+function Onboarding.welcomeCoins(): number
+	local best = math.huge
+	for _, price in Loadout.PRICES do
+		best = math.min(best, price)
+	end
+	return if best < math.huge then best else 0
+end
+
+-- The cheapest gun they don't own and its price (the goal after the first gun).
+function Onboarding.nextGun(owned: { [string]: boolean }): (string?, number)
+	local best: string?, price = nil, math.huge
+	for _, list in { Loadout.PRIMARIES, Loadout.SECONDARIES } do
+		for _, id in list do
+			local p = Loadout.PRICES[id]
+			if p and not owned[id] and p < price then
+				best, price = id, p
+			end
+		end
+	end
+	return best, price
 end
 
 function Onboarding.isSide(side: unknown): boolean

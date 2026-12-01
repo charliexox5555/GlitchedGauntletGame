@@ -18,6 +18,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
+local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
@@ -27,6 +28,7 @@ local ArenaVoteService = {}
 
 ArenaVoteService.ATTRIBUTE = "ArenaVote"
 ArenaVoteService.IN = "ArenaIn"
+ArenaVoteService.HOLD = "GuideHold" -- Player attribute: their seat waits (OnboardingService)
 
 type Voter = { id: number, portrait: number?, map: string }
 type Ballot = {
@@ -123,6 +125,16 @@ function ArenaVoteService.join(player: Player)
 	end
 end
 
+-- Somebody who said no (SIT OUT, or left the arena themselves): their party's leader doesn't take them along for a while.
+local declinedAt: { [Player]: number } = {}
+function ArenaVoteService.decline(player: Player)
+	declinedAt[player] = os.clock()
+end
+
+function ArenaVoteService.declined(player: Player): boolean
+	return os.clock() - (declinedAt[player] or -math.huge) < Config.PARTY_AGAIN
+end
+
 function ArenaVoteService.begin()
 	between = true
 end
@@ -202,10 +214,32 @@ function ArenaVoteService.finish(bring: boolean)
 	end
 	local services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
 	local MatchHost = require(services:WaitForChild("MatchHost") :: ModuleScript) :: any
-	for _, player in list do
+	local function take(player: Player)
 		if free(player) and not MatchHost.joinArena(player) then
 			LobbyNet.event("QueueEvent")
 				:FireClient(player, { kind = "info", text = "The arena is full" })
+		end
+	end
+	for _, player in list do
+		if player:GetAttribute(ArenaVoteService.HOLD) == true then
+			-- a new player with a guide's page open (OnboardingService): their seat waits for it
+			task.spawn(function()
+				local by = os.clock() + OnbConfig.GUIDE.holdMax
+				while
+					player.Parent == Players
+					and player:GetAttribute(ArenaVoteService.HOLD) == true
+					and os.clock() < by
+				do
+					task.wait(0.25)
+				end
+				if between then
+					setIn(player, true)
+				else
+					take(player)
+				end
+			end)
+		else
+			take(player)
 		end
 	end
 end
@@ -236,6 +270,7 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown)
 		setIn(player, arg)
 		if not arg then
 			drop("p" .. player.UserId)
+			ArenaVoteService.decline(player)
 		end
 	end
 end
@@ -245,6 +280,7 @@ function ArenaVoteService.start()
 	remote.OnServerEvent:Connect(onRequest)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		limiter:forget(player)
+		declinedAt[player] = nil
 		setIn(player, false)
 		drop("p" .. player.UserId)
 	end)

@@ -23,12 +23,18 @@ return table.freeze({
 	-- then the arena, half go straight into the arena with its cues on the real fight. By UserId, kept in the save
 	-- (Shared/Onboarding.sideFor); only brand-new saves. on = false: everybody gets the practice first.
 	SIDES = table.freeze({ on = true, practice = 0.5 }),
-	-- The cues of a first arena match (client ArenaCueController).
+	-- Cues on a first arena fight (client ArenaCueController). Off (owner 2026-11-30: the straight side is plain, nothing
+	-- is instructed).
 	CUES = table.freeze({
+		on = false,
 		moveStuds = 8,
 		longest = 14, -- seconds one stays up, whatever happens
 		beat = 0.8, -- between two
 	}),
+	-- The practice side's guides in the lobby: after the second match the next gun as a goal under the Locker, up to this
+	-- many matches; a seat in the next arena match is held while a page is open, for the first `holdMatches` votes, at
+	-- most `holdMax` seconds.
+	GUIDE = table.freeze({ goalFrom = 2, goalUntil = 10, holdMatches = 2, holdMax = 90 }),
 	-- Seconds a first-timer is covered at most while the arena is between two matches.
 	FIRST_WAIT_MAX = 60,
 
@@ -44,7 +50,7 @@ return table.freeze({
 	-- Shop, BattlePass, and Party open after Match 3.
 	UNLOCKS = table.freeze({
 		{ id = "BattlePass", at = 3, bit = 16 }, -- the bar's PASS, with the Shop (2026-11-28: was the Range button)
-		{ id = "Backpack", at = 1, bit = 4 },
+		{ id = "Backpack", at = 2, bit = 4 },
 		{ id = "Shop", at = 0, bit = 2 }, -- open from the first visit (2026-11-30)
 		{ id = "Party", at = 3, bit = 1 },
 	}),
@@ -68,7 +74,7 @@ return table.freeze({
 
 	-- Free SURGE Power Pack granted after completing Match 2 (owner 2026-11-28: unlocks Backpack at Match 2 so new
 	-- players experience a 3D pack opening and expand beyond the 4 starter powers).
-	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 1, text = "OPEN PACK" }),
+	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 2, text = "OPEN PACK" }),
 
 	-- The old free case for finishing Match 1 (the Starter Case, Config/Skins CASES.Starter). No longer granted
 	-- (owner 2026-11-27: too strong, RIVALS doesn't); saves that still hold one keep it and open it from the

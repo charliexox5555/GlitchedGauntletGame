@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Loadout = require(ReplicatedStorage.Shared.Config.Loadout)
+local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
@@ -29,6 +30,7 @@ local MENU_SETTLE = 0.9 -- a menu's own entrance plays first
 local EQUIPPED_TIME = 2.6 -- how long "in your loadout" shows
 local PACK_UNTIL = 5 -- matches played: the pack guide is for a player's first pack only
 
+local shownSent = false
 local dismissed: { [string]: boolean } = {}
 local lastOffer: string? = nil -- the gun the offer points at
 local bought: string? = nil -- it was unlocked this session...
@@ -101,6 +103,10 @@ local function spec(
 	if dismissed[key] then
 		return nil
 	end
+	if not shownSent then
+		shownSent = true
+		LobbyNet.event("OnboardingRequest"):FireServer("step", "gshown")
+	end
 	return {
 		key = key,
 		target = target,
@@ -108,13 +114,14 @@ local function spec(
 		sub = sub,
 		onDismiss = function()
 			dismissed[key] = true
+			LobbyNet.event("OnboardingRequest"):FireServer("step", "gskip")
 			Spotlight.set(nil)
 		end,
 	}
 end
 
 local function pick(): Spotlight.Spec?
-	if not calm() then
+	if not calm() or not Onboarding.guided(StateValues.get(player, "OnbSide")) then
 		return nil
 	end
 	local menu = Router.current()

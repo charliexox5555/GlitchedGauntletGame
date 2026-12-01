@@ -410,7 +410,8 @@ local function step(dt: number)
 		local wall = walls[i]
 		local present = if wall.owner:IsA("Player")
 			then wall.owner.Parent == PlayersService
-			else wall.owner:IsDescendantOf(workspace)
+			else Context.arena
+				or wall.owner:IsDescendantOf(workspace) -- (an arena bot's outlives its body; BotMods.clear)
 		if not present then
 			remove(i) -- the caster left: their wall goes
 			continue

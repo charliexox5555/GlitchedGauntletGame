@@ -473,7 +473,7 @@ local function refreshHero()
 	(child(info, "Time") :: TextLabel).Text = if voting
 		then `NEXT MATCH IN {clock(math.max(left, 0))}`
 		elseif state == "live" then `{clock(math.max(left, 0))} LEFT`
-		else "STARTING"
+		else "OPEN NOW"
 	local isIn = player:GetAttribute("ArenaIn") == true;
 	(child(child(face, "Join"), "Label") :: TextLabel).Text = if not voting
 		then "JOIN »"

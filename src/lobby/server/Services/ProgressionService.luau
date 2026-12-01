@@ -33,6 +33,7 @@ local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
 local GunLevels = require(ReplicatedStorage.Shared.GunLevels)
 local LevelRewards = require(ReplicatedStorage.Shared.LevelRewards)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Onboarding)
 local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
@@ -101,7 +102,7 @@ type Job = {
 	season: SeasonPass.Match,
 	coins: (matchesBefore: number) -> number, -- before the daily cap
 	firstWin: number, -- what the day's first win is worth here
-	after: (player: Player, gain: Progress.Gain) -> (),
+	after: (player: Player, gain: Progress.Gain, coins: number) -> (), -- `coins` really paid for the match
 	arena: boolean?,
 }
 
@@ -120,6 +121,7 @@ local function run(userId: number, job: Job)
 		local levelPaid = LevelRewards.empty()
 		local gunPaid: { [string]: LevelRewards.Paid } = {}
 		local packGift = false
+		local welcome = 0
 		local ok, why = false, nil :: string?
 		for attempt = 0, #RETRY_AFTER do
 			if attempt > 0 then
@@ -139,6 +141,7 @@ local function run(userId: number, job: Job)
 					levelPaid = LevelRewards.empty()
 					gunPaid = {}
 					packGift = false
+					welcome = 0
 					if gunMatch then
 						gunGains =
 							GunLevels.applyMatch(data.gunxp, gunMatch, job.gunsWon, job.botsOnly)
@@ -189,6 +192,14 @@ local function run(userId: number, job: Job)
 						data.earn.win = true
 						data.coins += firstWin
 					end
+					-- a new player's first match over: their coins are topped up to the first gun's price, once
+					if job.finished and matchesBefore == 0 and data.onb.bonus ~= true then
+						data.onb.bonus = true
+						if OnboardingRules.startersOnly(data.guns.owned) then
+							welcome = math.max(OnboardingRules.welcomeCoins() - data.coins, 0)
+							data.coins += welcome
+						end
+					end
 					-- level-up rewards: levels only go up, so each one pays once (and the txId stops a repeat)
 					LevelRewards.grant(
 						data,
@@ -238,7 +249,13 @@ local function run(userId: number, job: Job)
 			if seasonTiers > 0 then
 				Telemetry.seasonTier(player, seasonTierNow)
 			end
-			job.after(player, g)
+			job.after(player, g, paid)
+			if welcome > 0 then
+				Telemetry.newPlayer(player, "bonus", tostring(welcome))
+			end
+			if packGift then
+				Telemetry.newPlayer(player, "pack")
+			end
 			progressEvent:FireClient(player, {
 				kind = "gain",
 				arena = job.arena, -- an arena match's (the arena shows it, the duel end screen doesn't)
@@ -256,6 +273,7 @@ local function run(userId: number, job: Job)
 				levelReward = if #levelPaid.levels > 0 then levelPaid else nil,
 				gunRewards = gunPaid, -- [gun id] = the same shape, per gun that crossed a milestone
 				packGift = if packGift then true else nil,
+				welcome = if welcome > 0 then welcome else nil, -- the welcome bonus, on top of `coins`
 			})
 			TaskService.notify(player, taskPay)
 		end
@@ -337,7 +355,7 @@ export type ArenaReport = {
 	liveSeconds: number,
 	tasks: unknown, -- TaskPath.MatchStats (checked again here)
 	guns: unknown, -- GunLevels.MatchGuns: eliminations only (checked again here)
-	after: ((player: Player, gain: Progress.Gain) -> ())?,
+	after: ((player: Player, gain: Progress.Gain, coins: number) -> ())?,
 }
 
 function ProgressionService.reportArena(userId: number, r: ArenaReport)
@@ -366,14 +384,24 @@ function ProgressionService.reportArena(userId: number, r: ArenaReport)
 			return r.coins
 		end,
 		firstWin = firstWinCoins(not r.botsOnly),
-		after = function(player: Player, gain: Progress.Gain)
+		after = function(player: Player, gain: Progress.Gain, coins: number)
 			local fn = r.after
 			if fn then
-				fn(player, gain)
+				fn(player, gain, coins)
 			end
 		end,
 		arena = true,
 	})
+end
+
+-- The server is closing: waits for the writes that are still out.
+function ProgressionService.waitForWrites(seconds: number)
+	closing = true
+	local t = os.clock()
+	task.wait()
+	while pending > 0 and os.clock() - t < seconds do
+		task.wait(0.2)
+	end
 end
 
 function ProgressionService.init() end

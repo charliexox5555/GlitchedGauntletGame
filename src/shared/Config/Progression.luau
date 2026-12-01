@@ -24,6 +24,7 @@ local ARENA_XP = table.freeze({
 	place = table.freeze({ 30, 20, 12 }), -- free-for-all
 	half = 6, -- the rest of the top half
 	win = 24, -- the winning team
+	matchSeconds = 180, -- it counts as a match played after this long, finished or not (or finished with half played)
 	streakShare = 0.5, -- of a match played before it is a win, a loss or (left) a loss
 })
 

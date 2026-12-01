@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local FavoritePrompt = require(ReplicatedStorage.Shared.FavoritePrompt)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
+local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
@@ -119,6 +120,11 @@ local function playNew(): boolean
 	return true
 end
 
+local function commas(n: number): string
+	local out = string.gsub(string.reverse(tostring(n)), "(%d%d%d)", "%1,")
+	return (string.gsub(string.reverse(out), "^,", ""))
+end
+
 local function openingOrRevealing(): boolean
 	return player:GetAttribute("CaseOpeningActive") == true
 		or player:GetAttribute("CaseRevealOpen") == true
@@ -137,6 +143,17 @@ local function apply()
 	local matches, level = num("Matches", 0), num("Level", 1)
 	for _, u in OnbConfig.UNLOCKS do
 		LobbyHudView.setUnlocked(u.id, Onboarding.unlocked(u.id, matches))
+	end
+	if not Onboarding.guided(StateValues.get(player, "OnbSide")) then
+		-- the plain side (Arena Release Build §7): nothing points anywhere
+		unlockGun = nil
+		calloutFor, calloutTextShown = nil, nil
+		LobbyHudView.callout(nil, nil)
+		LobbyHudView.highlight(nil)
+		LobbyHudView.setItemArg("Locker", nil)
+		LobbyHudView.setPlay(nil, nil)
+		LobbyHudView.bubble(false, "")
+		return
 	end
 	local blocking = openingOrRevealing()
 
@@ -157,6 +174,26 @@ local function apply()
 				dueText = OnbConfig.NEW_TEXT
 				break
 			end
+		end
+	end
+	-- after the second match, the next gun as a goal (the practice side)
+	local G = OnbConfig.GUIDE
+	if
+		not dueId
+		and StateValues.get(player, "OnbSide") == "practice"
+		and matches >= G.goalFrom
+		and matches < G.goalUntil
+	then
+		local gun, price = Onboarding.nextGun(PlayerData.guns(player).owned)
+		if gun then
+			local w = Weapons.get(gun)
+			dueId = "Locker"
+			dueText = string.format(
+				"%s %s / %s",
+				string.upper(if w then w.displayName else gun),
+				commas(math.min(PlayerData.coins(player), price)),
+				commas(price)
+			)
 		end
 	end
 	if dueId ~= calloutFor or dueText ~= calloutTextShown then
@@ -321,7 +358,23 @@ function OnboardingController.start()
 		end)
 	end
 	-- opening an unlocked menu clears its NEW callout for good (the Locker: the first-unlock callout)
+	local holding = false
 	Router.onChanged(function(current: string?)
+		if StateValues.get(player, "OnbSide") ~= nil then
+			-- (both sides alike, whether or not anything pointed here)
+			if current == "Locker" then
+				sendStep("locker")
+			elseif current == "Backpack" then
+				sendStep("bag")
+			end
+			local hold = current ~= nil
+				and StateValues.get(player, "OnbSide") == "practice"
+				and num("Matches", 0) <= OnbConfig.GUIDE.holdMatches
+			if hold ~= holding then
+				holding = hold
+				LobbyNet.event("OnboardingRequest"):FireServer("hold", hold)
+			end
+		end
 		if current == "Locker" and unlockGun then
 			sendStep("opened") -- the offer itself stays until a gun is bought or kept (LockerV3Controller)
 		end

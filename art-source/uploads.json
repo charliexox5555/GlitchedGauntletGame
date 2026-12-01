@@ -9527,6 +9527,66 @@
   "type": "Decal",
   "uploaded": "2026-10-25 13:52:20"
  },
+ "art-source/vfx/portal/card.png": {
+  "assetId": 109388425936165,
+  "name": "GG Portal card",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:23"
+ },
+ "art-source/vfx/portal/deal.png": {
+  "assetId": 123349227261107,
+  "name": "GG Portal deal",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:33"
+ },
+ "art-source/vfx/portal/flow.png": {
+  "assetId": 128751600690941,
+  "name": "GG Portal flow",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:29"
+ },
+ "art-source/vfx/portal/frame.png": {
+  "assetId": 81584154716818,
+  "name": "GG Portal frame",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:20"
+ },
+ "art-source/vfx/portal/mini.png": {
+  "assetId": 106370767042186,
+  "name": "GG Portal mini",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:26"
+ },
+ "art-source/vfx/portal/pic_BigArena.png": {
+  "assetId": 104705536615091,
+  "name": "GG Portal pic_BigArena",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:40"
+ },
+ "art-source/vfx/portal/pic_CanyonOutpost.png": {
+  "assetId": 90212873910126,
+  "name": "GG Portal pic_CanyonOutpost",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:50"
+ },
+ "art-source/vfx/portal/pic_Dockyard.png": {
+  "assetId": 81394116360909,
+  "name": "GG Portal pic_Dockyard",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:43"
+ },
+ "art-source/vfx/portal/pic_Foundry4.png": {
+  "assetId": 134906320093269,
+  "name": "GG Portal pic_Foundry4",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:53"
+ },
+ "art-source/vfx/portal/rim.png": {
+  "assetId": 87624416517501,
+  "name": "GG Portal rim",
+  "type": "Decal",
+  "uploaded": "2026-11-30 23:55:36"
+ },
  "art-source/vfx/real/chips_2x2.png": {
   "assetId": 74647839412905,
   "name": "GG VFX real chips_2x2",

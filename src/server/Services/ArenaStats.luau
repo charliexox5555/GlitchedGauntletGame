@@ -47,6 +47,7 @@ function ArenaStats.entered(player: Player, live: boolean, w: Where)
 	end
 	local matches = matchesOf(player)
 	Telemetry.arena(player, "in", if live then "live" else "start")
+	Telemetry.newPlayer(player, "next")
 	if matches >= 1 then
 		Telemetry.arena(player, "second")
 	end
@@ -84,6 +85,9 @@ end
 
 function ArenaStats.picked(player: Player, power: string, level: string, w: Where)
 	Telemetry.arena(player, "pick")
+	if Telemetry.packPowerOf(player) == power then
+		Telemetry.newPlayer(player, "power", power)
+	end
 	event(player, "PowerPicked", tonumber(string.sub(level, 2, 2)) or 1, power, w)
 end
 

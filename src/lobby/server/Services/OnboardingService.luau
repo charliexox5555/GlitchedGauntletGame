@@ -5,6 +5,7 @@
 --
 -- OnboardingRequest (client -> server):
 --   ("favAsked", favorited: boolean)  the client showed the favorite prompt (and its result)
+--   ("hold", boolean)                 a page is open (the practice side's seat in the next arena match waits)
 --   ("seen", bit: number)             the client showed a HUD unlock's NEW pop
 --   ("keepGun")                       the first gun offer turned down (the Locker's KEEP HAVOC; only while it's due)
 --   ("step", key: string)             an Onboarding_v3 funnel step only the client sees: "loaded" (the loading
@@ -113,9 +114,20 @@ local CLIENT_STEPS: { [string]: number } = {
 	opened = Telemetry.V3.LOCKER_OPENED,
 }
 
+-- Pages a player opened (both sides alike: Telemetry.newPlayer) and what a guide did (the practice side).
+local SEEN: { [string]: string } = { locker = "locker", gunpage = "gunPage", bag = "backpack" }
+local GUIDED: { [string]: string } = { gshown = "shown", gskip = "skipped" }
+
 local function onStep(player: Player, key: unknown)
 	if typeof(key) ~= "string" or #key > 8 then
 		reject("badStep")
+		return
+	end
+	if SEEN[key] then
+		Telemetry.newPlayer(player, SEEN[key])
+		return
+	elseif GUIDED[key] then
+		Telemetry.guide(player, GUIDED[key])
 		return
 	end
 	local step = CLIENT_STEPS[key]
@@ -154,7 +166,24 @@ local function onStep(player: Player, key: unknown)
 	elseif step == Telemetry.V3.FIRST_MOVE and PlayZone.get(player) == "Lobby" then
 		Telemetry.firstSession(player, "moved")
 	end
+	if step == Telemetry.V3.LOCKER_OPENED then
+		Telemetry.guide(player, "followed")
+	end
 	Telemetry.onboardingV3(player, step)
+end
+
+-- A page of the practice side's guides is open: their seat in the next arena match waits (ArenaVoteService), for their
+-- first votes only. A lying client can only keep itself out.
+local function onHold(player: Player, on: unknown)
+	if typeof(on) ~= "boolean" then
+		reject("badHold")
+		return
+	end
+	local data = PlayerDataService.get(player)
+	local may = data ~= nil
+		and data.onb.side == "practice"
+		and data.prog.matches <= OnbConfig.GUIDE.holdMatches
+	player:SetAttribute("GuideHold", if on and may then true else nil)
 end
 
 -- The first gun offer turned down ("KEEP HAVOC" in the Locker): the offer ends for good, nothing is bought.
@@ -183,6 +212,7 @@ local function onKeep(player: Player)
 	end)
 	if saved then
 		Telemetry.firstSession(player, "gun", "keep")
+		Telemetry.guide(player, "skipped", "gun")
 		Telemetry.firstSession(player, "keep")
 	end
 end
@@ -222,6 +252,8 @@ local function onRequest(player: Player, action: unknown, arg: unknown)
 		onBackpackOpened(player)
 	elseif action == "step" then
 		onStep(player, arg)
+	elseif action == "hold" then
+		onHold(player, arg)
 	elseif action == "keepGun" then
 		onKeep(player)
 	else

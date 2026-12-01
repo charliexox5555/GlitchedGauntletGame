@@ -107,6 +107,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 
 - [Draft Duels Launch Art](02%20Art/Draft%20Duels%20Launch%20Art.md) (37) covers the 11 references, 12 paired thumbnail concepts, five launch picks, icon tests and editable scenes.
 - `02 Art/Art Direction.md` (17): style rules, palette, model standard, Blender → Open Cloud → WeaponBuilder import pipeline
+- `02 Art/Arena Portal.md` (8): **the arena's way in, the card gate in Lobby V5** (2026-12-01): the pick, place, model, effects by state, walk-in, cost, captures, what's open
 - `02 Art/UI Name Tags.md` (4): **lobby name tags v2** (2026-11-28): layout, sizes, distance scaling, the RIVALS name tag study
 - `02 Art/UI Design.md` (13): UI look, tokens, type, Figma screens (v1 approved)
 - `02 Art/UI Art Brief (ChatGPT).md` (17.11 KB): UI art made with ChatGPT images, including the Smoke and Electric Shock battle pass art and asset IDs

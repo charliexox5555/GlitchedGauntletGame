@@ -379,7 +379,8 @@ local function newBot(team: number, options: BotOptions?): Bot
 	return bot
 end
 
-local function dropLife(bot: Bot)
+-- `again`: it is coming back in the same match (the arena): what it threw runs on.
+local function dropLife(bot: Bot, again: boolean?)
 	bot.life += 1
 	for _, c in bot.connections do
 		c:Disconnect()
@@ -390,7 +391,11 @@ local function dropLife(bot: Bot)
 		align:Destroy()
 		aligns[bot] = nil
 	end
-	BotMods.clear(bot, bot.model)
+	if again then
+		BotMods.newLife(bot, bot.model)
+	else
+		BotMods.clear(bot, bot.model)
+	end
 	if bot.model then
 		Pawns.remove(bot.model)
 		bot.model:Destroy()
@@ -456,7 +461,7 @@ end
 
 -- Spawns (or respawns) a bot at `at`, guns from its loadout.
 local function spawnBot(bot: Bot, at: CFrame)
-	dropLife(bot)
+	dropLife(bot, Context.arena)
 	local life = bot.life
 	while bot.avatarPending and bot.life == life and byKey[bot.key] do
 		task.wait()

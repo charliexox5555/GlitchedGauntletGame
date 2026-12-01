@@ -291,6 +291,7 @@ return table.freeze({
 	-- has picked (`load` at most), so nobody walks into a fight that began without them.
 	INTERMISSION = table.freeze({ results = 12, vote = 12, reveal = 2.5, load = 16, settle = 1.2 }),
 	VOTE_MAPS = 3, -- on the ballot (never the one just played)
+	PARTY_AGAIN = 60, -- seconds a party's leader leaves somebody who said no, or was just taken along, alone
 	VOTE_FACES = 12, -- voters shown on one map's card
 	BOT_VOTE = table.freeze({ chance = 0.85, from = 0.12, to = 0.8 }), -- share of the vote a bot's comes in
 

@@ -249,7 +249,10 @@ local function startLaunch(
 	for _, p in players do
 		-- out of the arena first: the match-found beat and the trip are the lobby's
 		if arenaHost and PlayZone.get(p) ~= "Lobby" then
-			arenaHost.leaveArena(p, "duel")
+			local left, err = pcall(arenaHost.leaveArena, p, "duel")
+			if not left then
+				warn(`[Queue] {p.Name} couldn't leave the arena: {err}`)
+			end
 		end
 		setState(p, "found", info.id, matchId)
 		Telemetry.queueStep(p, 2, "Match found")

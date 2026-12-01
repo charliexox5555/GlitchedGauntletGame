@@ -1020,6 +1020,9 @@ local function startResults()
 				break
 			end
 		end
+		if g.welcome then
+			table.insert(words, 1, `WELCOME BONUS +{g.welcome}`)
+		end
 		if g.firstWin then
 			table.insert(words, "FIRST WIN")
 		end

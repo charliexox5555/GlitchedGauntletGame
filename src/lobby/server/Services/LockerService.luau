@@ -527,6 +527,8 @@ local function gunChoice(
 		-- (a bought gun goes straight into its slot in the same write)
 		Telemetry.firstSession(player, "gun", "unlock")
 		Telemetry.firstSession(player, "equip", id)
+		Telemetry.newPlayer(player, "gunBought", id)
+		Telemetry.newPlayer(player, "gunEquipped", id)
 	end
 	return ok, if ok then nil else (reason or "failed"), if ok then milestone else nil
 end

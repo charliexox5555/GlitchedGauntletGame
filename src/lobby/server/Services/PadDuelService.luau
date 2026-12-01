@@ -159,8 +159,11 @@ end
 
 local function step()
 	-- Drop stale padQueued entries (cancelled via HUD, matched, teleported, or left the Lobby).
-	for p in padQueued do
-		if
+	for p, mode in padQueued do
+		if p.Parent == Players and PlayZone.get(p) ~= "Lobby" then
+			padQueued[p] = nil
+			QueueService.leaveFromPad(p, mode) -- (walked off it into the arena or the range)
+		elseif
 			p.Parent ~= Players
 			or PlayZone.get(p) ~= "Lobby"
 			or StateValues.get(p, "QueueStatus") ~= "searching"

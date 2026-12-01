@@ -212,6 +212,9 @@ end
 local function onCharacter(player: Player, character: Model)
 	local tag = placeOnSpawn[player]
 	placeOnSpawn[player] = nil
+	if PlayZone.get(player) == "Match" then
+		return -- (into a match meanwhile: that one places them)
+	end
 	if not tag and PlayZone.get(player) == "Range" then
 		tag = "RangeSpawn" -- a respawn after being downed or falling: back to the range
 	end

@@ -663,6 +663,52 @@ function Telemetry.arenaMatch(player: Player, teams: boolean, id: string, step: 
 	end)
 end
 
+-- What both sides are compared on after the first match (vault/05 Production/Arena Stats.md): "NP <step>", the value is
+-- the seconds since the last of these, field 1 what it was about. Each step once a visit, "next" (the next match
+-- started) after each. Only for a save on a side, whether or not a guide was up.
+local npAt: { [Player]: { at: number, last: string, sent: { [string]: boolean } } } = {}
+local packPower: { [Player]: string } = {}
+function Telemetry.newPlayer(player: Player, id: string, label: string?)
+	if not sides[player] or player.Parent ~= Players then
+		return
+	end
+	local s = npAt[player]
+	if not s then
+		s = { at = joinedAt[player] or os.clock(), last = "join", sent = {} }
+		npAt[player] = s
+	end
+	local state = s :: any
+	if id == "next" then
+		if state.last == "join" or state.last == "next" then
+			return
+		end
+		label = state.last
+	elseif state.sent[id] then
+		return
+	end
+	state.sent[id] = true
+	local seconds = math.floor(os.clock() - state.at)
+	state.at, state.last = os.clock(), id
+	if id == "packOpen" and label then
+		packPower[player] = label
+	end
+	if studioLog() then
+		print(`[Telemetry] NP {id} {seconds}s ({label or ""} | {sides[player]})`)
+	end
+	Telemetry.event(player, "NP " .. id, seconds, label)
+end
+
+function Telemetry.packPowerOf(player: Player): string?
+	return packPower[player]
+end
+
+-- A guide's step ("shown", "followed", "skipped"): the practice side only, in no funnel the two sides share.
+function Telemetry.guide(player: Player, id: string, label: string?)
+	if sides[player] == "practice" then
+		Telemetry.event(player, "GD " .. id, 1, label)
+	end
+end
+
 -- How long this visit lasts, and (a save on a side) the days it came back on.
 local MINUTES = { 3, 5, 10, 20 }
 function Telemetry.visit(player: Player, sideAt: number?, sessions: number?)
@@ -858,6 +904,8 @@ Players.PlayerRemoving:Connect(function(player)
 		sides[player] = nil
 		modes[player] = nil
 		arenaSent[player] = nil
+		npAt[player] = nil
+		packPower[player] = nil
 	end)
 	seasonSent[player] = nil
 	cohort[player] = nil

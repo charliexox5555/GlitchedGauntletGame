@@ -80,6 +80,12 @@ eq(Pay.streak(match({ finished = false, seconds = 100 }), false, false), nil, "l
 eq(Pay.streak(match({ finished = false, seconds = 200 }), false, true), nil, "a duel took them")
 eq(Pay.streak(match({ place = 1, botsOnly = true }), true, false), nil, "bots only: nothing")
 
+-- what counts as a match played
+eq(Pay.counts(match({ seconds = 180, finished = false })), true, "three minutes")
+eq(Pay.counts(match({ seconds = 179, finished = false })), false, "less, and gone")
+eq(Pay.counts(match({ seconds = 100, length = 180 })), true, "half of it, to the end")
+eq(Pay.counts(match({ seconds = 70 })), false, "the last minute only")
+
 -- the save: streaks, matches, wins, the offer, the price
 local NOW = 1_800_000_000
 local function result(over: { [string]: any }): any

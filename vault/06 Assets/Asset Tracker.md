@@ -136,6 +136,8 @@ The release map vote uses twelve in-Studio interior feature captures (Arena, Pie
 
 
 ## Lobby
+> **2026-12-01, arena portal (the card gate).** `Workspace.LobbyV5.Shell.Duels.ArenaGate` (268 parts, 26.7k tris). Model `tools/blender/arena_portal/gate.py` → `art-source/lobby/ArenaPortal/ArenaPortal.blend`, `art-source/lobby/Exports/ArenaPortal.fbx`, asset 95851763974683 (kit in `ServerStorage.V5Kit.ArenaPortalKit`). Textures `tools/vfx/make_portal_vfx.py` → `art-source/vfx/portal/`, ids `Config/VfxTextures` PORTAL_*. Status: in Studio, place to save. [Arena Portal](../02%20Art/Arena%20Portal.md).
+
 > **2026-11-28, hologram stands.** Four RIVALS-style stands in `Workspace.LobbyV5.Holograms` (Starter, Free Rewards, Tempest-Strike, Battle Pass; 252 instances). Projector `tools/blender/lobby_v5/build_holo_projector.py` → `art-source/lobby/HoloProjector/HoloProjector_v02.{blend,fbx,json}` (1,908 tris, asset 106433727165434); burst textures in `art-source/lobby/HoloProjector/textures`; popup `ServerStorage.LobbyUI.FreeRewards`. Place not saved yet. [Lobby Holograms](../02%20Art/Lobby%20Holograms.md)
 > **2026-11-23, Market displays.** Six anchored Tempest-Strike and Ruin-Blighted skin copies, four existing case models, the Daily Shop board, and the rear Featured Bundles board live in `Workspace.LobbyV5.Shell.Shop` in the Edit DataModel. They reuse the installed skins, cases, kit facets and Shop art. The two lighting rigs use built-in particles. [Market displays and lighting](../02%20Art/Lobby%20V5%20Plan.md#market-displays-and-lighting-2026-11-23)
 

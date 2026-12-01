@@ -11,6 +11,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
@@ -73,38 +74,39 @@ local function save(player: Player, lesson: string)
 	end
 end
 
-local FIRST_TRIES, FIRST_EVERY = 30, 1 -- seconds somebody new waits for a seat in a full arena, asking this often
+-- Somebody new waits this long for the lane to let go of them, or for a seat in a full arena.
+local FIRST_WAIT, FULL_AGAIN = 40, 3
 
 -- A new player into the arena. Between two matches they are down for the next one, behind a cover with the vote on it
--- (client FirstWaitController, Player attribute FirstWait).
+-- (client DuelLoadingController, Player attribute FirstWait).
 local function toArena(player: Player)
 	task.spawn(function()
-		for _ = 1, FIRST_TRIES do
-			if player.Parent ~= Players then
-				return
+		local by = os.clock() + FIRST_WAIT
+		while player.Parent == Players and os.clock() < by do
+			if PlayZone.get(player) ~= "Lobby" then
+				task.wait(0.1) -- (the practice lane is closing)
+				continue
 			end
-			if PlayZone.get(player) == "Lobby" and ArenaDoorService.enter(player, "first") then
-				if PlayZone.get(player) == "Lobby" then
-					player:SetAttribute("FirstWait", true)
-					local by = os.clock() + OnbConfig.FIRST_WAIT_MAX
-					while
-						player.Parent == Players
-						and PlayZone.get(player) == "Lobby"
-						and player:GetAttribute("ArenaIn") == true
-						and os.clock() < by
-					do
-						task.wait(0.25)
-					end
-					if player.Parent == Players then
-						player:SetAttribute("FirstWait", nil)
-					end
+			if not ArenaDoorService.enter(player, "first") then
+				task.wait(FULL_AGAIN)
+				continue
+			end
+			if PlayZone.get(player) == "Lobby" then
+				player:SetAttribute("FirstWait", true)
+				local last = os.clock() + OnbConfig.FIRST_WAIT_MAX
+				while
+					player.Parent == Players
+					and PlayZone.get(player) == "Lobby"
+					and player:GetAttribute("ArenaIn") == true
+					and os.clock() < last
+				do
+					task.wait(0.25)
 				end
-				return
+				if player.Parent == Players then
+					player:SetAttribute("FirstWait", nil)
+				end
 			end
-			if PlayZone.get(player) == "Match" then
-				return -- somewhere already
-			end
-			task.wait(FIRST_EVERY)
+			return
 		end
 	end)
 end
@@ -132,7 +134,7 @@ local function start(player: Player, replay: boolean): boolean
 				Telemetry.firstSession(player, "skip")
 			end
 			Telemetry.firstSession(player, "lobby")
-			save(player, outcome)
+			task.spawn(save, player, outcome)
 		elseif outcome == "failed" then
 			Telemetry.firstSession(player, "lesson", "failed") -- the save keeps "new": it is offered again next join
 		end
@@ -151,11 +153,17 @@ end
 -- Returns the side.
 local WEEK = 7 * 86400
 local function putOnSide(player: Player, data: PlayerData.Data): string?
+	local returning = Telemetry.source(player) == "teleport" -- (back from a duel's server: the same visit)
 	local onb = data.onb
 	local side = onb.side
 	local fresh = side == nil and Onboarding.lessonDue(onb, data.prog.matches)
 	if fresh then
 		side = Onboarding.sideFor(player.UserId)
+		-- Studio test switch: Workspace attribute NewPlayerSide = "practice" / "straight"
+		local test = if RunService:IsStudio() then workspace:GetAttribute("NewPlayerSide") else nil
+		if Onboarding.isSide(test) then
+			side = test :: string
+		end
 	end
 	if not side then
 		Telemetry.visit(player, nil, nil)
@@ -169,6 +177,9 @@ local function putOnSide(player: Player, data: PlayerData.Data): string?
 	local now = os.time()
 	local since = onb.sideAt or now
 	local counting = fresh or now - since < WEEK
+	if returning and not fresh then
+		return side
+	end
 	Telemetry.visit(player, since, if counting then (onb.visits or 0) + 1 else nil)
 	if counting then
 		task.spawn(function()

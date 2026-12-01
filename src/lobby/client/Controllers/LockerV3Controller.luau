@@ -883,7 +883,16 @@ local function refreshGunPanel()
 	task.defer(Ui.shrink, right)
 end
 
+local gunPageSent = false
 local function selectGun(id: string)
+	if
+		not gunPageSent
+		and not PlayerData.guns(player).owned[id]
+		and StateValues.get(player, "OnbSide") ~= nil
+	then
+		gunPageSent = true -- (a gun they don't own yet: both new-player sides send it alike)
+		LobbyNet.event("OnboardingRequest"):FireServer("step", "gunpage")
+	end
 	if selectedGun ~= id then
 		UiSfx.claim()
 		UiMotion.slideIn(find(right, "Stack") :: GuiObject, 28, 0, 0, 0.24)

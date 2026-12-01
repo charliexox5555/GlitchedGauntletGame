@@ -151,7 +151,25 @@ end
 
 -- A despawn or a new life: what the last one left goes (ModEntities), and
 -- its pending fuses stop.
+-- A new life in the arena: what it had placed goes (as a person's does, ModService), what it threw or lit runs on.
+-- Those hang on the old body, so it is remembered until everything goes (clear).
+local past: { [Bot]: { Model } } = {}
+function BotMods.newLife(bot: Bot, model: Model?)
+	if model then
+		ModEntities.clear(model :: any)
+		local list = past[bot] or {}
+		table.insert(list, model)
+		past[bot] = list
+	end
+end
+
 function BotMods.clear(bot: Bot, model: Model?)
+	for _, old in past[bot] or {} do
+		ModWalls.clear(old)
+		ModEntities.clear(old :: any, true)
+		SmokeBlock.clear(old)
+	end
+	past[bot] = nil
 	local list = threads[bot]
 	if list then
 		-- and what it drew on people's screens (ModFxController)

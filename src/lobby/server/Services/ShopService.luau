@@ -478,6 +478,7 @@ local function openCase(player: Player, itemId: string, count: number, requestId
 	Telemetry.event(player, "Cases opened", count, caseId)
 	if caseId == POWER_CASE then
 		Telemetry.firstSession(player, "pack")
+		Telemetry.newPlayer(player, "packOpen", first and first.power)
 	end
 	for _, r in rewards do
 		if r.power then
