@@ -29,25 +29,27 @@ eq(R.pickKind(3, 3), "new", "third pick")
 eq(R.pickKind(4, 3), "grow", "fourth pick")
 
 -- places and ties
-local function row(id: string, points: number, reachedAt: number, order: number)
-	return { id = id, points = points, reachedAt = reachedAt, order = order }
+local function row(id: string, kills: number, reachedAt: number, order: number)
+	return { id = id, kills = kills, reachedAt = reachedAt, order = order }
 end
 local ranked = R.ranked({
-	row("a", 100, 9, 1),
-	row("b", 200, 8, 2),
-	row("c", 100, 5, 3),
+	row("a", 4, 9, 1),
+	row("b", 7, 8, 2),
+	row("c", 4, 5, 3),
 	row("d", 0, 0, 5),
 	row("e", 0, 0, 4),
 })
-eq(ranked[1].id, "b", "most points")
+eq(ranked[1].id, "b", "most kills")
 eq(ranked[2].id, "c", "a tie: who got there first")
 eq(ranked[3].id, "a", "then the other")
 eq(ranked[4].id, "e", "nothing yet: who joined first")
 eq(R.leader(ranked), "b", "crown")
 eq(R.leader(R.ranked({ row("a", 0, 0, 1) })), nil, "no crown on nothing")
-eq(R.leader(R.ranked({ row("a", -50, 3, 1) })), nil, "no crown below nothing")
-eq(R.eliminationPoints(C.POINTS, false), 100, "elimination")
-eq(R.eliminationPoints(C.POINTS, true), 150, "the leader")
+eq(R.afterFall(3, 1), 2, "a fall takes one")
+eq(R.afterFall(0, 1), 0, "never below none")
+eq(R.multiName(1, C.MULTI.names), "", "one kill has no name")
+eq(R.multiName(2, C.MULTI.names), "DOUBLE", "two")
+eq(R.multiName(9, C.MULTI.names), "RAMPAGE", "many")
 
 -- the bottom third
 local ten = {}

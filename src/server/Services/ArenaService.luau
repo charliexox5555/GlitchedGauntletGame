@@ -70,11 +70,11 @@ type Fighter = {
 	userId: number?,
 	level: number,
 	order: number,
-	points: number,
+	kills: number,
 	reachedAt: number,
-	eliminations: number,
 	deaths: number,
 	assists: number,
+	gunKills: { [string]: number }, -- weapon id -> kills with it (the cutscene's gun)
 	taken: number, -- picks taken this match
 	glitchDue: boolean, -- a Glitched card for certain on the next pick that can have one
 	state: State,
@@ -210,6 +210,17 @@ local function ranked(): { Fighter }
 	return ArenaRules.ranked(list()) :: any
 end
 
+-- The gun with the most kills (nil: none).
+local function topGun(f: Fighter): string?
+	local best: string?, most = nil, 0
+	for id, n in f.gunKills do
+		if n > most then
+			best, most = id, n
+		end
+	end
+	return best
+end
+
 local function rows(): { any }
 	local out: { any } = {}
 	for _, f in ranked() do
@@ -221,11 +232,11 @@ local function rows(): { any }
 			userId = f.userId,
 			portrait = f.userId or (if info then info.portraitUserId else nil),
 			level = if typeof(level) == "number" then level else f.level,
-			points = f.points,
-			eliminations = f.eliminations,
+			kills = f.kills,
 			deaths = f.deaths,
 			assists = f.assists,
 			alive = f.state == "up",
+			weapon = topGun(f),
 			kit = DraftService.kitOf(f.key),
 		})
 	end
@@ -268,8 +279,8 @@ local function sendTable(player: Player?)
 	end
 end
 
-local function addPoints(f: Fighter, points: number)
-	f.points += points
+local function setKills(f: Fighter, kills: number)
+	f.kills = kills
 	f.reachedAt = os.clock()
 	dirty = true
 end
@@ -655,7 +666,7 @@ local function onDowned(humanoid: Humanoid)
 					else MatchConfig.KILL_DEPTH)
 				else -math.huge
 			if root and root:IsA("BasePart") and root.Position.Y < killY then
-				addPoints(f, Config.POINTS.fall)
+				setKills(f, ArenaRules.afterFall(f.kills, Config.FALL_COST))
 			end
 		end
 		if not current(f, life) then
@@ -678,8 +689,15 @@ local function onDowned(humanoid: Humanoid)
 	end)
 end
 
--- Every hit: assists, eliminations, points. Returns the assisters (the kill feed).
-local function onHit(attacker: Instance, victim: Model, dealt: number, killed: boolean): { number }?
+-- Every hit: assists, kills. Returns the assisters (the kill feed).
+local function onHit(
+	attacker: Instance,
+	victim: Model,
+	dealt: number,
+	killed: boolean,
+	_headshot: boolean?,
+	sourceId: string?
+): { number }?
 	local a, v = fighterOf(attacker), fighterOf(victim)
 	if not live or not v then
 		return nil
@@ -698,15 +716,19 @@ local function onHit(attacker: Instance, victim: Model, dealt: number, killed: b
 		return nil
 	end
 	v.credited = true
-	local leads = ArenaRules.leader(ranked()) == v.id
-	a.eliminations += 1
-	addPoints(a, ArenaRules.eliminationPoints(Config.POINTS, leads))
+	setKills(a, a.kills + 1)
+	if sourceId and Weapons.get(sourceId) then
+		a.gunKills[sourceId] = (a.gunKills[sourceId] or 0) + 1
+	end
+	local mine = bodyOf(a)
+	if mine and Config.KILL_HEAL > 0 and isUp(a) then
+		WeaponService.heal(mine, Config.KILL_HEAL)
+	end
 	local assists: { number } = {}
 	for id, at in v.hurtBy do
 		local helper = fighters[id]
 		if helper and helper ~= a and os.clock() - at <= MatchConfig.ASSIST_WINDOW then
 			helper.assists += 1
-			addPoints(helper, Config.POINTS.assist)
 			table.insert(assists, helper.userId or 0)
 		end
 	end
@@ -738,11 +760,11 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		userId = nil,
 		level = 1,
 		order = orderSerial,
-		points = 0,
+		kills = 0,
 		reachedAt = 0,
-		eliminations = 0,
 		deaths = 0,
 		assists = 0,
+		gunKills = {},
 		taken = 0,
 		glitchDue = false,
 		state = "entering",
@@ -1074,8 +1096,9 @@ local function prepare(nextMap: Config.MapEntry): boolean
 	matchNo += 1
 	stage = 1
 	for _, f in fighters do
-		f.points, f.reachedAt = 0, 0
-		f.eliminations, f.deaths, f.assists = 0, 0, 0
+		f.kills, f.reachedAt = 0, 0
+		f.deaths, f.assists = 0, 0
+		table.clear(f.gunKills)
 		f.taken, f.glitchDue = 0, false
 		f.leftAt = -math.huge
 		DraftService.seat(f.key)
@@ -1174,6 +1197,26 @@ local function winner(): Config.MapEntry
 	return best
 end
 
+-- The top three's bodies on every screen here, wherever they stand (the cutscene copies them: Util/WinCutscene).
+local function showWinners()
+	for place, f in ranked() do
+		if place > Config.TOP_FACES then
+			return
+		end
+		local body = bodyOf(f)
+		if not body then
+			continue
+		end
+		if f.bot then
+			body.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		else
+			for _, other in Players:GetPlayers() do
+				pcall(body.AddPersistentPlayer, body, other)
+			end
+		end
+	end
+end
+
 -- Between two matches: the top three and your own line, the next map's vote, then it loads behind the first cards.
 local function intermission(): boolean
 	local I = Config.INTERMISSION
@@ -1191,9 +1234,11 @@ local function intermission(): boolean
 	end
 	BotService.setFighting(false)
 	setPhase(Config.PHASE_BREAK :: any, I.results + I.vote + I.load)
+	showWinners()
 	setPart("results", I.results)
 	sendTable()
-	-- the bodies go: the results stand over the arena seen from above
+	waitOut(I.results)
+	-- the bodies go: the rest stands over the arena seen from above
 	for _, f in fighters do
 		local player = f.player
 		local body = player and player.Character
@@ -1203,7 +1248,6 @@ local function intermission(): boolean
 		end
 		f.body = nil
 	end
-	waitOut(I.results)
 	setPart("vote", I.vote)
 	waitOut(I.vote)
 	if people() == 0 then

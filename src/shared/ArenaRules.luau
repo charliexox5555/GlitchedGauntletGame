@@ -6,8 +6,8 @@ local ArenaRules = {}
 
 export type Standing = {
 	id: string,
-	points: number,
-	reachedAt: number, -- when the points last changed: a tie goes to whoever got there first
+	kills: number,
+	reachedAt: number, -- when the kills last changed: a tie goes to whoever got there first
 	order: number, -- when they joined (two people on nothing)
 }
 
@@ -39,8 +39,8 @@ end
 function ArenaRules.ranked(list: { any }): { any }
 	local out: { any } = table.clone(list)
 	table.sort(out, function(a: Standing, b: Standing): boolean
-		if a.points ~= b.points then
-			return a.points > b.points
+		if a.kills ~= b.kills then
+			return a.kills > b.kills
 		elseif a.reachedAt ~= b.reachedAt then
 			return a.reachedAt < b.reachedAt
 		end
@@ -49,10 +49,10 @@ function ArenaRules.ranked(list: { any }): { any }
 	return out
 end
 
--- Whoever wears the crown: first in the table, once somebody has scored.
+-- Whoever wears the crown: first in the table, once somebody has a kill.
 function ArenaRules.leader(ranked: { any }): string?
 	local first = ranked[1]
-	return if first and first.points > 0 then first.id else nil
+	return if first and first.kills > 0 then first.id else nil
 end
 
 -- The ids in the bottom third of the table.
@@ -64,11 +64,14 @@ function ArenaRules.bottomThird(ranked: { any }): { [string]: boolean }
 	return out
 end
 
-function ArenaRules.eliminationPoints(
-	points: { elimination: number, leader: number },
-	victimLeads: boolean
-): number
-	return points.elimination + (if victimLeads then points.leader else 0)
+-- Falling off the map (or any end that was nobody's kill but your own) takes a kill away, never below none.
+function ArenaRules.afterFall(kills: number, cost: number): number
+	return math.max(kills - cost, 0)
+end
+
+-- What kill number `n` inside the multi-kill window is called ("" for the first).
+function ArenaRules.multiName(n: number, names: { string }): string
+	return if n < 2 then "" else names[math.min(n - 1, #names)]
 end
 
 -- The cards in the top bar: the best `limit`, and you in the last place when you aren't among them.

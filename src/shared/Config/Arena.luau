@@ -71,12 +71,16 @@ return table.freeze({
 	-- stays alive would otherwise play on without any.
 	REFILL_ON_STAGE = true,
 
-	POINTS = table.freeze({
-		elimination = 100,
-		assist = 50,
-		fall = -50,
-		leader = 50, -- on top, for eliminating whoever leads
+	-- Most kills wins (owner 2026-11-30: a deathmatch, no points). Assists are shown and decide nothing.
+	FALL_COST = 1, -- kills a fall off the map takes away
+	KILL_HEAL = 50, -- health a kill gives back (nothing heals by itself here); 0 turns it off
+
+	-- Kills in a row on this client's own screen (ArenaKillFx): the window, the words, the streak of one life.
+	MULTI = table.freeze({
+		window = 4.5,
+		names = table.freeze({ "DOUBLE", "TRIPLE", "QUAD", "RAMPAGE" }),
 	}),
+	STREAK = table.freeze({ 5, 10, 15 }), -- kills in one life worth saying
 
 	RESPAWN = 3,
 	PICK_DELAY = 0.9, -- seconds of the death camera before the cards open
@@ -111,7 +115,8 @@ return table.freeze({
 		checks = 6, -- the best spots by distance whose sight lines are checked
 	}),
 
-	INTERMISSION = table.freeze({ results = 6, vote = 10, load = 9 }),
+	-- The winners' cutscene and the results over its last pose, the next map's vote, the next match's first cards.
+	INTERMISSION = table.freeze({ results = 14, vote = 6, load = 9 }),
 
 	TABLE_EVERY = 0.3, -- seconds between two table sends, at most
 	POLL = 0.1,

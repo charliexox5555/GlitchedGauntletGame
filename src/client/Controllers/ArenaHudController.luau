@@ -35,6 +35,8 @@ local SpectateController = require(script.Parent.SpectateController)
 local TopBarController = require(script.Parent.TopBarController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
+local ArenaFinale = require(script.Parent.Parent.Util.ArenaFinale)
+local ArenaKillFx = require(script.Parent.Parent.Util.ArenaKillFx)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local UiSound = require(script.Parent.Parent.Util.UiSound)
@@ -52,6 +54,7 @@ local GOLD = Color3.fromHex("FFC83D")
 local NAVY = Color3.fromHex("262629")
 local MINE_CELL, CELL, CELL_DOWN =
 	Color3.fromHex("0D5C7A"), Color3.fromHex("2B2B2F"), Color3.fromHex("3F3F42")
+local KILL_LIT = Color3.fromHex("6B6B72")
 local DOWN_TINT = Color3.fromRGB(120, 124, 132)
 local BAR_H, DESIGN_H = 80, 1080
 local PHONE_CARDS = 6 -- a phone's row
@@ -71,6 +74,10 @@ local function ordinal(n: number): string
 	end
 	return n
 		.. (if last == 1 then "ST" elseif last == 2 then "ND" elseif last == 3 then "RD" else "TH")
+end
+
+local function killsText(n: number): string
+	return if n == 1 then "1 KILL" else `{n} KILLS`
 end
 
 local function clockText(seconds: number): string
@@ -197,7 +204,10 @@ type Card = {
 	cell: CanvasGroup,
 	head: ImageLabel,
 	pop: UIScale,
-	points: TextLabel,
+	kills: TextLabel,
+	killsPop: UIScale,
+	shownKills: number,
+	place: number,
 	foot: Frame,
 	mine: Frame,
 	crown: Frame,
@@ -215,7 +225,10 @@ local function startTopBar()
 	local time = need(clock, "Time") :: TextLabel
 	local icon = need(clock, "Icon") :: ImageLabel
 	local info = need(timer, "Info") :: TextLabel
-	local hint = need(root, "Hint") :: TextLabel
+	local hint = need(root, "Hint") :: CanvasGroup
+	local hintPop = need(hint, "Pop") :: UIScale
+	local hintLabel = need(hint, "Label") :: TextLabel
+	local hintWhen = need(hint, "When") :: TextLabel
 	local timerPop = need(timer, "Pop") :: UIScale
 	local sides = { need(bar, "Left") :: Frame, need(bar, "Right") :: Frame }
 	local template = need(need(UiRoot.templates(), "Arena"), "Card") :: Frame
@@ -237,7 +250,10 @@ local function startTopBar()
 			cell = cell,
 			head = need(cell, "Headshot") :: ImageLabel,
 			pop = pop,
-			points = need(foot, "Points") :: TextLabel,
+			kills = need(foot, "Kills") :: TextLabel,
+			killsPop = need(need(foot, "Kills"), "Pop") :: UIScale,
+			shownKills = -1,
+			place = 0,
 			foot = foot,
 			mine = need(cell, "Mine") :: Frame,
 			crown = need(holder, "Crown") :: Frame,
@@ -282,8 +298,30 @@ local function startTopBar()
 			local mine = row.id == ArenaState.myId()
 			c.mine.Visible = mine
 			c.crown.Visible = row.id == leader
-			c.points.Text = tostring(row.points)
-			c.foot.Visible = c.points.TextSize * fit.Scale >= MIN_TEXT
+			if c.shownKills ~= row.kills then
+				c.kills.Text = tostring(row.kills)
+				if c.shownKills >= 0 and row.kills > c.shownKills then
+					-- a kill: the number jumps and the card lights up
+					c.killsPop.Scale = if mine then 1.9 else 1.45
+					tween(c.killsPop, 0.45, { Scale = 1 })
+					c.cell.BackgroundColor3 = if mine then GOLD else KILL_LIT
+					tween(c.cell, 0.5, {
+						BackgroundColor3 = if not row.alive
+							then CELL_DOWN
+							elseif mine then MINE_CELL
+							else CELL,
+					})
+					c.pop.Scale = if mine then 1.22 else 1.1
+					tween(c.pop, 0.34, { Scale = 1 })
+				end
+				c.shownKills = row.kills
+			end
+			if c.place > i and c.place ~= 0 then -- moved up
+				c.pop.Scale = math.max(c.pop.Scale, 1.12)
+				tween(c.pop, 0.3, { Scale = 1 })
+			end
+			c.place = i
+			c.foot.Visible = c.kills.TextSize * fit.Scale >= MIN_TEXT - 2
 			PlayerTags.loadHeadshot(c.head, row.portrait, HEAD)
 			setUp(c, row.alive, mine)
 			c.holder.LayoutOrder = i
@@ -325,7 +363,8 @@ local function startTopBar()
 		end
 		-- the stage and the hint keep a readable size, whatever the bar shrank to
 		local small = math.max(15, math.ceil(MIN_TEXT / math.max(fit.Scale, 0.05)))
-		hint.TextSize = small
+		hintLabel.TextSize, hintWhen.TextSize = small, small
+		hint.Size = UDim2.fromOffset(0, small + 15)
 		info.TextSize = math.min(small, 26)
 	end
 
@@ -358,23 +397,31 @@ local function startTopBar()
 					timerPop.Scale = 1.12
 					tween(timerPop, 0.36, { Scale = 1 })
 				end
+				if arena.id ~= lastMatch then
+					ArenaKillFx.reset()
+				end
 				lastStage, lastMatch = arena.stage, arena.id
 			end
 		end
 		local owed = StateValues.get(player, "ArenaOwed")
 		local n = if typeof(owed) == "number" then owed else 0
 		hint.Visible = n > 0 and Health.isAlive(myBody())
-		hint.Text = if n > 1
-			then `{n} POWERS READY  ·  ON RESPAWN`
-			else "POWER READY  ·  ON RESPAWN"
+		hintLabel.Text = if n > 1 then `{n} POWERS READY` else "POWER READY"
 		if n > wasOwed and hint.Visible then
-			hint.TextTransparency = 1
-			tween(hint, 0.36, { TextTransparency = 0 })
+			hint.GroupTransparency = 1
+			hintPop.Scale = 1.25
+			tween(hint, 0.24, { GroupTransparency = 0 })
+			tween(hintPop, 0.36, { Scale = 1 })
 		end
 		wasOwed = n
 	end
 
-	ArenaState.changed:Connect(sync)
+	ArenaState.changed:Connect(function()
+		sync()
+		if MatchState.phase() == "Live" then
+			ArenaKillFx.leader(ArenaState.leader())
+		end
+	end)
 	sync()
 	local since = 0
 	RunService.Heartbeat:Connect(function(dt: number)
@@ -567,6 +614,7 @@ local function startWorld()
 		end
 		board.Adornee = head
 		board.Enabled = head ~= nil
+		board.StudsOffsetWorldSpace = Vector3.new(0, 1.9 + math.sin(os.clock() * 2.6) * 0.12, 0)
 		local now = Workspace:GetServerTimeNow()
 		for _, body in Fighters.bodies() do
 			local untilT = body:GetAttribute("SpawnShield")
@@ -591,10 +639,16 @@ local function startResults()
 	local gui = WaitGui("ArenaResults") :: ScreenGui
 	local canvas = need(gui, "Canvas") :: Frame
 	local page = need(canvas, "Results") :: Frame
+	local headline = need(page, "Headline") :: CanvasGroup
+	local headPop = need(headline, "Pop") :: UIScale
+	local title = need(headline, "Title") :: TextLabel
+	local titleKills = need(headline, "Kills") :: TextLabel
 	local three = need(page, "Three") :: Frame
-	local you = need(page, "You") :: ImageLabel
+	local you = need(page, "You") :: Frame
 	local youLabel = need(you, "Label") :: TextLabel
 	local youLine = need(you, "Line") :: TextLabel
+	local shades = { need(gui, "ShadeTop") :: Frame, need(gui, "ShadeFoot") :: Frame }
+	local dim = need(gui, "Dim") :: Frame
 	local nextUp = need(canvas, "NextMap") :: Frame
 	local maps = need(nextUp, "Maps") :: Frame
 	local foot = need(canvas, "Foot") :: Frame
@@ -617,9 +671,20 @@ local function startResults()
 		end
 	end)
 
+	-- The headline slams in, the plates come up one after another, the winner's last.
 	local function showResults(rows: { ArenaState.Row })
+		local first = rows[1]
+		if first then
+			local mine = first.id == ArenaState.myId()
+			title.Text = if mine then "YOU WIN" else `{string.upper(first.name)} WINS`
+			titleKills.Text = killsText(first.kills)
+		end
+		headline.GroupTransparency = 1
+		headPop.Scale = 1.5
+		tween(headline, 0.18, { GroupTransparency = 0 })
+		tween(headPop, 0.36, { Scale = 1 })
 		for place = 1, Config.TOP_FACES do
-			local f = need(three, "Place" .. place) :: ImageLabel
+			local f = need(three, "Place" .. place) :: CanvasGroup
 			local row = rows[place]
 			f.Visible = row ~= nil
 			if row then
@@ -627,20 +692,20 @@ local function startResults()
 				portrait.Image = PlayerTags.headshot(row.portrait, HEAD)
 				local rowName = need(f, "PlayerName") :: TextLabel
 				rowName.Text = string.upper(row.name)
-				local points = need(f, "Points") :: TextLabel
-				points.Text = `{row.points} POINTS`
+				local kills = need(f, "Kills") :: TextLabel
+				kills.Text = killsText(row.kills)
 				UiMotion.popIn(need(f, "Pop") :: UIScale, (Config.TOP_FACES - place) * 0.12)
 			end
 		end
 		for place, row in rows do
 			if row.id == ArenaState.myId() then
-				youLabel.Text = `YOU CAME {ordinal(place)}`
+				youLabel.Text = if place == 1 then "YOU CAME FIRST" else `YOU CAME {ordinal(place)}`
 				youLabel.TextColor3 = if place == 1 then GOLD else WHITE
 				youLine.Text = string.format(
-					"%d POINTS  ·  %d ELIMINATIONS  ·  %d DEATHS",
-					row.points,
-					row.eliminations,
-					row.deaths
+					"%s  ·  %d DEATHS  ·  %d ASSISTS",
+					killsText(row.kills),
+					row.deaths,
+					row.assists
 				)
 			end
 		end
@@ -691,16 +756,28 @@ local function startResults()
 		if arena and shownNow ~= shownPart then
 			local was = shownPart
 			shownPart = shownNow
-			gui.Enabled = shownNow ~= nil
+			-- the results come in over the last pose of the winners' cutscene (ArenaFinale says when)
+			gui.Enabled = shownNow == "vote"
+			if was == "results" then
+				ArenaFinale.stop()
+			end
 			if (was == nil) ~= (shownNow == nil) then
 				CameraController.setCursorVisible(shownNow ~= nil)
 				CoreUi.menuMode(shownNow ~= nil)
 			end
 			page.Visible = shownNow == "results"
 			nextUp.Visible = shownNow == "vote"
+			dim.Visible = shownNow == "vote"
+			for _, shade in shades do
+				shade.Visible = shownNow == "results"
+			end
 			if shownNow == "results" then
-				UiSound.play("MatchEnd")
-				showResults(arena.results or {})
+				setWatching(false)
+				local rows = arena.results or {}
+				ArenaFinale.play(rows, function()
+					gui.Enabled = true
+					showResults(rows)
+				end)
 			elseif shownNow == "vote" then
 				UiSound.play("Open")
 				showVote(arena.options or {})
@@ -737,13 +814,14 @@ function ArenaHudController.start()
 	task.spawn(startRespawn)
 	task.spawn(startResults)
 	task.spawn(startWorld)
+	task.spawn(ArenaKillFx.start)
 	task.spawn(sayReady)
 	player.CharacterAdded:Connect(function(body: Model)
 		setWatching(false)
 		task.spawn(face, body)
 	end)
 	while true do
-		setWatching(myBody() == nil and ArenaState.model() ~= nil)
+		setWatching(myBody() == nil and ArenaState.model() ~= nil and not ArenaFinale.active())
 		task.wait(TICK)
 	end
 end

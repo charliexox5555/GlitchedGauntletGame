@@ -24,6 +24,7 @@ local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local KillFeed = require(script.Parent.Parent.Util.KillFeed)
 local Ui = require(script.Parent.Parent.Util.Ui)
 local WaitGui = require(script.Parent.Parent.Util.WaitGui)
@@ -427,6 +428,12 @@ function KillFeedController.start()
 		MatchState.changed("Round"):Connect(function()
 			roundKills = 0
 			table.clear(watchedKills)
+		end)
+		-- the arena has no rounds: the ring is this life's kills
+		player.CharacterAdded:Connect(function()
+			if ArenaState.on() then
+				roundKills = 0
+			end
 		end)
 	end)
 end

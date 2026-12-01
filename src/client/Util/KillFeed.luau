@@ -15,6 +15,7 @@ local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 
 local AudioController = require(script.Parent.Parent.Controllers.AudioController)
+local ArenaState = require(script.Parent.ArenaState)
 local Watched = require(script.Parent.Watched)
 
 local KillFeed = {}
@@ -31,6 +32,12 @@ pcall(function() -- the range has no match state
 		roundKills = 0
 		table.clear(watchedKills)
 	end)
+end)
+-- the arena has no rounds: the tone climbs through one life
+player.CharacterAdded:Connect(function()
+	if ArenaState.on() then
+		roundKills = 0
+	end
 end)
 
 -- The "Killed" event's assist list → how many assisted and whether you did.

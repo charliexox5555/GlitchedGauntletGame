@@ -1,6 +1,6 @@
 --!strict
 -- The arena's leaderboard (vault/01 Design/Arena Mode Plan.md §4 Screens): hold Tab (or the touch scoreboard button):
--- one list, best first: place, crown, portrait, name, level, eliminations, deaths, assists, points, the powers held. No
+-- one list, best first: place, crown, portrait, name, level, kills, deaths, assists, the powers held. No
 -- teams. Screen: UI.Match.ArenaBoard, rows UI.Templates.Arena (tools/studio/BuildArenaUi.luau). Duels keep
 -- ScoreboardController.
 
@@ -73,7 +73,7 @@ local function addRow(s: State, place: number, line: ArenaState.Row, leader: str
 	local dead = child(nameLine, "Dead") :: ImageLabel
 	dead.Visible = not line.alive
 	dead.LayoutOrder = 3
-	for i, v in { line.eliminations, line.deaths, line.assists, line.points } do
+	for i, v in { line.kills, line.deaths, line.assists } do
 		local stat = child(body, "Stat" .. i) :: TextLabel
 		stat.Text = tostring(v)
 	end

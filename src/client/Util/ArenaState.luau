@@ -19,11 +19,11 @@ export type Row = {
 	userId: number?,
 	portrait: number?,
 	level: number,
-	points: number,
-	eliminations: number,
+	kills: number,
 	deaths: number,
 	assists: number,
 	alive: boolean,
+	weapon: string?,
 	kit: { string },
 	place: number?,
 }
