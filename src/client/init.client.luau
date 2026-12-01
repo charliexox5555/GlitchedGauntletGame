@@ -159,6 +159,7 @@ local chatAlignment: any = nil -- the chat window's alignment before a match cli
 
 -- Where its effects are drawn (each module makes its folder again on demand).
 local FX_FOLDERS = {
+	"ArenaAllyOutlines",
 	"Effects",
 	"ModFx",
 	"ModPreview",

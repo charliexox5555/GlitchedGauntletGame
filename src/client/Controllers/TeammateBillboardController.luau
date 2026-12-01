@@ -1,5 +1,5 @@
 --!strict
--- A local marker for living teammates, including match bots.
+-- Local markers for living teammates. Arena team deathmatch uses a silhouette outline.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,6 +7,7 @@ local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 
 local Shared = ReplicatedStorage.Shared
+local ArenaConfig = require(Shared.Config.Arena)
 local Combat = require(Shared.Config.Combat)
 local Fighters = require(Shared.Util.Fighters)
 local Health = require(Shared.Health)
@@ -15,6 +16,7 @@ local StatusEffects = require(Shared.Config.StatusEffects)
 local Teams = require(Shared.Mods.Teams)
 local Theme = require(Shared.Config.Theme)
 
+local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 local Ui = require(script.Parent.Parent.Util.Ui)
 
@@ -81,29 +83,56 @@ end
 function TeammateBillboardController.start()
 	local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 	local markers: { [Model]: Marker } = {}
+	local outlines: { [Model]: Highlight } = {}
+	local outlineFolder: Folder? = nil
 	while true do
 		local phase = MatchState.phase()
 		local body = player.Character
+		local arena = ArenaState.on()
+		local teamDeathmatch = arena and ArenaState.teams()
 		local seen: { [Model]: boolean } = {}
 		if
-			(phase == "Countdown" or phase == "Live" or phase == "SuddenDeath")
+			(not arena or teamDeathmatch)
+			and (phase == "Countdown" or phase == "Live" or phase == "SuddenDeath")
 			and Health.isAlive(body)
 		then
 			local blindUntil = body and StateValues.get(body, StatusEffects.blinded.attribute)
 			local blinded = typeof(blindUntil) == "number"
 				and blindUntil > workspace:GetServerTimeNow()
+			local visible = not blinded and SettingsApply.get("hideTeammateTags") ~= true
 			for _, fighter in Fighters.all(player) do
-				local head = fighter.body:FindFirstChild("Head")
 				local humanoid = Health.humanoid(fighter.body)
 				if
-					not (
-						head
-						and head:IsA("BasePart")
-						and humanoid
-						and Health.isAlive(humanoid)
-						and Teams.isAlly(player, fighter.holder)
-					)
+					not humanoid
+					or not Health.isAlive(humanoid)
+					or not Teams.isAlly(player, fighter.holder)
 				then
+					continue
+				end
+				if teamDeathmatch then
+					if visible then
+						seen[fighter.body] = true
+						if not outlines[fighter.body] then
+							if not outlineFolder then
+								outlineFolder = Instance.new("Folder")
+								outlineFolder.Name = "ArenaAllyOutlines"
+								outlineFolder.Parent = workspace
+							end
+							local outline = Instance.new("Highlight")
+							outline.Name = "AllyOutline"
+							outline.Adornee = fighter.body
+							outline.DepthMode = Enum.HighlightDepthMode.Occluded
+							outline.FillTransparency = 1
+							outline.OutlineColor = ArenaConfig.TEAM.outlineColor
+							outline.OutlineTransparency = ArenaConfig.TEAM.outlineTransparency
+							outline.Parent = outlineFolder
+							outlines[fighter.body] = outline
+						end
+					end
+					continue
+				end
+				local head = fighter.body:FindFirstChild("Head")
+				if not (head and head:IsA("BasePart")) then
 					continue
 				end
 				seen[fighter.body] = true
@@ -128,13 +157,19 @@ function TeammateBillboardController.start()
 				marker.shield.Size = UDim2.fromOffset(shieldWidth, 1)
 				marker.gui.Adornee = head
 				-- (Settings HIDE TEAMMATE TAGS)
-				marker.gui.Enabled = not blinded and SettingsApply.get("hideTeammateTags") ~= true
+				marker.gui.Enabled = visible
 			end
 		end
 		for model, marker in markers do
-			if not seen[model] then
+			if teamDeathmatch or not seen[model] then
 				marker.gui:Destroy()
 				markers[model] = nil
+			end
+		end
+		for model, outline in outlines do
+			if not teamDeathmatch or not seen[model] then
+				outline:Destroy()
+				outlines[model] = nil
 			end
 		end
 		task.wait(0.1)

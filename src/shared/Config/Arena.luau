@@ -196,6 +196,8 @@ return table.freeze({
 		tdm = table.freeze({ id = "tdm", name = "TEAM DEATHMATCH", goal = "MOST TEAM KILLS WINS" }),
 	}) :: { [string]: { id: string, name: string, goal: string } },
 	TEAM = table.freeze({
+		outlineColor = Color3.fromHex("79B9FF"),
+		outlineTransparency = 0.32,
 		ids = table.freeze({ 91, 92 }), -- the two sides' TeamIds (1 and 2 are a duel's, TEAM_FIRST and up a fighter's own)
 		size = 5, -- a side, filled with bots
 		voteOdds = 0.5, -- a vote after one without the team mode has it at this chance, so about one vote in three does
