@@ -45,8 +45,9 @@ Context.plan = nil :: Plan?
 Context.finish = nil :: ((players: { Player }) -> ())?
 -- Sends one pad duel player back to the lobby now (they picked Leave on the end screen).
 Context.sendHome = nil :: ((player: Player, why: string?) -> ())?
--- Why the player being taken out now goes (the arena: "left", "idle", "duel", nil with the server; MatchHost sets it).
-Context.leaveReason = nil :: string?
+-- Why a player being taken out goes (the arena: "left", "idle", "duel"; nothing: with the server). MatchHost sets it and
+-- whoever hears them go takes it (signals come later than the call that fires them).
+Context.leaving = setmetatable({}, { __mode = "k" }) :: { [Player]: string? }
 -- A queued match hosted in its reserved Lobby server (Shared/ServerRole.isHosted): ends like a pad duel (back to
 -- the lobby here), and Play Again queues the player again from here (`requeue`, the Lobby's QueueService).
 Context.hosted = false

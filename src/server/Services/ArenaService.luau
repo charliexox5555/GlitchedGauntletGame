@@ -1514,6 +1514,8 @@ end
 
 local function onLeave(player: Player)
 	limiter:forget(player)
+	local why = Context.leaving[player]
+	Context.leaving[player] = nil
 	local f = fighters["p" .. player.UserId]
 	if not f or f.player ~= player then
 		return
@@ -1527,7 +1529,7 @@ local function onLeave(player: Player)
 	end
 	if live then
 		meet()
-		payOut(f, false, 0, Context.leaveReason)
+		payOut(f, false, 0, why)
 	end
 	fighters[f.id] = nil
 	f.player = nil

@@ -750,14 +750,13 @@ local function dropFromArena(entry: Running, player: Player)
 		table.remove(entry.players, at)
 	end
 	if entry.context then
-		entry.context.leaveReason = "duel"
+		entry.context.leaving[player] = "duel"
 	end
 	if entry.cleanPlayer then
 		entry.cleanPlayer(player)
 	end
 	if entry.context then
 		entry.context.removePlayer(player)
-		entry.context.leaveReason = nil
 	end
 end
 
@@ -802,12 +801,9 @@ function MatchHost.leaveArena(player: Player, why: string?): boolean
 	table.remove(entry.players, at)
 	if player.Parent == Players and PlayZone.matchId(player) == entry.id then
 		if entry.context then
-			entry.context.leaveReason = why
+			entry.context.leaving[player] = why
 		end
 		sendHome(entry, player)
-		if entry.context then
-			entry.context.leaveReason = nil
-		end
 	end
 	return true
 end

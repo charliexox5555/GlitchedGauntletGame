@@ -42,6 +42,8 @@ end
 
 local function puff(at: Vector3)
 	local holder = Instance.new("Part")
+	holder.Name = "DeathPuff"
+	holder:AddTag(DeathFxController.COPY_TAG) -- (goes with the bodies lying about)
 	holder.Anchored = true
 	holder.CanCollide = false
 	holder.CanQuery = false
