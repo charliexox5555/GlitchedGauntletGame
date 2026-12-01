@@ -14,8 +14,10 @@ An old event that already used its second or third field keeps it (MapPlayed, Ma
 | `Arena_v1` | a player, their first time | joined the server, put on a side, arena offered, in the arena, first pick, first fight, first kill, first death, respawned, first match end, voted, second match, third match |
 | `FirstArena_v1` | a new save on either side | from "put on a side" to the third match: **compare the two sides here** (filter field 3) |
 | `OnboardingPractice_v1`, `OnboardingStraight_v1` | a new save of that side | that path's own steps, then the same |
-| `ArenaMatch_v1`, `TeamMatch_v1` | one match of one player | in, 1 minute, 3 minutes, end, voted, next match |
+| `ArenaMatch_v1`, `TeamMatch_v1` | one match of one player | in, 1 minute of live play, 3 minutes of live play, end, voted, next match |
 | `Onboarding_v4` and older | as before | unchanged (the arena's first match end is its "saved", label `arena`) |
+
+The per-match minute steps use the player's accumulated live time. Time outside the arena pauses the count, and rejoining the same match resumes it.
 
 **Roblox shows a skipped step as passed.** Somebody who dies before their first kill never sends "first kill", and the funnel counts it as done. So each first is an event too: **`AR <step>`** (value: seconds since they joined; new saves on a side only). Count those for what really happened: `AR in`, `AR pick`, `AR fight`, `AR kill`, `AR death`, `AR respawn`, `AR end`, `AR voted`, `AR second`, `AR third`.
 
