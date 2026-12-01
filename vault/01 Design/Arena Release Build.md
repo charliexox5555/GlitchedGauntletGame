@@ -28,20 +28,43 @@ Paid at the end of a match, and on leaving for the time played (D in the plan). 
 
 `share` = seconds played / match length; under 60 s pays nothing.
 
-| | Free-for-all (P) | Team deathmatch (P) | Duels now → then (P; D: lower them) |
+| | Free-for-all (P) | Team deathmatch (P) | Duels (D, second answer: not lowered; prices go up instead, §4b) |
 |---|---|---|---|
-| XP | 40 x share + 2 a kill (max 40) + place 1st 30, 2nd 20, 3rd 12, top half 6 | 40 x share + 2 a kill (max 40) + 24 for the win | finish 20 → 15, win 30 → 22, round 4 → 3 (max 15), kill 2 (max 14) |
-| Coins | 35 x share + 2 a kill (max 30) + place 45 / 30 / 18 / 8 | 35 x share + 2 a kill (max 30) + 32 for the win | finish 20 → 15, win 60 → 42, round 5 → 4, kill 2 (max 8) |
+| XP | 40 x share + 2 a kill (max 40) + place 1st 30, 2nd 20, 3rd 12, top half 6 | 40 x share + 2 a kill (max 40) + 24 for the win | as today: finish 20, win 30, round 4 (max 20), kill 2 (max 20) |
+| Coins | 35 x share + 2 a kill (max 30) + place 45 / 30 / 18 / 8 | 35 x share + 2 a kill (max 30) + 32 for the win | as today: finish 20, win 60, round 5 (max 5), kill 2 (max 10) |
 | Assist | 1 XP (inside the kill max) | same | none |
 
 - Bots only: the scales as today (half XP, 0.75 coins). Daily coin cap stays 1,000; check it against two hours of arena and say if it should move.
 - **Gun XP** per kill with the gun as in duels (`GunLevels.applyMatch`); rounds won become stages survived or it is kills only, whichever matches a duel's pace an hour (measure, write down both).
-- **A win** for First Win, the win streak and badges: winning team in team mode; in free-for-all **top three (P; the owner is asked: or first place only)**.
+- **A win** for First Win, the win streak and badges: winning team in team mode; in free-for-all **first place only (D)**. Second and third still get their place pay.
 - **First Win of the day (D):** one a day from duels **or** arena. Season pass rounds and the season's first win count arena matches too (by time played).
 - **Streak (D):** one streak over duels and deathmatch, they stack. In the arena only a match you finished and played at least half of counts; leaving after half of it is a loss, before that nothing (P); a match needs one other real person in it, as duels do.
-- **Saving a streak costs more (D),** because deathmatch wins are harder: 100 → 150, doubling to 2,400 (P). Say so in the popup only as the price.
+- **Saving a streak costs more (D),** because deathmatch wins are harder: 100 → 150, doubling to 2,400 (P). With first place only, streaks are short: offer the save from a streak of 2, not 3 (P). Say so in the popup only as the price.
 - Every payment: one `PlayerDataService` transaction with its own id (no double pay on leave and rejoin), server numbers only. The end screen shows what you got (coins, XP bar, gun levels) over the vote in the lobby or the results: short, never in the way of the vote.
 - Level rewards, pack gift and first-gun offer after the first match of **either** kind.
+
+## 4b. Prices and daily rewards (owner, 2026-11-30, second answer)
+- **Guns cost more (D):** "it should be a grind ... multiple sessions for people to unlock all guns". Rewards are not cut; prices go up. Anchor in hours, not in feeling: measure coins an hour from arena matches for a weak, a middle and a strong player (match pay, First Win, login, tasks, level rewards; daily cap on), then set prices so that (P)
+  - the first gun (Prowler) stays the cheap one after match 1;
+  - a sidearm is about one session (45 min), a middle primary 2 to 3, the top ones 6 to 9;
+  - the whole set is weeks of play for a middle player, and nobody is stuck with the starters for long.
+
+  Starting table (P; today's in brackets), moved to fit the measurement: Prowler 400 (400), Sheriff 1,000 (700), Shorty 1,100 (750), Hush 1,500 (1,000), Hornet 1,800 (1,200), Pump 2,000 (1,350), Lancer 2,700 (1,800), Marksman 4,200 (3,000), Scout 5,000 (3,500), Spirit 5,000 (3,500), Mauler 6,500 (4,500), Deadeye 9,000 (6,000): 40,200 (30,900). `Config/Loadout PRICES`. Owned guns stay owned. Check what the gun offer after match 1, the Robux coin packs and the bundles say or assume about prices. Also the gun-level coin buying (3 coins an XP): leave it unless it undercuts the grind.
+- **Packs, charm boxes, cases stay (P):** Surge pack 900 coins, charm boxes 850, skin cases 1 / 3 / 6 / 8 Tickets, daily skins 1,000 / 2,500. Say in the report if the measured income makes one of them too cheap.
+- **Daily rewards (D):** never a case; a power pack and a charm box on the way; day 7 is Tickets, and few of them (Tickets are precious: a Standard case is 1). `Config/Economy LOGIN`, today → then (P):
+
+  | Day | Now | Then |
+  |---|---|---|
+  | 1 | 250 coins | 250 coins |
+  | 2 | 1 Ticket | 1 Ticket |
+  | 3 | 500 coins | 500 coins |
+  | 4 | 2 Tickets | Strike Box (charm) |
+  | 5 | 750 coins | 750 coins |
+  | 6 | 3 Tickets | Surge Pack (power) |
+  | 7 | 1,000 coins + Standard case | 2 Tickets + 500 coins |
+
+  That is 3 Tickets a week (6 and a case now). Nothing Robux can buy may sit in it: check that packs and boxes are coins only (they are today), and the paid-random-item rules in countries where they matter. The Shop's row, the claim popup and the login toast show the pack and box art; a full stack pays the coin price instead. A save in the middle of its week keeps its day.
+- **Never a case as a gift (D, said of the daily rewards):** the group reward (500 coins + Standard case) and other free cases: list them in the report and ask, change nothing there.
 
 ## 5. Tasks
 - The Path (6 sets x 3 parts x 3 tasks, `Config/Tasks`) turns towards the deathmatch (D), and keeps some duel tasks so duels are not forgotten: about two in three arena or either, one in three duels (P). Nothing that only a duel can give blocks the first set.
