@@ -1,6 +1,6 @@
 # Arena Mode Plan (2026-11-30)
 
-The new main game: a drop-in free-for-all where you grow a power build as you go. Status: **approved by the owner 2026-11-30 ("let's start building this"); step 1 being built.** Why: [Deep Dive 2026-11-30](../05%20Production/Deep%20Dive%202026-11-30.md).
+The new main game: a drop-in free-for-all where you grow a power build as you go. Status: **approved by the owner 2026-11-30; step 1 (first playable) built, Studio only (`ArenaTest`), for the owner to play: [§18](#18-step-1-as-built-2026-11-30).** Why: [Deep Dive 2026-11-30](../05%20Production/Deep%20Dive%202026-11-30.md).
 
 **D** = the owner decided (2026-11-30). **P** = proposed here, the owner can change it.
 
@@ -21,8 +21,9 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 ## 3. A match
 - **Free-for-all (D).** Up to 16 fighters. Bots fill it to 10 and one gives up its seat for each person who joins (D). Bots are never shown as bots (locked).
 - **Six stages of 60 s (P), one after another, no stop.** A small "STAGE 3" on the clock, a short sound; the fight goes on.
-- Score: 100 an elimination, 50 an assist (P). Falling off the map: −50. Most points at 6:00 wins. A tie: whoever reached the score first wins.
-- The leader wears a crown everyone sees (P). Eliminating the leader: +50.
+- **Most kills wins: a deathmatch, no points (D, 2026-11-30 evening).** Assists are shown and decide nothing. Falling off the map takes one kill away, never below none (P). A tie: whoever got there first wins.
+- The leader wears a crown everyone sees (P).
+- A kill gives back 50 health (P, `Config/Arena KILL_HEAL`; nothing else heals here, so a survivor was the weakest one standing).
 - Respawn 3 s, or as long as the power pick takes, 8 s at most. Spawn away from enemies and out of their sight; 1.5 s shield that ends when you shoot.
 - Join any time, leave any time, no penalty. 45 s without input: back to the lobby.
 
@@ -40,14 +41,14 @@ Drop in, fight, die, come back with a new power, get silly, see who wins. Six mi
 
 ### Screens (D)
 - **Top bar:** the timer as it is. Either side of it one row of **single square player cards**, best score first, up to ten; yours always shown, marked. **The leader wears a small crown on their card.** A card dims while that player is dead.
-- **Tab leaderboard:** rebuilt for one list: place, crown, portrait, name, level, eliminations, deaths, assists, points, the powers they hold. No teams. Touch: the same list from the scoreboard button.
+- **Tab leaderboard:** rebuilt for one list: place, crown, portrait, name, level, kills, deaths, assists, the powers they hold. No teams. Touch: the same list from the scoreboard button.
 - Build as real ScreenGuis the owner can edit, `gauntlet-ui-style`, checked on iPhone 7, iPad and desktop.
 
 ## 5. Guns
 **Your own (D): Locker primary, sidearm, knife, with skins.** Ammo refills on respawn. Shop, skins, gun levels and the pass keep their worth. Rotating guns: later.
 
 ## 6. Between matches (D: a slow intermission)
-25 s: the top three on a stage and your own line (6 s) → **vote: two mode + map pairs** (10 s) → the next map loads behind it (9 s). LOCKER and LEAVE are on it, so it is also the time to look at skins. Stay = you are in the next match. With one mode, the vote is maps only.
+29 s: **the duels' final cutscene with the top three (D, 2026-11-30 evening), the winner named big over its last pose, and your own line** (14 s) → **vote: two mode + map pairs** (6 s) → the next map loads behind the first cards (9 s). LOCKER and LEAVE are on it, so it is also the time to look at skins. Stay = you are in the next match. With one mode, the vote is maps only.
 
 ## 7. Modes
 1. **Free-for-all** (first playable).
@@ -132,10 +133,31 @@ After step 2, two weeks or 300 Home players, whichever is later. Three of four: 
 
 ## 16. Risks
 - **Nobody dies, nobody powers up:** strong players go long without a pick. Watch the share of owed picks never taken; if it is high, give two picks on one death.
-- **Dying on purpose** for a power: a fall costs 50 points; deaths otherwise cost nothing. Watch falls per match.
+- **Dying on purpose** for a power: a fall costs a kill; deaths otherwise cost nothing. Watch falls per match.
 - **Spawn kills:** the spawn rule and shield; measure deaths within 3 s of spawning (aim under 3%).
 - **Bots feel empty:** one server, one arena, so 13 people meet; bots only fill.
 - **Two games to keep up:** duels get fixes only until the arena is judged.
 
 ## 17. Still open
 Which maps (§10): the owner will look and say. BigArena for step 1.
+
+## 18. Step 1 as built (2026-11-30)
+Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%20Tech/Code%20Map.md) (ArenaService row). Tests and numbers: [Arena First Playable](../05%20Production/Playtests/2026-11-30%20Arena%20First%20Playable.md).
+
+**Choices made while building (P, the owner can change each):**
+- **Powers refill on a respawn and at every stage's start.** Most powers have one use and no recharge; without the stage refill, whoever stays alive plays on with none. `Config/Arena REFILL_ON_STAGE`.
+- **A kill heals 50**, shown by gold pieces flying back to you. `KILL_HEAL`, 0 = off.
+- **A fall costs one kill** (was −50 points).
+- **The 8 s pick starts when the cards open**, 0.9 s into the death camera, so a pick death takes 9 s at most.
+- **Walking out with cards open takes the selected one**, so leaving never re-deals them. Coming straight back waits 3 s like a respawn.
+- **Wild Trials stay in** (the third card can be a power you don't own, once a match), as in duels.
+- **A bot that gives up its seat leaves on its next death**, so nobody vanishes mid-fight: for a moment there can be one fighter more than ten.
+- **Nobody in the arena:** the match clock runs on (kept powers stay right) with the bots standing still; at its end everything stops until somebody joins.
+- **The first pick of the next match** is made in the last 9 s of the intermission, while the map loads.
+- **L and D-pad left don't leave the arena** (easy to press in a fight); the round LEAVE button and the results' LEAVE do.
+- **LOCKER on the intermission is not in step 1** (the Locker needs the lobby around it).
+- Spawns are data (`Config/Arena MAPS`), 16 on BigArena, so the map itself is untouched.
+
+**Kill feel (owner, 2026-11-30 evening: "more satisfying ... from kills"):** the kill pop's ring and the rising tone climb through one life; the body bursts into shards with a ring; DOUBLE / TRIPLE / QUAD / RAMPAGE within 4.5 s of each other, LEADER DOWN, 5 / 10 / 15 IN A ROW, each with a chime; the screen's edges flash; your card in the top bar lights up gold and its number jumps; YOU LEAD / LEAD LOST. No hit-stop, no camera turn (Style Bible).
+
+**Icons:** the crown and LEAVE are still drawn with frames; [the ChatGPT handoff](../02%20Art/Handoff%20-%20Arena%20Icons.md) asks for the pictures, `Config/ArenaIcons` takes their ids.

@@ -1,0 +1,54 @@
+# Arena first playable (2026-11-30)
+
+Step 1 of the [Arena Mode Plan](../../01%20Design/Arena%20Mode%20Plan.md). **Studio only, behind the Workspace attribute `ArenaTest`. Not published, no real phone, no live server.**
+
+## How to play it
+1. Studio, Draft Duels open, Rojo connected. **Save the place first** (the arena's screens are in `StarterPlayerScripts.UI`: `Match.ArenaTopBar`, `ArenaRespawn`, `ArenaBoard`, `ArenaKill`, `ArenaResults`, `Templates.Arena`).
+2. Select Workspace → Attributes → add a **boolean `ArenaTest` = true**.
+3. Play. In the lobby press **F7** (or the JOIN ARENA button top right).
+4. Pick a card, LOCK IN, fight. Hold **Tab** for the leaderboard. Leave with the round LEAVE button top right, or F7.
+5. Switch it off by deleting `ArenaTest` (or false): nothing of the arena runs then.
+
+Optional Workspace attributes while testing: `ArenaStageTime` (number, seconds a stage lasts; 60 without it), `ArenaFighters` (number, fill to this many, up to 16), `ArenaNoIdle` (boolean, no 45 s idle trip home).
+
+Two players: Test → Clients and Servers → 2 players, F7 in each.
+
+## Tested (Studio)
+| What | Result |
+|---|---|
+| A full match start to end and into the next, many in a row (solo, 10 to 60 s stages) | pass, no script errors |
+| Two clients (`StudioTestService`, its own server process): A from the start, B late at stage 3 | B picked two on the way in, was owed the rest (1); 10 people and bots together |
+| Leave to the lobby and come back in the same match | same powers and levels, kills and deaths kept, picks owed went up meanwhile |
+| Leave with cards open and come back | the selected card was taken, no new cards |
+| Leave while down; leave on the results | pass, the lobby clean, no cutscene left behind |
+| Standing still, dying and respawning without touching anything | sent to the lobby after 45.9 s |
+| Both through the intermission into match 2 | fresh kits, first pick made while the map loads |
+| Kills, doubles, YOU LEAD, cutscene with the top three, results | looked at in recordings and captures |
+| iPhone 7 and 1080p | way in, pick, HUD, respawn strip, leaderboard, results reviewed |
+| iPad (9th gen) | pick, HUD, leaderboard, next map (before the new results screen) |
+| Rules (`tools/checks/arena_rules_test.luau`) | pass |
+| **Switch off:** 2v2 draft (cards, Glitch round, comeback card), 1v1 to the end screen, the practice lane from the first hit to DUEL WON | as before, no errors |
+| `stylua --check src`, `selene src`, `rojo build` | clean |
+| Independent code and remote review | 13 findings (races on leave and spawn, cursor, look pool), all fixed |
+
+**Server time** (two-client test, server in its own process, work from the frame's start to the end of Heartbeat; the limit is 12 ms):
+
+| | Average | p95 | p99 | Bots' share |
+|---|---|---|---|---|
+| Lobby, arena idle | 1.3 ms | 3.8 | 4.5 | none |
+| 10 fighters (8 bots) | **2.7 ms** | 4.3 | 5.5 | 0.4 ms |
+| 16 fighters (14 bots) | **3.9 ms** | 6.4 | 10.5 | 0.8 ms |
+
+Single spikes to 28 and 44 ms (map load, avatars) were not chased.
+
+## Not tested
+- TRIPLE and up, LEADER DOWN, the streak words and LEAD LOST on screen (the same code as DOUBLE and YOU LEAD); the kill words and the new results on an iPad.
+- How often people are eliminated within 3 s of spawning (the plan's aim is under 3%).
+- A real phone (frame rate and thumbs), a live server, more than two people, more than one hour.
+- Leaving the **server** and rejoining it: Studio's test players get a new UserId each time, so only lobby and back was run. It is the same code, keyed by UserId.
+- Parties, and a duel queue popping while somebody is in the arena (the arena lets go of them; not run).
+
+## Seen on the way
+- **Bots' looks:** the pool held 4 stored faces for 9 bots, so three winners shared one face. The arena now builds 16 looks from everybody in the server before anybody joins; nine different ones in the check.
+- The arena's top bar first showed over the duel clock (every match mounts these screens): all five start switched off now.
+- Rojo's plugin in Studio stopped taking changes with a stack overflow of its own after a long session; reconnecting it (or restarting Studio) clears it.

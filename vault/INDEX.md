@@ -33,7 +33,8 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `01 Design/Battle Pass Season 1 Contents.md` (3): DRAFT Season 1 pass list for owner review: 30 tiers free/premium, 2 skin lines, charms, 2 powers, coins/tickets/cases, titles, flags (2026-11-26)
 - `01 Design/Match Flow.md` (10): rounds, select/draft, timers, weapon phases, as built
 - `01 Design/First Session.md` (5): **what a new player meets, as built 2026-11-29**: practice lane, PLAY, human-first Beginner 2v2, first gun, mode choice, chosen gun from round 1
-- `01 Design/Arena Mode Plan.md` (8): drop-in free-for-all plan (powers on death, portal, duels on private servers), build steps, stop line
+- `01 Design/Arena Mode Plan.md` (16): drop-in free-for-all plan (powers on death, most kills wins, portal, duels on private servers), build steps, stop line, step 1 as built (§18)
+- `02 Art/Handoff - Arena Icons.md` (7): ChatGPT brief for the crown, leave, skull, kill medals, place badges and winner picture; file names, sizes, style
 - `01 Design/First Ten Minutes.md` (11): new-player plan, minute by minute: fight first, one new thing per round, hints without words, what unlocks when, build order, targets, owner decisions
 - `01 Design/Loadout and Power Deck.md` (17): direction 2026-11-26 (**step 1 power deck built**: starter deck, deck of 10, draft from the deck, keys in draft order, powers from cases; **Locker v3 mockup**: RIVALS-style 3D stage, draggable power card): coins unlock guns, gun loadout before the match, round 1 secondary, powers drafted from your own deck, keys in draft order, fewer guns, economy rules, build order
 - `01 Design/Gunplay.md` (55): movement, slide, spread, recoil, aim assist, feedback, health/downed (§3), viewmodel (§6), feel roadmap (§5)
@@ -262,6 +263,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `05 Production/ChatGPT Handoff - Badges 2026-11-29.md` (9.148 KB): badge names and descriptions, five icons and a 64 px review, ImageGen prompts, and Creator Hub upload and config steps
 - `05 Production/Playtests/2026-11-29 First Session.md` (5): what was tested (lane on a phone size, two solos meeting, purchase, tasks), what needs a phone or live servers, release copy
 - `05 Production/Playtests/2026-11-30 Loading and Funnel.md` (4): first live Onboarding_v4 data, the stuck practice cover (31%), queue wait, loading and frame rate fixes, what to watch
+- `05 Production/Playtests/2026-11-30 Arena First Playable.md` (5): the arena's step 1: how to play it, what was tested, server numbers, what is not
 - `05 Production/Deep Dive 2026-11-30.md` (4): benchmark numbers, Home signals, v4 worse than v3, quits by moment, verdict and stop line
 - `05 Production/Playtests/2026-11-29 Mobile and Loading Pass.md` (6): no hands / no gun after a death: cause, repro, fix and runs; draft on phones, task panel, touch movement and Deadeye numbers
 - `05 Production/Funnel Readout 2026-11-29.md` (9): Onboarding_v3 with 1,678 players: QPTR is lost on the page (16+ only, untrue description), players leave when the fight stops, the thumbnail's sniper isn't in the first session; ranked plan, page copy, targets
