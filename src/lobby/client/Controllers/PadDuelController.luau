@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local UiStyle = require(ReplicatedStorage.Shared.Config.UiStyle)
 
 local PadDuelController = {}
@@ -163,6 +164,9 @@ local function update()
 end
 
 function PadDuelController.start()
+	if not ServerRole.isPublicLobby() then
+		return
+	end
 	for _, zone in CollectionService:GetTagged(TAG) do
 		track(zone)
 	end

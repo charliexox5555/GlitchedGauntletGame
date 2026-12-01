@@ -3,9 +3,8 @@
 -- players stay in its lobby after the match; the To Hub button (left of PLAY, Util/LobbyHudView) sends one to a
 -- full public server of this place instead.
 --
--- HubRequest (client -> server): no arguments. Only in a hosted server, only from the lobby (not in a match,
--- not while searching: the search is cancelled first by the client). Rate-limited; a teleport that throws is
--- reported back on QueueEvent ("failed").
+-- HubRequest (client -> server): no arguments. The PLAY arena card also sends this from a private lobby.
+-- The player must be idle and in the lobby. Rate-limited; teleport failures go back on QueueEvent.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,7 +31,11 @@ local function onRequest(player: Player, ...: unknown)
 	if not limiter:allow(player, "HubRequest") or select("#", ...) ~= 0 then
 		return
 	end
-	if not ServerRole.isHosted() or PlayZone.get(player) ~= "Lobby" then
+	if
+		player.Parent ~= Players
+		or not ServerRole.isPrivateLobby()
+		or PlayZone.get(player) ~= "Lobby"
+	then
 		return
 	end
 	local status = StateValues.get(player, "QueueStatus")

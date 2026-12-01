@@ -20,6 +20,7 @@ local LobbyNet = require(game:GetService("ReplicatedStorage").Lobby.LobbyNet)
 local ArenaConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Arena)
 local ArenaIcons = require(game:GetService("ReplicatedStorage").Shared.Config.ArenaIcons)
 local MatchConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Match)
+local ServerRole = require(game:GetService("ReplicatedStorage").Shared.ServerRole)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -441,13 +442,14 @@ local function refreshHero()
 		return
 	end
 	local open = arenaInfo("ArenaOpen") == true
-	h.Visible = open
-	if not open then
+	local publicHub = ServerRole.isPrivateLobby()
+	h.Visible = open or publicHub
+	if not h.Visible then
 		return
 	end
 	local face = child(h, "Face") :: CanvasGroup
 	local info = child(face, "Info") :: Frame
-	local mapId = arenaInfo("ArenaMap")
+	local mapId = if publicHub then ArenaConfig.MAPS[1].id else arenaInfo("ArenaMap")
 	if typeof(mapId) == "string" and mapId ~= heroShown then
 		heroShown = mapId
 		local picture = child(face, "Picture") :: ImageLabel
@@ -456,6 +458,15 @@ local function refreshHero()
 				picture.Image = (entry :: any).image or ""
 			end
 		end
+	end
+	if publicHub then
+		(child(face, "Mode") :: TextLabel).Text = ArenaConfig.MODES.ffa.name;
+		(child(face, "MapName") :: TextLabel).Text = "ARENA";
+		(child(info, "Clock") :: ImageLabel).Visible = false;
+		(child(info, "Count") :: TextLabel).Text = "";
+		(child(info, "Time") :: TextLabel).Text = "AVAILABLE IN PUBLIC HUBS";
+		(child(child(face, "Join"), "Label") :: TextLabel).Text = "PUBLIC HUB »"
+		return
 	end
 	local mode = ArenaConfig.MODES[arenaInfo("ArenaMode") or "ffa"] or ArenaConfig.MODES.ffa
 	local mapName = arenaInfo("ArenaMapName")
@@ -487,7 +498,10 @@ local function joinArena()
 	end
 	pendingUntil = os.clock() + 1.5
 	UiSfx.cue("Confirm")
-	if not (arenaInfo("ArenaState") == "vote" and player:GetAttribute("ArenaIn") == true) then
+	if ServerRole.isPrivateLobby() then
+		LobbyNet.event("HubRequest"):FireServer()
+		LobbyHud.toast("Heading to a public hub...", "info")
+	elseif not (arenaInfo("ArenaState") == "vote" and player:GetAttribute("ArenaIn") == true) then
 		LobbyNet.event("ArenaDoor"):FireServer()
 	end
 	Router.close()

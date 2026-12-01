@@ -11,6 +11,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Lobby.Config)
 local Health = require(ReplicatedStorage.Shared.Health)
@@ -246,7 +247,13 @@ local function step()
 end
 
 function PadDuelService.start()
-	if ServerRole.isHosted() then
+	if not ServerRole.isPublicLobby() then
+		if ServerRole.isPrivateLobby() and not workspace:FindFirstChild("DuelsCage") then
+			local cage = ServerStorage:FindFirstChild("DuelsCage")
+			if cage and cage:IsA("Model") then
+				cage:Clone().Parent = workspace
+			end
+		end
 		return
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)

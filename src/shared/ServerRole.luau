@@ -28,6 +28,7 @@ ServerRole.LEGACY_MATCH_PLACE_ID = 133387545285290 -- retired 2026-11-21 (archiv
 -- runs a hosted match for the first player with bots. Clients read the ReplicatedStorage attribute.
 ServerRole.HOSTED_ATTRIBUTE = "HostedServer"
 ServerRole.HOSTED_TEST = "HostedTest"
+ServerRole.PUBLIC_LOBBY_ATTRIBUTE = "PublicLobby"
 
 local cached: Role? = nil
 
@@ -74,6 +75,7 @@ function ServerRole.get(): Role
 		cached = decide()
 		ReplicatedStorage:SetAttribute(ServerRole.ATTRIBUTE, cached)
 		task.defer(ServerRole.isHosted) -- publish the hosted flag too
+		task.defer(ServerRole.isPublicLobby)
 		return cached :: Role
 	end
 	local value = ReplicatedStorage:GetAttribute(ServerRole.ATTRIBUTE)
@@ -93,11 +95,32 @@ function ServerRole.isLobby(): boolean
 	return ServerRole.get() == "Lobby"
 end
 
--- Server-side arena eligibility. Studio uses HostedTest to simulate a reserved lobby.
+local publicCached: boolean? = nil
+
+-- Applies to both arena entry and duel pads. Studio uses HostedTest to simulate a reserved lobby.
 function ServerRole.isPublicLobby(): boolean
-	return ServerRole.isLobby()
-		and not ServerRole.isHosted()
-		and (RunService:IsStudio() or game.PrivateServerId == "")
+	if publicCached ~= nil then
+		return publicCached
+	end
+	if RunService:IsServer() then
+		local public = ServerRole.isLobby()
+			and not ServerRole.isHosted()
+			and (RunService:IsStudio() or game.PrivateServerId == "")
+		publicCached = public
+		ReplicatedStorage:SetAttribute(ServerRole.PUBLIC_LOBBY_ATTRIBUTE, public)
+		return public
+	end
+	local value = ReplicatedStorage:GetAttribute(ServerRole.PUBLIC_LOBBY_ATTRIBUTE)
+	while value == nil do
+		ReplicatedStorage:GetAttributeChangedSignal(ServerRole.PUBLIC_LOBBY_ATTRIBUTE):Wait()
+		value = ReplicatedStorage:GetAttribute(ServerRole.PUBLIC_LOBBY_ATTRIBUTE)
+	end
+	publicCached = value == true
+	return publicCached :: boolean
+end
+
+function ServerRole.isPrivateLobby(): boolean
+	return ServerRole.isLobby() and not ServerRole.isPublicLobby()
 end
 
 return ServerRole
