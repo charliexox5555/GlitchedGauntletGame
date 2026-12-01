@@ -143,7 +143,7 @@ After step 2, two weeks or 300 Home players, whichever is later. Three of four: 
 
 ## 17. Still open
 - Which of the four maps stay, after the owner has played them.
-- Going home for the vote means the lobby shows only real players: the bots' faces are on the vote cards, but their bodies are nowhere. Somebody who looks for the winner they just lost to won't find them. A vote over the results instead would hide that; the owner asked for the lobby.
+- Settled (owner 2026-11-30): **the vote stays in the lobby.** Known cost: the lobby shows only real players: the bots' faces are on the vote cards, but their bodies are nowhere. Somebody who looks for the winner they just lost to won't find them.
 
 ## 18. Step 1 as built (2026-11-30)
 Studio only, behind the Workspace attribute `ArenaTest`. Code: [Code Map](../04%20Tech/Code%20Map.md) (ArenaService row). Tests and numbers: [Arena First Playable](../05%20Production/Playtests/2026-11-30%20Arena%20First%20Playable.md).
