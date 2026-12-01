@@ -3,6 +3,7 @@
 
 local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Context)
 local Players = Context.players
+local RealPlayers = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -17,6 +18,7 @@ local CharacterService = require(
 )
 local Weapons = require(Shared.Config.Weapons)
 local Config = require(script.Parent.AppearanceConfig)
+local ArenaLooks = require(Shared.Config.Bots).ARENA_LOOKS
 
 local Identity = {}
 local rng = Random.new()
@@ -30,6 +32,8 @@ local FRIEND_ATTEMPTS = if Context.arena
 local playerSeen: { [number]: boolean } = {}
 local friendNames: { [string]: boolean } = {}
 local candidates: { [number]: boolean } = {}
+local friendLists: { [number]: { number } } = {} -- arena contributor -> friend IDs
+local donorOf: { [number]: number } = {} -- cached friend look -> contributor
 local sourceNames: { [number]: { [string]: boolean } } = {}
 local attempted: { [number]: boolean } = {}
 local ready: { [number]: Model } = {}
@@ -93,11 +97,67 @@ local function available(id: number): boolean
 	return not attempted[id] and not playerSeen[id]
 end
 
+local function donorCounts(looks: { [number]: any }): { [number]: number }
+	local counts: { [number]: number } = {}
+	for id in looks do
+		local donor = donorOf[id]
+		if donor then
+			counts[donor] = (counts[donor] or 0) + 1
+		end
+	end
+	return counts
+end
+
+local function arenaFriend(): (number?, number?)
+	if friendAttempts >= FRIEND_ATTEMPTS then
+		return nil, nil
+	end
+	local cached = donorCounts(ready)
+	local choices: { { id: number, donor: number } } = {}
+	local least = ArenaLooks.perPlayer
+	for _, player in RealPlayers:GetPlayers() do
+		local donor = player.UserId
+		local count = cached[donor] or 0
+		if count > least or count >= ArenaLooks.perPlayer then
+			continue
+		end
+		local options: { number } = {}
+		for _, id in friendLists[donor] or {} do
+			if available(id) and not table.find(Config.BACKUP_USER_IDS, id) then
+				table.insert(options, id)
+			end
+		end
+		if #options > 0 then
+			if count < least then
+				table.clear(choices)
+				least = count
+			end
+			table.insert(choices, { id = choose(options), donor = donor })
+		end
+	end
+	if #choices == 0 then
+		return nil, nil
+	end
+	local picked = choose(choices)
+	return picked.id, picked.donor
+end
+
 local function nextBackup(): number?
 	if
 		backupAttempts >= Config.BACKUP_ATTEMPTS or (pendingFriends > 0 and not backupWarmupElapsed)
 	then
 		return nil
+	end
+	if Context.arena then
+		local backups = 0
+		for id in ready do
+			if not donorOf[id] then
+				backups += 1
+			end
+		end
+		if backups >= ArenaLooks.backups then
+			return nil
+		end
 	end
 	local options: { number } = {}
 	for _, id in Config.BACKUP_USER_IDS do
@@ -126,10 +186,46 @@ local function nextSource(): number?
 	return if #friends > 0 then choose(friends) else nextBackup()
 end
 
+-- A newly represented contributor can use an unused slot from a fuller or departed source.
+local function makeRoomFor(donor: number)
+	local cached = donorCounts(ready)
+	local highest = (cached[donor] or 0) + 1
+	local drop: number? = nil
+	for id in ready do
+		local source = donorOf[id]
+		if source and not used[id] then
+			local count = if RealPlayers:GetPlayerByUserId(source)
+				then cached[source]
+				else math.huge
+			if count > highest then
+				highest, drop = count, id
+			end
+		end
+	end
+	if drop then
+		ready[drop]:Destroy()
+		ready[drop], donorOf[drop] = nil, nil
+		readyCount -= 1
+	end
+end
+
 local function warm()
-	while workers < Config.AVATAR_WORKERS and readyCount + workers < TEMPLATES do
-		local id = nextSource()
-		if not id then
+	while workers < Config.AVATAR_WORKERS do
+		local id, donor
+		if Context.arena then
+			id, donor = arenaFriend()
+			if readyCount + workers >= TEMPLATES and donor then
+				makeRoomFor(donor)
+			elseif preferBackup or not id then
+				local backup = nextBackup()
+				if backup then
+					id, donor = backup, nil
+				end
+			end
+		else
+			id = nextSource()
+		end
+		if not id or readyCount + workers >= TEMPLATES then
 			return
 		end
 		attempted[id] = true
@@ -152,6 +248,7 @@ local function warm()
 						model:Destroy()
 					else
 						ready[id] = model
+						donorOf[id] = donor
 						readyCount += 1
 					end
 				end
@@ -204,6 +301,7 @@ function Identity.collect(player: Player)
 	if cached then
 		cached:Destroy()
 		ready[userId] = nil
+		donorOf[userId] = nil
 		readyCount -= 1
 	end
 	pendingFriends += 1
@@ -211,6 +309,10 @@ function Identity.collect(player: Player)
 		pcall(function()
 			local pages = Players:GetFriendsAsync(userId)
 			local count = 0
+			local ids: { number } = {}
+			if Context.arena then
+				friendLists[userId] = ids
+			end
 			for page = 1, Config.FRIEND_PAGES do
 				for _, friend in pages:GetCurrentPage() do
 					if count >= Config.FRIENDS_PER_PLAYER then
@@ -225,6 +327,9 @@ function Identity.collect(player: Player)
 					if typeof(friend.Id) == "number" and friend.Id > 0 then
 						candidates[friend.Id] = true
 						sourceNames[friend.Id] = names
+						if Context.arena then
+							table.insert(ids, friend.Id)
+						end
 						count += 1
 					end
 				end
@@ -322,22 +427,62 @@ function Identity.starterSkin(id: string): string?
 	return nil
 end
 
-local function takeReady(name: string): (Model?, string?, number?)
-	local friends, backups = {}, {}
+local function takeReady(
+	name: string,
+	replacing: boolean?,
+	oldId: number?,
+	duplicate: boolean?
+): (Model?, string?, number?)
+	local friends, backups, balanced = {}, {}, {}
+	local worn = if Context.arena then donorCounts(used) else {}
+	local least = math.huge
 	local lower = string.lower(name)
 	for id in ready do
 		local names = sourceNames[id]
 		if not used[id] and not playerSeen[id] and not (names and names[lower]) then
 			table.insert(if candidates[id] then friends else backups, id)
+			local donor = donorOf[id]
+			if donor and RealPlayers:GetPlayerByUserId(donor) then
+				local count = worn[donor] or 0
+				if count < least then
+					table.clear(balanced)
+					least = count
+				end
+				if count == least then
+					table.insert(balanced, id)
+				end
+			end
 		end
 	end
-	local options = if #friends > 0 then friends else backups
+	if replacing and oldId and not duplicate and not playerSeen[oldId] then
+		local current = donorOf[oldId]
+		if
+			#balanced == 0
+			or (
+				current
+				and RealPlayers:GetPlayerByUserId(current)
+				and (worn[current] or 0) <= least + 1
+			)
+		then
+			return nil, nil, nil
+		end
+	end
+	local options = if #balanced > 0 then balanced elseif #friends > 0 then friends else backups
 	if #options > 0 then
 		local id = choose(options)
 		used[id] = true
 		return ready[id]:Clone(), if candidates[id] then "Friend" else "Backup", id
 	end
 	return nil, nil, nil
+end
+
+-- At a match boundary, reuse a cached look when it improves the mix or removes a duplicate.
+function Identity.refreshAvatar(
+	name: string,
+	oldId: number?,
+	duplicate: boolean
+): (Model?, string?, number?)
+	return takeReady(name, true, oldId, duplicate)
 end
 
 -- Seats prepare during the map vote. The bundled rig needs no asset lookup.
@@ -409,16 +554,6 @@ end
 
 function Identity.poolStatus(): (number, number, number)
 	return readyCount, friendAttempts + backupAttempts, pendingFriends
-end
-
--- A look nobody wears is ready.
-function Identity.hasFresh(): boolean
-	for id in ready do
-		if not used[id] and not playerSeen[id] then
-			return true
-		end
-	end
-	return false
 end
 
 -- One look back in the pool.

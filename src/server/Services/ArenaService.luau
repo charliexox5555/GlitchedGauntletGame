@@ -1188,32 +1188,29 @@ local function newFighter(id: string, key: any, name: string): Fighter
 	}
 end
 
--- The bots' level: what the people here play at (Bots/AutoDifficulty), the same for every bot.
+-- Snapshot the public server's roster once per match, including people still in the hub.
 local function setBotLevel()
 	local sum, n, mobile = 0, 0, 0
-	for _, f in fighters do
-		local player = f.player
-		if player then
-			local data = PlayerDataService.get(player)
-			local prog = data and data.prog
-			local saved = prog and prog.bot
-			local device = StateValues.get(player, "Device")
-			if device == "Mobile" then
-				mobile += 1
-			end
-			if prog and prog.matches == 0 then -- somebody's first match: the easiest they come
-				sum += AutoDifficulty.limits({ mobile = 0, players = 1, onboarding = true }).min
-			else
-				sum += AutoDifficulty.prior({
-					saved = saved and saved.skill,
-					level = if prog then prog.level else 1,
-					device = if typeof(device) == "string" then device else nil,
-					matches = if prog then prog.matches else 0,
-					wins = if prog then prog.wins else 0,
-				})
-			end
-			n += 1
+	for _, player in PlayersService:GetPlayers() do
+		local data = PlayerDataService.get(player)
+		local prog = data and data.prog
+		local saved = prog and prog.bot
+		local device = StateValues.get(player, "Device")
+		if device == "Mobile" then
+			mobile += 1
 		end
+		if prog and prog.matches == 0 then -- somebody's first match: the easiest they come
+			sum += AutoDifficulty.limits({ mobile = 0, players = 1, onboarding = true }).min
+		else
+			sum += AutoDifficulty.prior({
+				saved = saved and saved.skill,
+				level = if prog then prog.level else 1,
+				device = if typeof(device) == "string" then device else nil,
+				matches = if prog then prog.matches else 0,
+				wins = if prog then prog.wins else 0,
+			})
+		end
+		n += 1
 	end
 	if n == 0 then
 		return
@@ -1224,6 +1221,13 @@ end
 
 -- `side`: 0 in a free-for-all.
 local function addBot(side: number)
+	local n = 0
+	for _ in fighters do
+		n += 1
+	end
+	if n >= Config.MAX_FIGHTERS then
+		return
+	end
 	local team = if side > 0 then Config.TEAM.ids[side] else Config.TEAM_FIRST + teamSerial + 1
 	local key = BotService.add(team, 1)[1]
 	local info = BotService.infoOf(key)
@@ -1265,7 +1269,8 @@ local function groupBots(side: number): number
 		b,
 		if fillTo() == Config.FILL_TO then Config.TEAM.size else fillTo() // 2
 	)
-	return size - (if side == 1 then a else b)
+	local room = Config.MAX_FIGHTERS - math.max(a, b)
+	return math.max(math.min(size, room) - (if side == 1 then a else b), 0)
 end
 
 local function balanceGroup(side: number, now: boolean?)
@@ -1336,6 +1341,26 @@ function balanceBots(now: boolean?)
 		balanceGroup(2, now)
 	else
 		balanceGroup(0, now)
+	end
+end
+
+-- A bot usually gives up its seat on death. Under a burst of joins the hard arena cap takes priority.
+local function trimOverflowBots()
+	local roster = list()
+	local extra = #roster - Config.MAX_FIGHTERS
+	if extra <= 0 then
+		return
+	end
+	roster = ArenaRules.ranked(roster) :: any
+	for i = #roster, 1, -1 do
+		local f = roster[i]
+		if f.bot and f.retiring then
+			removeBot(f)
+			extra -= 1
+			if extra <= 0 then
+				return
+			end
+		end
 	end
 end
 
@@ -1552,9 +1577,9 @@ local function onJoin(player: Player)
 	if live then
 		meet()
 	end
-	setBotLevel()
 	if stage > 0 then -- (the first one here: the match brings its bots with it)
 		balanceBots()
+		trimOverflowBots()
 	end
 	BotService.setFighting(live)
 	enter(f)
@@ -2088,12 +2113,13 @@ local function intermission(): boolean
 		ArenaVoteService.finish(false)
 		return false
 	end
+	setBotLevel()
 	for _, f in list() do
 		if f.retiring then
 			removeBot(f)
 		end
 	end
-	task.spawn(BotService.spreadLooks)
+	BotService.spreadLooks()
 	if teams() then -- five a side from the start (whoever comes in takes a bot's place)
 		for side = 1, 2 do
 			for _ = sideInfo(side).total + 1, Config.TEAM.size do

@@ -1,5 +1,11 @@
 # Bots
 
+## Arena roster (2026-12-01)
+
+- The arena takes one difficulty snapshot per full match from everyone in the public server, including players in the hub. Joining during a fight preserves its bot difficulty.
+- Active bots keep their seats and fitted avatar templates between matches. New looks favor friends from fewer-represented players. The cache fits avatars one at a time, keeps up to 16 templates, and can replace unused templates to make room for another contributor. Between matches it reassigns cached looks only where it improves the mix.
+- The arena can hold up to 16 fighters. Bots ordinarily fill to ten total fighters and give up their seats on death. When a burst of arrivals fills the arena, retiring bots give up their seats immediately to enforce the cap.
+
 ## Skill ladder and guns (2026-11-28)
 
 Owner: "look at the performance of a player, and then get the right bots based off that"; bots should use every gun and their secondary. Measured: [Bot Skill, Guns and Mobile Aim](../05%20Production/Playtests/2026-11-28%20Bot%20Skill,%20Guns%20and%20Mobile%20Aim.md).

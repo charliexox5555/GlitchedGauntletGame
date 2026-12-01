@@ -302,6 +302,7 @@ profiles.Gentle = {
 local ORDER = { "Easy", "Normal", "Hard", "Insane", "Ultra" }
 
 return table.freeze({
+	ARENA_LOOKS = table.freeze({ perPlayer = 6, backups = 4 }),
 	PROFILES = profiles,
 	ORDER = table.freeze(ORDER),
 	-- Dynamic difficulty (Bots/AutoDifficulty, Bots/SkillTrack; owner 2026-11-28: "look at the performance of a player,

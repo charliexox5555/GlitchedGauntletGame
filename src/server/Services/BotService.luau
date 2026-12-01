@@ -431,6 +431,19 @@ local function removeBot(bot: Bot)
 	end
 end
 
+local function setAvatar(bot: Bot, base: Model?, appearance: string, portraitUserId: number?)
+	bot.avatar = base
+	bot.portraitUserId = portraitUserId
+	StateValues.set(bot.seat, "PortraitUserId", portraitUserId)
+	if RunService:IsStudio() then
+		StateValues.set(bot.owner, "AvatarSource", appearance)
+		local ready, attempts, pending = Identity.poolStatus()
+		StateValues.set(bot.owner, "AvatarPoolReady", ready)
+		StateValues.set(bot.owner, "AvatarPoolAttempts", attempts)
+		StateValues.set(bot.owner, "AvatarPoolPending", pending)
+	end
+end
+
 local function prepareAvatar(bot: Bot, plain: boolean?)
 	local base, appearance, portraitUserId
 	if plain then
@@ -447,16 +460,7 @@ local function prepareAvatar(bot: Bot, plain: boolean?)
 		end
 		return
 	end
-	bot.avatar = base
-	bot.portraitUserId = portraitUserId
-	StateValues.set(bot.seat, "PortraitUserId", portraitUserId)
-	if RunService:IsStudio() then
-		StateValues.set(bot.owner, "AvatarSource", appearance)
-		local ready, attempts, pending = Identity.poolStatus()
-		StateValues.set(bot.owner, "AvatarPoolReady", ready)
-		StateValues.set(bot.owner, "AvatarPoolAttempts", attempts)
-		StateValues.set(bot.owner, "AvatarPoolPending", pending)
-	end
+	setAvatar(bot, base, appearance, portraitUserId)
 end
 
 -- Spawns (or respawns) a bot at `at`, guns from its loadout.
@@ -1281,26 +1285,35 @@ function BotService.onFired(fn: (key: any) -> ())
 	firedHook = fn
 end
 
--- Two bots in the same look: the second gets one nobody wears, from its next spawn on (the arena, between matches).
+-- Between arena matches, improve the mix using fitted models already in the cache.
 function BotService.spreadLooks()
-	local worn: { [number]: boolean } = {}
+	local worn: { [number]: number } = {}
 	for _, bot in bots do
 		local id = bot.portraitUserId
-		if not id or bot.avatarPending then
+		if id then
+			worn[id] = (worn[id] or 0) + 1
+		end
+	end
+	for _, bot in bots do
+		if bot.avatarPending then
 			continue
-		elseif not worn[id] then
-			worn[id] = true
-		elseif Identity.hasFresh() then
-			bot.avatarPending = true
+		end
+		local id = bot.portraitUserId
+		local base, appearance, portrait =
+			Identity.refreshAvatar(bot.name, id, id ~= nil and worn[id] > 1)
+		if base and appearance and portrait then
+			if id then
+				worn[id] -= 1
+				if worn[id] == 0 then
+					Identity.release(id)
+				end
+			end
 			local old = bot.avatar
-			bot.avatar = nil
 			if old then
 				old:Destroy()
 			end
-			prepareAvatar(bot)
-			if bot.portraitUserId then
-				worn[bot.portraitUserId] = true
-			end
+			setAvatar(bot, base, appearance, portrait)
+			worn[portrait] = 1
 		end
 	end
 end
@@ -1308,9 +1321,16 @@ end
 -- A bot that leaves for good gives its look back (the arena's bots come and go for hours).
 function BotService.releaseLook(key: any)
 	local bot = byKey[key]
-	if bot then
-		Identity.release(bot.portraitUserId)
+	local id = bot and bot.portraitUserId
+	if not id then
+		return
 	end
+	for _, other in bots do
+		if other ~= bot and other.portraitUserId == id then
+			return
+		end
+	end
+	Identity.release(id)
 end
 
 -- What the arena's table shows of a bot.
