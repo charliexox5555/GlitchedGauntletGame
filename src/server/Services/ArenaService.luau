@@ -132,6 +132,7 @@ type Fighter = {
 	gunsPaid: { [string]: number }, -- kills with each gun paid for already
 	foes: { [number]: boolean }, -- of `met`, the ones against them
 	joinedStage: number,
+	onbSeq: number?, -- a replay starts with a fresh seat even in the same live match
 }
 
 local ACTIONS = { Ready = true, Sync = true, Leave = true, Respawn = true }
@@ -942,6 +943,9 @@ local function onDowned(humanoid: Humanoid)
 	f.state = "down"
 	f.deaths += 1
 	f.lifeKills = 0
+	if f.player then
+		ArenaStats.death(f.player, where())
+	end
 	if f.player and os.clock() - f.upAt < Config.SPAWN_DEATH then
 		f.tally.spawnDeaths += 1
 		ArenaStats.simple(f.player, "SpawnDeath", 1, where())
@@ -1078,9 +1082,6 @@ local function onHit(
 	end
 	if a.player then
 		ArenaStats.kill(a.player, where())
-	end
-	if v.player then
-		ArenaStats.death(v.player, where())
 	end
 	if isUp(a) then
 		chargePowers(a, false)
@@ -1514,12 +1515,21 @@ local function onJoin(player: Player)
 	if old then
 		old:Destroy()
 	end
+	local seq = StateValues.get(player, "OnbResetSeq")
+	local onbSeq = if typeof(seq) == "number" then seq else nil
 	local f = kept[player.UserId]
+	kept[player.UserId] = nil
+	local previousPayment = if f then f.serial else 0
+	if f and f.onbSeq ~= onbSeq then
+		DraftService.forget(seatName(player.UserId))
+		f = nil
+	end
 	if f then
-		kept[player.UserId] = nil
 		DraftService.move(seatName(player.UserId), player)
 	else
 		f = newFighter(id, player, player.DisplayName)
+		f.serial = previousPayment
+		f.onbSeq = onbSeq
 		DraftService.seat(player)
 	end
 	f.key = player

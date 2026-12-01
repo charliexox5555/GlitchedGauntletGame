@@ -41,6 +41,7 @@ local REACHED: { [string]: string } = {
 }
 
 local tried: { [Player]: boolean } = {} -- sent into the lane once this session
+local generation: { [Player]: number } = {}
 local matchHost: any = nil
 
 local function host(): any
@@ -80,9 +81,10 @@ local FIRST_WAIT, FULL_AGAIN = 40, 3
 -- A new player into the arena. Between two matches they are down for the next one, behind a cover with the vote on it
 -- (client DuelLoadingController, Player attribute FirstWait).
 local function toArena(player: Player)
+	local startedWith = generation[player]
 	task.spawn(function()
 		local by = os.clock() + FIRST_WAIT
-		while player.Parent == Players and os.clock() < by do
+		while player.Parent == Players and generation[player] == startedWith and os.clock() < by do
 			if PlayZone.get(player) ~= "Lobby" then
 				task.wait(0.1) -- (the practice lane is closing)
 				continue
@@ -96,13 +98,14 @@ local function toArena(player: Player)
 				local last = os.clock() + OnbConfig.FIRST_WAIT_MAX
 				while
 					player.Parent == Players
+					and generation[player] == startedWith
 					and PlayZone.get(player) == "Lobby"
 					and player:GetAttribute("ArenaIn") == true
 					and os.clock() < last
 				do
 					task.wait(0.25)
 				end
-				if player.Parent == Players then
+				if player.Parent == Players and generation[player] == startedWith then
 					player:SetAttribute("FirstWait", nil)
 				end
 			end
@@ -112,6 +115,7 @@ local function toArena(player: Player)
 end
 
 local function start(player: Player, replay: boolean): boolean
+	local startedWith = generation[player]
 	local h = host()
 	if not h then
 		return false
@@ -125,7 +129,7 @@ local function start(player: Player, replay: boolean): boolean
 		if outcome == "done" and player.Parent == Players then
 			BadgeAwardService.award(player, "Practice") -- a replay earns it too
 		end
-		if replay or player.Parent ~= Players then
+		if replay or player.Parent ~= Players or generation[player] ~= startedWith then
 			return
 		end
 		if outcome == "done" or outcome == "skip" then
@@ -176,6 +180,7 @@ local function putOnSide(player: Player, data: PlayerData.Data): string?
 	end
 	Telemetry.setSide(player, side)
 	if fresh then
+		Telemetry.markFirstArenaVisit(player)
 		Telemetry.arena(player, "side", side)
 		Telemetry.event(player, "PutOnSide", 1, side)
 	end
@@ -269,7 +274,13 @@ local function hookEntry(part: Instance)
 	end)
 end
 
+function FirstSessionService.cancel(player: Player)
+	generation[player] = (generation[player] or 0) + 1
+	player:SetAttribute("FirstWait", nil)
+end
+
 function FirstSessionService.reset(player: Player)
+	FirstSessionService.cancel(player)
 	tried[player] = nil
 	task.defer(consider, player)
 end
@@ -284,6 +295,7 @@ function FirstSessionService.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		tried[player] = nil
+		generation[player] = nil
 		lastReplay[player] = nil
 	end)
 	CollectionService:GetInstanceAddedSignal(ENTRY_TAG):Connect(hookEntry)

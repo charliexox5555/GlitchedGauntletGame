@@ -16,7 +16,14 @@ local ArenaStats = {}
 
 export type Where = { teams: boolean, map: string, stage: number, id: string }
 
-type Match = { id: string, teams: boolean, marks: number, ended: boolean }
+type Match = {
+	id: string,
+	teams: boolean,
+	marks: number,
+	ended: boolean,
+	started: boolean,
+	reset: number?,
+}
 
 local current: { [Player]: Match } = {}
 
@@ -40,24 +47,24 @@ end
 
 -- They are in the arena (the first cards are up).
 function ArenaStats.entered(player: Player, live: boolean, w: Where)
-	Telemetry.setMode(player, if w.teams then "tdm" else "ffa")
+	Telemetry.setMode(player, modeOf(w))
 	local last = current[player]
-	if last and last.id ~= w.id and last.ended then
+	local reset = StateValues.get(player, "OnbResetSeq")
+	if last and last.reset == reset and last.id ~= w.id and last.ended then
 		step(player, last, 6)
 	end
-	local matches = matchesOf(player)
 	Telemetry.arena(player, "in", if live then "live" else "start")
-	Telemetry.newPlayer(player, "next")
-	if matches >= 1 then
-		Telemetry.arena(player, "second")
-	end
-	if matches >= 2 then
-		Telemetry.arena(player, "third")
-	end
-	if last and last.id == w.id then
+	if last and last.id == w.id and last.reset == reset then
 		return
 	end
-	local m: Match = { id = w.id, teams = w.teams, marks = 0, ended = false }
+	local m: Match = {
+		id = w.id,
+		teams = w.teams,
+		marks = 0,
+		ended = false,
+		started = false,
+		reset = if typeof(reset) == "number" then reset else nil,
+	}
 	current[player] = m
 	step(player, m, 1)
 end
@@ -78,8 +85,21 @@ function ArenaStats.played(player: Player, matchId: string, seconds: number)
 end
 
 -- A body in the fight: their first is the first fight, the one after a death is the respawn.
-function ArenaStats.up(player: Player, deaths: number, _w: Where)
+function ArenaStats.up(player: Player, deaths: number, w: Where)
 	Telemetry.arena(player, if deaths == 0 then "fight" else "respawn")
+	local currentMatch = current[player]
+	if not currentMatch or currentMatch.id ~= w.id or currentMatch.started then
+		return
+	end
+	currentMatch.started = true
+	Telemetry.newPlayer(player, "next")
+	local matches = matchesOf(player)
+	if matches >= 1 then
+		Telemetry.arena(player, "second")
+	end
+	if matches >= 2 then
+		Telemetry.arena(player, "third")
+	end
 end
 
 function ArenaStats.kill(player: Player, _w: Where)
@@ -139,7 +159,9 @@ function ArenaStats.matchEnd(
 	event(player, "ArenaMatchEnd", m.kills, `{placeText(m)} s{joinedStage}`, w)
 	event(player, "OwedPicksLeft", owed, nil, w)
 	minutes(player, m, w)
-	Telemetry.arena(player, "end")
+	if ArenaPay.counts(m) then
+		Telemetry.arena(player, "end")
+	end
 	local c = current[player]
 	if c and c.id == w.id then
 		c.ended = true

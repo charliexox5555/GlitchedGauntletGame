@@ -254,6 +254,7 @@ function OnboardingController.start()
 			"Matches",
 			"Level",
 			"OnbSeen",
+			"OnbSide",
 			"OnbFav",
 			"OnbFavDone",
 			"Coins",
@@ -390,6 +391,8 @@ function OnboardingController.start()
 	StateValues.changed(player, "OnbResetSeq"):Connect(function()
 		favAskedFor = nil
 		table.clear(seenSent)
+		table.clear(stepSent)
+		holding = false
 		calloutFor = nil
 		calloutTextShown = nil
 		LobbyHudView.callout(nil, nil)

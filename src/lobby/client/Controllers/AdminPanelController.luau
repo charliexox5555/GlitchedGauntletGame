@@ -24,6 +24,7 @@ local SkinCases = require(ReplicatedStorage.Shared.SkinCases)
 local SkinsConfig = require(ReplicatedStorage.Shared.Config.Skins)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
+local UiMotion = require(ReplicatedStorage.Shared.UiMotion)
 local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 
 local AdminPanelController = {}
@@ -195,7 +196,9 @@ local function button(props: {
 	b.MouseLeave:Connect(function()
 		TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = bg }):Play()
 	end)
-	b.Activated:Connect(props.onClick)
+	local pop = Instance.new("UIScale")
+	pop.Parent = b
+	UiMotion.button(b, pop, props.onClick)
 	b.Parent = props.parent
 	return b
 end
@@ -1748,7 +1751,7 @@ function AdminPanelController.start()
 	local onbCard = makeSectionCard(utilPage, "QUICK MATCH & ONBOARDING", C.mint, 4)
 	label({
 		parent = onbCard,
-		text = "Instant match, or the first session (RESTORE brings your save back).",
+		text = "1: Practice → Arena   ·   2: Straight into Arena",
 		size = 11,
 		color = C.sub,
 		pos = UDim2.fromOffset(0, 22),
@@ -1799,26 +1802,26 @@ function AdminPanelController.start()
 	onbLayout.Parent = onbRow
 	button({
 		parent = onbRow,
-		text = "START: PRACTICE",
+		text = "ONBOARDING 1",
 		bg = C.mint,
 		fg = C.darkText,
 		size = UDim2.new(0.34, -6, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
-			send("startOnboarding", { side = "practice" })
+			adminRequest:FireServer("startOnboarding", localPlayer.UserId, { side = "practice" })
 		end,
 	})
 	button({
 		parent = onbRow,
-		text = "START: STRAIGHT IN",
+		text = "ONBOARDING 2",
 		bg = C.mint,
 		fg = C.darkText,
 		size = UDim2.new(0.36, -6, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
-			send("startOnboarding", { side = "straight" })
+			adminRequest:FireServer("startOnboarding", localPlayer.UserId, { side = "straight" })
 		end,
 	})
 	button({
@@ -1831,7 +1834,7 @@ function AdminPanelController.start()
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
-			send("restoreOnboarding")
+			adminRequest:FireServer("restoreOnboarding", localPlayer.UserId, {})
 		end,
 	})
 	if RunService:IsStudio() then

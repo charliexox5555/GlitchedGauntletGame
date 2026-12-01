@@ -141,6 +141,12 @@ function ArenaVoteService.declined(player: Player): boolean
 	return os.clock() - (declinedAt[player] or -math.huge) < Config.PARTY_AGAIN
 end
 
+function ArenaVoteService.withdraw(player: Player)
+	setIn(player, false)
+	drop("p" .. player.UserId)
+	ArenaVoteService.decline(player)
+end
+
 function ArenaVoteService.begin()
 	between = true
 end

@@ -263,6 +263,7 @@ end
 
 function OnboardingService.reset(player: Player)
 	backpackLogged[player] = nil
+	player:SetAttribute("GuideHold", nil)
 end
 
 function OnboardingService.init() end

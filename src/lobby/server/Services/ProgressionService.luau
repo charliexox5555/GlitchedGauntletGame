@@ -249,7 +249,7 @@ local function run(userId: number, job: Job)
 			if seasonTiers > 0 then
 				Telemetry.seasonTier(player, seasonTierNow)
 			end
-			job.after(player, g, paid)
+			job.after(player, g, paid + firstWin)
 			if welcome > 0 then
 				Telemetry.newPlayer(player, "bonus", tostring(welcome))
 			end

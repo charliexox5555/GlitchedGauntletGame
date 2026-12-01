@@ -3095,6 +3095,9 @@ function ShopController.start()
 			end
 		end
 		StateValues.changed(player, "Matches"):Connect(noticeLogin)
+		StateValues.changed(player, "OnbResetSeq"):Connect(function()
+			noticed = false
+		end)
 		PlayZone.onLocalChanged(noticeLogin)
 		noticeLogin()
 	end)

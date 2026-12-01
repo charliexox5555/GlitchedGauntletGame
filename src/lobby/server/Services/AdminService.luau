@@ -41,6 +41,9 @@ local OnboardingBackup = require(script.Parent.Parent.OnboardingBackup)
 local OnboardingService = require(script.Parent.OnboardingService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local QueueService = require(script.Parent.QueueService)
+local ArenaVoteService = require(script.Parent.ArenaVoteService)
+local Release = require(ReplicatedStorage.Shared.Config.Release)
+local Telemetry = require(script.Parent.Parent.Telemetry)
 
 type Data = PlayerData.Data
 
@@ -540,18 +543,20 @@ local function buildMutation(
 	elseif action == "startOnboarding" then
 		return function(data: Data)
 			-- what a first session reads (guns, coins, powers, matches, tasks, held packs): as on a brand-new save.
-			-- Skins, charms, titles, the pass, Tickets and purchases stay, and so does what's equipped.
+			-- Cosmetic ownership, the pass and purchase records stay on the account.
 			local fresh = PlayerData.clean(nil)
 			data.prog = fresh.prog
 			data.onb = fresh.onb
 			data.onb.analytics = nil -- a test run is never in the new-player funnels
-			if Onboarding.isSide(payload.side) then -- either way in, on themselves
-				data.onb.side, data.onb.sideAt = payload.side, os.time()
+			local side = payload.side
+			if typeof(side) == "string" and Onboarding.isSide(side) then
+				data.onb.side, data.onb.sideAt = side, os.time()
 			end
 			data.guns = fresh.guns
 			data.gunxp = fresh.gunxp
 			data.mods = fresh.mods
 			data.coins = fresh.coins
+			data.tickets, data.login, data.daily = fresh.tickets, fresh.login, fresh.daily
 			data.tasks = fresh.tasks
 			data.earn = fresh.earn
 			data.items = {}
@@ -566,7 +571,9 @@ local function buildMutation(
 		return function(data: Data)
 			local old = PlayerData.clean(kept, true)
 			for _, field in OnboardingBackup.FIELDS do
-				(data :: any)[field] = (old :: any)[field]
+				if kept[field] ~= nil then
+					(data :: any)[field] = (old :: any)[field]
+				end
 			end
 			return true
 		end,
@@ -670,6 +677,78 @@ local function resolveAccount(accountArg: unknown, fallbackUserId: number): (num
 	end
 	local inServer = Players:GetPlayerByUserId(fallbackUserId)
 	return fallbackUserId, if inServer then inServer.DisplayName else `UserId {fallbackUserId}`
+end
+
+local replayBusy: { [Player]: boolean } = {}
+
+local function replayReady(player: Player): boolean
+	local queue = StateValues.get(player, "QueueStatus")
+	return player.Parent == Players
+		and PlayZone.get(player) == "Lobby"
+		and (queue == nil or queue == "idle")
+end
+
+local function replayOnboarding(
+	player: Player,
+	action: string,
+	payload: { [string]: unknown }
+): (boolean, string)
+	local restarting = action == "startOnboarding"
+	local side = payload.side
+	if restarting then
+		if not Onboarding.isSide(side) then
+			return false, "Choose onboarding 1 or 2"
+		end
+		if not Release.ARENA_OPEN or not ServerRole.isPublicLobby() then
+			return false, "Start onboarding from the public lobby"
+		end
+	end
+	if not replayReady(player) then
+		return false, "Return to the lobby and cancel any search first"
+	end
+	ArenaVoteService.withdraw(player)
+	FirstSessionService.cancel(player)
+	if restarting then
+		local data = PlayerDataService.get(player)
+		if not data or not OnboardingBackup.keep(player.UserId, data) then
+			return false, "Couldn't keep a copy of the save"
+		end
+	else
+		payload = { kept = OnboardingBackup.read(player.UserId) }
+	end
+	local change, summary = buildMutation(action, payload, player.DisplayName)
+	if not change then
+		return false, summary or "Couldn't prepare the replay"
+	end
+	local ok, reason = PlayerDataService.transact(
+		player,
+		PlayerDataService.newTxId(),
+		function(data: Data)
+			if not replayReady(player) then
+				return false, "Return to the lobby and cancel any search first"
+			end
+			return change(data)
+		end,
+		true,
+		"Reset"
+	)
+	if not ok then
+		return false, reason or "Couldn't save the replay"
+	end
+	QueueService.resetOnboarding(player)
+	OnboardingService.reset(player)
+	local seq = StateValues.get(player, "OnbResetSeq")
+	StateValues.set(player, "OnbResetSeq", (if typeof(seq) == "number" then seq else 0) + 1)
+	if restarting then
+		Telemetry.resetArenaPreview(player, side :: string)
+		FirstSessionService.reset(player)
+		return true,
+			if side == "practice"
+				then "Onboarding 1 · Practice → Arena"
+				else "Onboarding 2 · Straight into Arena"
+	end
+	OnboardingBackup.clear(player.UserId)
+	return true, summary or "Save restored"
 end
 
 local function onRequest(
@@ -810,32 +889,30 @@ local function onRequest(
 		return
 	end
 	if action == "startOnboarding" or action == "restoreOnboarding" then
-		if PlayZone.get(target) ~= "Lobby" then
-			reply(player, false, action, targetUserId, "Return to the Lobby first")
-			return
-		end
-		local queueStatus = StateValues.get(target, "QueueStatus")
-		if queueStatus == "found" or queueStatus == "teleporting" then
-			reply(player, false, action, targetUserId, "Match is already starting")
-			return
-		end
-	end
-
-	if action == "startOnboarding" then
-		-- the save as it is, kept until it is put back (a second run never replaces it)
-		local now = PlayerDataService.get(target)
-		if not now or not OnboardingBackup.keep(target.UserId, now) then
+		if target ~= player or replayBusy[player] then
 			reply(
 				player,
 				false,
 				action,
 				targetUserId,
-				"Couldn't keep a copy of the save, not started"
+				"Use the replay on your own account and let it finish"
 			)
 			return
 		end
-	elseif action == "restoreOnboarding" then
-		payload = { kept = OnboardingBackup.read(target.UserId) }
+		replayBusy[player] = true
+		local ran, ok, message = pcall(replayOnboarding, player, action, payload)
+		replayBusy[player] = nil
+		if not ran then
+			warn(`[Admin] {action} failed: {ok}`)
+		end
+		reply(
+			player,
+			ran and ok == true,
+			action,
+			targetUserId,
+			if ran then message else "Couldn't change onboarding"
+		)
+		return
 	end
 
 	local change, summary = buildMutation(action, payload, target.DisplayName)
@@ -845,9 +922,7 @@ local function onRequest(
 	end
 
 	-- (a test reset or restore isn't a gift: the tray stays quiet)
-	local reset = action == "startOnboarding"
-		or action == "restoreOnboarding"
-		or action == "resetProfile"
+	local reset = action == "resetProfile"
 	local ok, reason = PlayerDataService.transact(
 		target,
 		PlayerDataService.newTxId(),
@@ -856,14 +931,8 @@ local function onRequest(
 		if reset then "Reset" else "Admin"
 	)
 	if ok then
-		if action == "restoreOnboarding" then
-			OnboardingBackup.clear(target.UserId)
-			local seq = StateValues.get(target, "OnbResetSeq")
-			StateValues.set(target, "OnbResetSeq", (if typeof(seq) == "number" then seq else 0) + 1)
-		elseif action == "startOnboarding" or action == "resetProfile" then
-			if action == "resetProfile" then
-				LockerService.reset(target)
-			end
+		if reset then
+			LockerService.reset(target)
 			QueueService.resetOnboarding(target)
 			OnboardingService.reset(target)
 			FirstSessionService.reset(target) -- a brand-new save again: the practice lane

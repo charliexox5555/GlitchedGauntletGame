@@ -6,35 +6,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local live = not game:GetService("RunService"):IsStudio()
 
+local AdminConfig = require(ReplicatedStorage.Shared.Config.Admin)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
 local Telemetry = {}
-local cohort: { [Player]: { [number]: boolean } } = {}
 local caseCohort: { [Player]: { [number]: boolean } } = {}
 local searches: { [Player]: { id: string, mode: string, at: number } } = {}
-local steps = {
-	"Save ready",
-	"Match 1 launched",
-	"M1 R1 draft",
-	"M1 R1 live",
-	"M1 R1 done",
-	"M1 R2 live",
-	"M1 R2 done",
-	"M1 R3 live",
-	"M1 R3 done",
-	"M1 R4 live or won", -- a first match is first to 3 (2026-11-25): a match that ends sooner counts here too
-	"M1 R4 done or won",
-	"Match 1 saved",
-	"Returned to hub",
-	"Backpack opened",
-	"Free case opened",
-	"Skin equipped",
-	"Match 2 queued",
-	"Match 2 R1 live",
-	"Match 2 saved",
-}
 -- Onboarding_v2 (2026-11-26, vault/01 Design/First Ten Minutes.md): the First Ten Minutes flow as its own funnel,
 -- next to the old Onboarding one (kept so the two can be compared). One session per player (their UserId), the
 -- same new-player cohort. Most steps ride on the old steps (V2_FROM_OLD); the rest are sent directly.
@@ -189,8 +168,8 @@ local function studioLog(): boolean
 end
 local warnAfter = 0
 
-local function emit(fn: () -> ())
-	if live then
+local function emit(player: Player, fn: () -> ())
+	if live and not AdminConfig.isAllowed(player.UserId) then
 		task.defer(function()
 			local ok, err = pcall(fn)
 			if not ok and os.clock() >= warnAfter then
@@ -200,6 +179,20 @@ local function emit(fn: () -> ())
 		end)
 	end
 end
+
+-- Creator Hub accepts ten named funnels. Keep the arena launch and active duel paths in those slots.
+local FUNNELS: { [string]: boolean } = table.freeze({
+	Arena_v1 = true,
+	FirstArena_v2 = true,
+	OnboardingPractice_v1 = true,
+	OnboardingStraight_v1 = true,
+	ArenaMatch_v1 = true,
+	TeamMatch_v1 = true,
+	Onboarding_v4 = true,
+	Matchmaking = true,
+	Match = true,
+	MapFlow = true,
+})
 
 -- Side ("practice" / "straight", Config/Onboarding SIDES; nil for a save from before it) and what they are playing
 -- ("ffa" / "tdm" / "duel", nil in the lobby): on every event from the moment they are known, in the first free custom
@@ -245,9 +238,30 @@ local function fields(player: Player, a: string?, b: string?, c: string?): { [st
 	return if any then out else nil
 end
 
+local function sendFunnel(
+	player: Player,
+	name: string,
+	session: string,
+	step: number,
+	title: string,
+	custom: { [string]: string }?
+)
+	if FUNNELS[name] then
+		emit(player, function()
+			Analytics:LogFunnelStepEvent(player, name, session, step, title, custom)
+		end)
+	end
+end
+
 function Telemetry.event(player: Player, name: string, value: number, label: string?)
-	emit(function()
-		Analytics:LogCustomEvent(player, name, value, fields(player, label))
+	if studioLog() then
+		print(
+			`[Telemetry] {name} {value} ({label or ""} | {modeOf(player) or "-"} | {sides[player] or "-"})`
+		)
+	end
+	local custom = fields(player, label)
+	emit(player, function()
+		Analytics:LogCustomEvent(player, name, value, custom)
 	end)
 end
 
@@ -281,17 +295,12 @@ local function sendV3(
 	end
 	local id = tostring(player.UserId)
 	local title = def.title
-	emit(function()
-		Analytics:LogFunnelStepEvent(player, FUNNEL_V3, id, step, title, fields(player, label))
-	end)
+	sendFunnel(player, FUNNEL_V3, id, step, title, fields(player, label))
 end
 
 -- `matches`: the player's saved matches played (for Onboarding_v3: prog.matches at load).
 function Telemetry.cohort(player: Player, enrolled: boolean, matches: number?)
-	if live and enrolled and not cohort[player] then
-		cohort[player] = {}
-		cohortV2[player] = {}
-	elseif studioLog() and enrolled and not cohortV2[player] then
+	if studioLog() and enrolled and not cohortV2[player] then
 		cohortV2[player] = {}
 	end
 	if decidedV3[player] or player.Parent ~= Players then
@@ -357,28 +366,22 @@ function Telemetry.firstSession(player: Player, id: string, label: string?, matc
 		)
 	end
 	if not (step and stepsV4[step].quiet) then
-		emit(function()
-			Analytics:LogCustomEvent(
-				player,
-				"FS4 " .. id,
-				since,
-				fields(player, label, where, build)
-			)
+		local custom = fields(player, if label then `{id}: {label}` else id, where, build)
+		emit(player, function()
+			Analytics:LogCustomEvent(player, "FirstSessionStep", since, custom)
 		end)
 	end
 	if step and step > state.furthest then
 		state.furthest = step
 		local title = stepsV4[step].title
-		emit(function()
-			Analytics:LogFunnelStepEvent(
-				player,
-				FUNNEL_V4,
-				tostring(player.UserId),
-				step,
-				title,
-				fields(player, label, where, build)
-			)
-		end)
+		sendFunnel(
+			player,
+			FUNNEL_V4,
+			tostring(player.UserId),
+			step,
+			title,
+			fields(player, label, where, build)
+		)
 	end
 end
 
@@ -451,20 +454,11 @@ function Telemetry.onboardingV2(player: Player, step: number, label: string?)
 			)
 		end
 		local id = tostring(player.UserId)
-		emit(function()
-			Analytics:LogFunnelStepEvent(player, FUNNEL_V2, id, step, title, fields(player, label))
-		end)
+		sendFunnel(player, FUNNEL_V2, id, step, title, fields(player, label))
 	end
 end
 
 function Telemetry.onboarding(player: Player, step: number)
-	local sent = cohort[player]
-	if sent and not sent[step] then
-		sent[step] = true
-		emit(function()
-			Analytics:LogOnboardingFunnelStepEvent(player, step, steps[step])
-		end)
-	end
 	local v2 = V2_FROM_OLD[step]
 	if v2 then
 		-- the free case: did they ask for the next match on match 1's end screen, or go to the lobby?
@@ -486,10 +480,7 @@ function Telemetry.caseOnboarding(player: Player, step: number, title: string)
 	end
 	if not sent[step] then
 		sent[step] = true
-		local id = tostring(player.UserId)
-		emit(function()
-			Analytics:LogFunnelStepEvent(player, "OnboardingCase", id, step, title)
-		end)
+		Telemetry.event(player, "LegacyCaseOnboardingStep", step, title)
 	end
 end
 
@@ -506,13 +497,14 @@ function Telemetry.arenaEvent(
 	if studioLog() then
 		print(`[Telemetry] {name} {value} ({detail} | {mode} | {sides[player] or "-"})`)
 	end
-	emit(function()
-		Analytics:LogCustomEvent(player, name, value, fields(player, detail, mode))
+	local custom = fields(player, detail, mode)
+	emit(player, function()
+		Analytics:LogCustomEvent(player, name, value, custom)
 	end)
 end
 
 -- Funnels of a person's first time in the arena: one session a player (their UserId), each step once a player a
--- server, forward only. Arena_v1 is for everybody; the other three are for a new save on its side: FirstArena_v1 from
+-- server, forward only. Arena_v1 is for everybody; the other three are for a new save on its side: FirstArena_v2 from
 -- "put on a side" for both (the two compare there), OnboardingPractice_v1 and OnboardingStraight_v1 with each path's
 -- own steps up to the third match.
 type Funnel = {
@@ -558,7 +550,17 @@ addFunnel(
 		{ "offered", "Arena offered" },
 	}, FIGHT)
 )
-addFunnel("FirstArena_v1", "any", with({ { "side", "Put on a side" } }, FIGHT))
+-- The shared A/B funnel contains the match milestones in order. Combat and optional votes
+-- still have their own events so Roblox's skipped-step handling cannot inflate those counts.
+addFunnel("FirstArena_v2", "any", {
+	{ "side", "Put on a side" },
+	{ "in", "In the arena" },
+	{ "pick", "First pick" },
+	{ "fight", "First fight" },
+	{ "end", "First match end" },
+	{ "second", "Second match" },
+	{ "third", "Third match" },
+})
 addFunnel(
 	"OnboardingPractice_v1",
 	"practice",
@@ -581,6 +583,11 @@ addFunnel(
 	}, FIGHT)
 )
 local arenaSent: { [Player]: { [string]: number } } = {} -- funnel -> the furthest step sent
+local firstArenaVisit: { [Player]: boolean } = {}
+
+function Telemetry.markFirstArenaVisit(player: Player)
+	firstArenaVisit[player] = true
+end
 
 function Telemetry.arena(player: Player, id: string, label: string?)
 	local sent = arenaSent[player]
@@ -594,7 +601,7 @@ function Telemetry.arena(player: Player, id: string, label: string?)
 	local side = sides[player]
 	-- Roblox shows a skipped step as passed (a first death before a first kill), so each first is an event too: count
 	-- those ("AR <step>", the value is seconds since they joined). New saves on a side only.
-	if side and not sent["AR " .. id] and id ~= "join" then
+	if side and firstArenaVisit[player] and not sent["AR " .. id] and id ~= "join" then
 		sent["AR " .. id] = 1
 		Telemetry.event(
 			player,
@@ -615,16 +622,7 @@ function Telemetry.arena(player: Player, id: string, label: string?)
 			if studioLog() then
 				print(`[Telemetry] {f.name} {step}. {title}`)
 			end
-			emit(function()
-				Analytics:LogFunnelStepEvent(
-					player,
-					f.name,
-					tostring(player.UserId),
-					step,
-					title,
-					fields(player, label)
-				)
-			end)
+			sendFunnel(player, f.name, tostring(player.UserId), step, title, fields(player, label))
 		end
 	end
 end
@@ -651,16 +649,14 @@ function Telemetry.arenaMatch(player: Player, teams: boolean, id: string, step: 
 	if studioLog() then
 		print(`[Telemetry] {name} {step}. {MATCH_STEPS[step]}`)
 	end
-	emit(function()
-		Analytics:LogFunnelStepEvent(
-			player,
-			name,
-			id,
-			step,
-			MATCH_STEPS[step],
-			fields(player, nil, if teams then "tdm" else "ffa")
-		)
-	end)
+	sendFunnel(
+		player,
+		name,
+		id,
+		step,
+		MATCH_STEPS[step],
+		fields(player, nil, if teams then "tdm" else "ffa")
+	)
 end
 
 -- What both sides are compared on after the first match (vault/05 Production/Arena Stats.md): "NP <step>", the value is
@@ -668,6 +664,17 @@ end
 -- started) after each. Only for a save on a side, whether or not a guide was up.
 local npAt: { [Player]: { at: number, last: string, sent: { [string]: boolean } } } = {}
 local packPower: { [Player]: string } = {}
+
+function Telemetry.resetArenaPreview(player: Player, side: string)
+	arenaSent[player], npAt[player], packPower[player] = nil, nil, nil
+	joinedAt[player] = os.clock()
+	Telemetry.setMode(player, nil)
+	Telemetry.setSide(player, side)
+	Telemetry.markFirstArenaVisit(player)
+	Telemetry.arena(player, "join")
+	Telemetry.arena(player, "side", side)
+	Telemetry.event(player, "PutOnSide", 1, side)
+end
 function Telemetry.newPlayer(player: Player, id: string, label: string?)
 	if not sides[player] or player.Parent ~= Players then
 		return
@@ -738,9 +745,11 @@ function Telemetry.funnel(
 	title: string,
 	label: string
 )
-	emit(function()
-		Analytics:LogFunnelStepEvent(player, name, id, step, title, fields(player, label))
-	end)
+	if name == "Case opening" then
+		Telemetry.event(player, "CaseOpeningStep", step, `{title}: {label or ""}`)
+		return
+	end
+	sendFunnel(player, name, id, step, title, fields(player, label))
 end
 
 function Telemetry.queueStart(player: Player, mode: string)
@@ -776,25 +785,25 @@ function Telemetry.queueStop(player: Player, reason: string)
 end
 
 function Telemetry.mapVoted(player: Player, mapName: string, mode: string)
-	emit(function()
+	emit(player, function()
 		Analytics:LogCustomEvent(player, "MapVoted", 1, fields(player, mapName, mode))
 	end)
 end
 
 function Telemetry.mapPlayed(player: Player, mapName: string, mode: string)
-	emit(function()
+	emit(player, function()
 		Analytics:LogCustomEvent(player, "MapPlayed", 1, fields(player, mapName, mode))
 	end)
 end
 
 function Telemetry.mapCompleted(player: Player, mapName: string, mode: string, rounds: number)
-	emit(function()
+	emit(player, function()
 		Analytics:LogCustomEvent(player, "MapCompleted", rounds, fields(player, mapName, mode))
 	end)
 end
 
 function Telemetry.mapLeftEarly(player: Player, mapName: string, mode: string, round: number)
-	emit(function()
+	emit(player, function()
 		Analytics:LogCustomEvent(player, "MapLeftEarly", round, fields(player, mapName, mode))
 	end)
 end
@@ -809,7 +818,7 @@ function Telemetry.matchLeft(
 	score: string,
 	kind: string
 )
-	emit(function()
+	emit(player, function()
 		Analytics:LogCustomEvent(player, "MatchLeft", round, fields(player, phase, score, kind))
 	end)
 end
@@ -822,16 +831,7 @@ function Telemetry.mapFunnel(
 	mapName: string,
 	mode: string
 )
-	emit(function()
-		Analytics:LogFunnelStepEvent(
-			player,
-			"MapFlow",
-			matchKey,
-			step,
-			title,
-			fields(player, mapName, mode)
-		)
-	end)
+	sendFunnel(player, "MapFlow", matchKey, step, title, fields(player, mapName, mode))
 end
 
 -- The Season 1 pass funnel (release 1, 2026-11-28): one funnel session per player per season, each step once
@@ -855,10 +855,7 @@ function Telemetry.season(player: Player, step: number)
 	if studioLog() then
 		print(`[Telemetry] {SEASON_FUNNEL} {step}. {title}`)
 	end
-	local id = tostring(player.UserId)
-	emit(function()
-		Analytics:LogFunnelStepEvent(player, SEASON_FUNNEL, id, step, title)
-	end)
+	Telemetry.event(player, "SeasonPassStep", step, title)
 end
 
 -- A tier reached in a match (how far players get through the pass): the tier as the value.
@@ -906,9 +903,9 @@ Players.PlayerRemoving:Connect(function(player)
 		arenaSent[player] = nil
 		npAt[player] = nil
 		packPower[player] = nil
+		firstArenaVisit[player] = nil
 	end)
 	seasonSent[player] = nil
-	cohort[player] = nil
 	cohortV2[player] = nil
 	cohortV3[player] = nil
 	decidedV3[player] = nil

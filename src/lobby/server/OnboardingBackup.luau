@@ -9,10 +9,27 @@ local RunService = game:GetService("RunService")
 local OnboardingBackup = {}
 
 -- PlayerData fields START FULL ONBOARDING resets.
-OnboardingBackup.FIELDS =
-	table.freeze({ "prog", "onb", "guns", "gunxp", "mods", "coins", "tasks", "earn", "items" })
+OnboardingBackup.FIELDS = table.freeze({
+	"prog",
+	"onb",
+	"guns",
+	"gunxp",
+	"mods",
+	"coins",
+	"tasks",
+	"earn",
+	"items",
+	"tickets",
+	"daily",
+	"login",
+})
 
 local STORE = if RunService:IsStudio() then "AdminOnboardingV1_Studio" else "AdminOnboardingV1"
+local studioCopies: { [number]: { [string]: any } } = {}
+
+local function ephemeral(): boolean
+	return RunService:IsStudio() and workspace:GetAttribute("FreshOnboarding") == true
+end
 
 local function key(userId: number): string
 	return tostring(userId)
@@ -23,6 +40,10 @@ function OnboardingBackup.keep(userId: number, data: { [string]: any }): boolean
 	local copy: { [string]: any } = { v = data.v, tickets = data.tickets }
 	for _, field in OnboardingBackup.FIELDS do
 		copy[field] = data[field]
+	end
+	if ephemeral() then
+		studioCopies[userId] = studioCopies[userId] or copy
+		return true
 	end
 	local ok, err = pcall(function()
 		DataStoreService:GetDataStore(STORE):UpdateAsync(key(userId), function(old)
@@ -36,6 +57,9 @@ function OnboardingBackup.keep(userId: number, data: { [string]: any }): boolean
 end
 
 function OnboardingBackup.read(userId: number): { [string]: any }?
+	if ephemeral() then
+		return studioCopies[userId]
+	end
 	local ok, got = pcall(function()
 		return DataStoreService:GetDataStore(STORE):GetAsync(key(userId))
 	end)
@@ -43,6 +67,10 @@ function OnboardingBackup.read(userId: number): { [string]: any }?
 end
 
 function OnboardingBackup.clear(userId: number)
+	if ephemeral() then
+		studioCopies[userId] = nil
+		return
+	end
 	pcall(function()
 		DataStoreService:GetDataStore(STORE):RemoveAsync(key(userId))
 	end)
