@@ -307,4 +307,15 @@ function MagDrop.step(dt: number)
 	end
 end
 
+-- The match is over: no magazine is left lying.
+function MagDrop.clearAll()
+	for _, pool in pools do
+		for _, d in pool do
+			d.active = false
+			d.model.Parent = nil
+		end
+	end
+	active = 0
+end
+
 return MagDrop

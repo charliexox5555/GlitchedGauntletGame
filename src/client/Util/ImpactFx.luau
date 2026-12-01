@@ -326,6 +326,20 @@ function ImpactFx.step(dt: number)
 	end
 end
 
+-- The match is over: every hole, gouge and scorch goes.
+function ImpactFx.clearAll()
+	for _, h in holes do
+		h.active = false
+		h.image.ImageTransparency = 1
+		local smoke = h.smoke
+		if smoke then
+			smoke.Enabled = false
+			smoke:Clear()
+		end
+	end
+	activeHoles = 0
+end
+
 -- Impacts --------------------------------------------------------------------------
 
 local function combatantOf(part: Instance): Model?

@@ -60,6 +60,7 @@ end
 function ShotFxKit.worldAttachment(name: string): Attachment
 	local a = Instance.new("Attachment")
 	a.Name = name
+	a:SetAttribute("MatchFx", true) -- goes with the match client (init.client)
 	a.Parent = Workspace.Terrain
 	return a
 end

@@ -29,6 +29,7 @@
 --                in, the anchor picked up (Util/RecallFx; the anchors' glow
 --                and hum and the wind-up shimmer are there too)
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
@@ -45,6 +46,11 @@ local ModSounds = require(Shared.Config.ModSounds)
 
 local ModAudio = require(script.Parent.Parent.Util.ModAudio)
 local BlastFx = require(script.Parent.Parent.Util.BlastFx)
+local DeathFxController = require(script.Parent.DeathFxController)
+local FxOwner = require(script.Parent.Parent.Util.FxOwner)
+local ImpactFx = require(script.Parent.Parent.Util.ImpactFx)
+local MagDrop = require(script.Parent.Parent.Util.MagDrop)
+local ShellFx = require(script.Parent.Parent.Util.ShellFx)
 local FlashFx = require(script.Parent.Parent.Util.FlashFx)
 local RollerFx = require(script.Parent.Parent.Util.RollerFx)
 local FrostFx = require(script.Parent.Parent.Util.FrostFx)
@@ -88,6 +94,7 @@ type Flight = {
 	-- (blended out over OWN_RELEASE_BLEND from flight time `fromAt`).
 	from: Vector3?,
 	fromAt: number?,
+	owner: string?, -- FxOwner
 }
 
 -- Our own canister starts at the first-person hand that let it go and joins
@@ -353,6 +360,7 @@ local function onCanisterThrow(id: string, sounds: CanisterSounds, data: { [stri
 		end
 	end
 	table.insert(flights, {
+		owner = FxOwner.current,
 		blink = false,
 		model = model,
 		glow = {},
@@ -1074,7 +1082,7 @@ end
 -- no pop): the server's "RoundClear" (MatchService.closeRound, at a round's
 -- and a match's end) and leaving the match zone. One module failing mustn't
 -- keep the rest on screen.
-local CLEARERS: { [string]: () -> () } = {
+local CLEARERS: { [string]: (who: string?) -> () } = {
 	SmokeFx = SmokeFx.clearAll,
 	StimFx = StimFx.clearAll,
 	HealFx = HealFx.clearAll,
@@ -1089,6 +1097,39 @@ local CLEARERS: { [string]: () -> () } = {
 	ModVfx = ModVfx.clearAll,
 	UpgradeFx = UpgradeFx.clearAll,
 }
+
+-- One caster's lasting effects, when they leave a match that goes on (FxOwner): the clearers that know whose theirs are.
+local OWNED = { "SmokeFx", "StimFx", "MollyFx", "ShockStrikeFx", "ModVfx" }
+local function clearOwner(who: string)
+	for _, f in flights do
+		if f.owner == who then
+			f.fuse = -math.huge
+		end
+	end
+	for _, name in OWNED do
+		local ok, err = pcall(CLEARERS[name], who)
+		if not ok then
+			warn(`[ModFxController] {name}.clearAll failed:`, err)
+		end
+	end
+end
+
+-- What is left of a whole match on this screen, powers and all (the arena's end; a match client going away): bullet
+-- holes, gouges, casings, dropped magazines and the bodies lying about.
+function ModFxController.clearMatch()
+	ModFxController.clearRound()
+	for name, clear in
+		{ ImpactFx = ImpactFx.clearAll, ShellFx = ShellFx.clearAll, MagDrop = MagDrop.clearAll }
+	do
+		local ok, err = pcall(clear)
+		if not ok then
+			warn(`[ModFxController] {name}.clearAll failed:`, err)
+		end
+	end
+	for _, copy in CollectionService:GetTagged(DeathFxController.COPY_TAG) do
+		copy:Destroy()
+	end
+end
 
 function ModFxController.clearRound()
 	-- canisters still in the air land (back to the pool) on the next frame
@@ -1106,13 +1147,22 @@ function ModFxController.clearRound()
 	end
 end
 
-local function onFx(kind: unknown, data: unknown)
+local function drawFx(kind: unknown, data: unknown)
 	if typeof(kind) ~= "string" or typeof(data) ~= "table" then
 		return
 	end
 	local d = data :: { [string]: any }
 	if kind == "RoundClear" then
-		ModFxController.clearRound()
+		if d.match == true then
+			ModFxController.clearMatch()
+		else
+			ModFxController.clearRound()
+		end
+		return
+	elseif kind == "OwnerClear" then
+		if typeof(d.owner) == "string" then
+			clearOwner(d.owner)
+		end
 		return
 	end
 	-- The upgrade levels' own effects first (a glitched look may replace ours).
@@ -1246,6 +1296,17 @@ local function onFx(kind: unknown, data: unknown)
 		onPlaced(d)
 	elseif kind == "ObjectGone" then
 		onObjectGone(d)
+	end
+end
+
+-- (what it draws knows whose it is)
+local function onFx(kind: unknown, data: unknown)
+	local owner = if typeof(data) == "table" then (data :: any).owner else nil
+	FxOwner.current = if typeof(owner) == "string" then owner else nil
+	local ok, err = xpcall(drawFx, debug.traceback, kind, data)
+	FxOwner.current = nil
+	if not ok then
+		warn("[ModFxController]", err)
 	end
 end
 

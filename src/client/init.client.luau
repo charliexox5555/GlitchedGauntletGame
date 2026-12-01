@@ -157,6 +157,33 @@ local guisBefore: { [Instance]: boolean } = {}
 local lobbyPlayerList: boolean? = nil
 local chatAlignment: any = nil -- the chat window's alignment before a match client moved it
 
+-- Where its effects are drawn (each module makes its folder again on demand).
+local FX_FOLDERS = {
+	"Effects",
+	"ModFx",
+	"ModPreview",
+	"ModVfx",
+	"BarrierFx",
+	"BlastFx",
+	"DashFx",
+	"FireFx",
+	"FreezeFrameFx",
+	"FrostWallFx",
+	"GlitchVfx",
+	"IceVfx",
+	"MollyForkFx",
+	"MollyFx",
+	"RecallCrashFx",
+	"RecallFx",
+	"RecallRing",
+	"ReconUpgradeFx",
+	"ReworkFx",
+	"Rollers",
+	"ShockStrikeFx",
+	"SmokeFx",
+	"StimFx",
+}
+
 -- What the match client may leave behind: its screens, the camera setup, the
 -- mouse lock, the viewmodel and effects under the camera.
 local function cleanUp()
@@ -253,7 +280,7 @@ local function cleanUp()
 	if haze then
 		haze:Destroy()
 	end
-	for _, name in { "Effects", "ModFx", "ModPreview" } do
+	for _, name in FX_FOLDERS do
 		local f = workspace:FindFirstChild(name)
 		if f and f:IsA("Folder") then
 			f:Destroy()
@@ -264,7 +291,10 @@ local function cleanUp()
 		ambience:Destroy()
 	end
 	for _, spot in workspace.Terrain:GetChildren() do
-		if spot.Name == "AmbienceSpot" and spot:IsA("Attachment") then
+		if
+			spot:IsA("Attachment")
+			and (spot.Name == "AmbienceSpot" or spot:GetAttribute("MatchFx") == true)
+		then
 			spot:Destroy()
 		end
 	end
@@ -285,6 +315,10 @@ local function stop()
 			if controllers then
 				if wasArmed then
 					require(controllers.MatchEndController).stop()
+					-- (its own zone-change clear never runs: this copy goes first)
+					pcall(function()
+						require(controllers.ModFxController).clearMatch()
+					end)
 					local util = old:FindFirstChild("Util")
 					if util then
 						require(util.ArenaFinale).stop() -- left from the arena's results

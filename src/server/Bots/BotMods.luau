@@ -144,11 +144,18 @@ function BotMods.onSpawn(bot: Bot)
 	StateValues.set(bot.owner, "ModHeld", 0)
 end
 
+-- Its key in a match's events (a player's is "p<UserId>").
+local function ownerId(bot: Bot): string
+	return "b" .. tostring(StateValues.get(bot.owner, "BotId"))
+end
+
 -- A despawn or a new life: what the last one left goes (ModEntities), and
 -- its pending fuses stop.
 function BotMods.clear(bot: Bot, model: Model?)
 	local list = threads[bot]
 	if list then
+		-- and what it drew on people's screens (ModFxController)
+		Net.event("ModFx"):FireAllClients("OwnerClear", { owner = ownerId(bot) })
 		for _, t in list do
 			pcall(task.cancel, t)
 		end
@@ -248,6 +255,7 @@ local function context(
 		end,
 		fx = function(kind: string, data: { [string]: any })
 			data.caster = model
+			data.owner = ownerId(bot)
 			data.team = bot.team
 			data.id = id
 			data.level = level

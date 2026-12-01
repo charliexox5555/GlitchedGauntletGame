@@ -1204,6 +1204,18 @@ end
 
 -- The match ------------------------------------------------------------------------------------
 
+-- Nothing of a match is left in the world: what everybody put down, threw or lit (timers and fuses in flight too), and
+-- on every screen here that and the holes, casings and bodies.
+local function clearField()
+	for _, f in fighters do
+		if f.player then
+			ModService.clearRound(f.player)
+		end
+	end
+	BotService.clearRound()
+	Net.event("ModFx"):FireAllClients("RoundClear", { match = true })
+end
+
 -- The next match's map, empty table and first cards. `stayed`: whoever is here.
 local function prepare(nextMap: Config.MapEntry): boolean
 	for _, f in fighters do
@@ -1223,14 +1235,8 @@ local function prepare(nextMap: Config.MapEntry): boolean
 	end
 	BotService.setPatrol(arena, points)
 	table.clear(kept)
-	for _, f in fighters do
-		if f.player then
-			ModService.clearRound(f.player)
-		end
-	end
-	BotService.clearRound()
+	clearField()
 	BotService.dropBodies()
-	Net.event("ModFx"):FireAllClients("RoundClear", {})
 	DraftService.reset()
 	matchNo += 1
 	stage = 1
@@ -1424,6 +1430,7 @@ local function intermission(): boolean
 		end
 	end
 	BotService.setFighting(false)
+	clearField() -- (nothing burns or pops over the winners)
 	setPhase(Config.PHASE_BREAK :: any, I.results)
 	showWinners()
 	ArenaVoteService.begin()
@@ -1472,6 +1479,7 @@ local function intermission(): boolean
 end
 
 local function clearOut()
+	clearField()
 	for _, f in list() do
 		if f.bot then
 			removeBot(f)

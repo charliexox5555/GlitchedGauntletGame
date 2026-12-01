@@ -24,6 +24,7 @@ local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
 local Status = require(ReplicatedStorage.Shared.Mods.Status)
 local VFX = require(ReplicatedStorage.Shared.Config.VfxTextures)
 
+local FxOwner = require(script.Parent.FxOwner)
 local ModAudio = require(script.Parent.ModAudio)
 local ModProps = require(script.Parent.ModProps)
 local ModVfx = require(script.Parent.ModVfx)
@@ -214,6 +215,7 @@ type Beacon = {
 	deployed: boolean,
 	fading: boolean,
 	shown: boolean, -- put in the world (a missing parent after that: it's gone)
+	owner: string?, -- FxOwner
 }
 export type Zone = Beacon
 local beacons: { Beacon } = {}
@@ -336,6 +338,7 @@ function StimFx.drop(d: Drop)
 		deployed = false,
 		fading = false,
 		shown = false,
+		owner = FxOwner.current,
 	}
 	table.insert(beacons, b)
 end
@@ -715,10 +718,13 @@ end
 -- Round over: zones die out (step's FADE, no finish crackle; ones still in the
 -- hand just go), crackle on bodies stops, our screen edge fades, and stims
 -- running now stay hidden until a new one lands.
-function StimFx.clearAll()
+function StimFx.clearAll(who: string?)
 	local now = os.clock()
 	for i = #beacons, 1, -1 do
 		local b = beacons[i]
+		if not FxOwner.goes(b.owner, who) then
+			continue
+		end
 		if now < b.releaseAt then
 			remove(b) -- never put in the world
 			table.remove(beacons, i)
@@ -738,6 +744,9 @@ function StimFx.clearAll()
 		for _, h in b.handles do
 			ModVfx.stop(h)
 		end
+	end
+	if who then
+		return -- one caster's zones only: what is on bodies runs on
 	end
 	local serverNow = Workspace:GetServerTimeNow()
 	for model, body in bodies do

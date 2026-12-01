@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 
 local Tex = require(ReplicatedStorage.Shared.Config.VfxTextures)
 
+local FxOwner = require(script.Parent.FxOwner)
 local VfxPool = require(script.Parent.VfxPool)
 local ReworkVfx = require(script.Parent.ReworkVfx) -- the effects clock (Studio review can slow / freeze it)
 
@@ -80,6 +81,7 @@ type Live = {
 	spin: number,
 	pulse: number,
 	quad: boolean,
+	owner: string?, -- FxOwner
 	stopped: boolean,
 }
 
@@ -156,6 +158,7 @@ local function shells(): VfxPool.Pool<BasePart>
 end
 
 local function track(entry: Live): Live
+	entry.owner = FxOwner.current
 	table.insert(live, entry)
 	return entry
 end
@@ -358,9 +361,12 @@ end
 -- Round over: every live shape fades from how it looks now to clear over
 -- FADE_TAIL (frozen at its current size), then step releases it to its pool.
 -- Bursts are short particle pops: left to finish.
-function ModVfx.clearAll()
+function ModVfx.clearAll(who: string?)
 	local now = ReworkVfx.now()
 	for _, l in live do
+		if not FxOwner.goes(l.owner, who) then
+			continue
+		end
 		local age = now - l.born
 		if l.life - age <= FADE_TAIL then
 			l.stopped = true

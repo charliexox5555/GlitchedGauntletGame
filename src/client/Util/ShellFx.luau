@@ -269,6 +269,19 @@ function ShellFx.step(dt: number)
 	end
 end
 
+-- The match is over: no casing is left.
+function ShellFx.clearAll()
+	for _, s in shells do
+		if s.active then
+			s.active = false
+			for _, part in s.parts do
+				part.Transparency = 1
+			end
+		end
+	end
+	activeShells = 0
+end
+
 -- Throws a casing from `eject`. Pump and bolt guns throw it when they cycle,
 -- a moment after the shot. Melee weapons throw nothing.
 function ShellFx.eject(eject: Attachment, config: WeaponConfig, scale: number, inherit: Vector3?)

@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 
 local Tex = require(ReplicatedStorage.Shared.Config.VfxTextures)
 local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
+local FxOwner = require(script.Parent.FxOwner)
 local ModAudio = require(script.Parent.ModAudio)
 local ModProps = require(script.Parent.ModProps)
 
@@ -105,13 +106,14 @@ end
 -- CLEAR_FADE, and delayed parts of older effects skip (clearGen changed).
 local CLEAR_FADE = 0.25
 local clearGen = 0
-type Run = { t0: number, life: number, cutK: number?, cutAt: number }
+type Run = { t0: number, life: number, cutK: number?, cutAt: number, owner: string? }
 local runs: { [Run]: true } = {}
 
 -- Runs `fn(k, fade)` every frame for `life` s (k 0..1), then `done`. `fade`
 -- stays 0 unless clearAll cut it short (then 0..1 as k races to 1).
 local function animate(life: number, fn: (k: number, fade: number) -> (), done: (() -> ())?)
-	local run: Run = { t0 = os.clock(), life = life, cutK = nil, cutAt = 0 }
+	local run: Run =
+		{ t0 = os.clock(), life = life, cutK = nil, cutAt = 0, owner = FxOwner.current }
 	runs[run] = true
 	local conn: RBXScriptConnection
 	conn = RunService.RenderStepped:Connect(function()
@@ -470,7 +472,7 @@ end
 
 -- The storm --------------------------------------------------------------------------------------------------
 
-type Storm = { puffs: { BasePart }, light: PointLight, anchor: Part, alive: boolean }
+type Storm = { puffs: { BasePart }, light: PointLight, anchor: Part, alive: boolean, owner: string? }
 local storms: { [Model]: Storm } = {}
 
 -- Dark faceted cloud puffs swirling in over `floor`, lit from inside, for `life` s (the strike ends it).
@@ -482,7 +484,8 @@ local function gather(target: Model, floor: Vector3, life: number, color: Color3
 	light.Range = 40
 	light.Brightness = 0
 	light.Parent = anchor
-	local storm: Storm = { puffs = {}, light = light, anchor = anchor, alive = true }
+	local storm: Storm =
+		{ puffs = {}, light = light, anchor = anchor, alive = true, owner = FxOwner.current }
 	local homes: { { a: number, r: number, y: number, s: number, base: Vector3 } } = {}
 	for i = 1, 12 do
 		local template = kit("SmokeVFX", "Puff" .. tostring((i - 1) % 3 + 1))
@@ -946,17 +949,21 @@ end
 -- Round over: every running piece (latch marks, storms, bolts, beacons, the
 -- grade, the electrocution and our veil) races to its own fade-out over
 -- CLEAR_FADE and cleans up as usual; delayed bolts and the strike pop skip.
-function ShockStrikeFx.clearAll()
-	clearGen += 1
+function ShockStrikeFx.clearAll(who: string?)
+	if not who then
+		clearGen += 1
+	end
 	local now = os.clock()
 	for run in runs do
-		if not run.cutK then
+		if not run.cutK and FxOwner.goes(run.owner, who) then
 			run.cutK = math.clamp((now - run.t0) / math.max(run.life, 1e-3), 0, 1)
 			run.cutAt = now
 		end
 	end
 	for _, storm in storms do
-		storm.alive = false
+		if FxOwner.goes(storm.owner, who) then
+			storm.alive = false
+		end
 	end
 end
 

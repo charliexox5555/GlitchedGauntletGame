@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Tex = require(ReplicatedStorage.Shared.Config.VfxTextures)
 local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
+local FxOwner = require(script.Parent.FxOwner)
 local ModAudio = require(script.Parent.ModAudio)
 
 local SmokeFx = {}
@@ -61,6 +62,7 @@ type Cloud = {
 	static: ParticleEmitter?,
 	hum: ModAudio.Hum?,
 	faded: boolean, -- the thinning-out sound has played
+	owner: string?, -- FxOwner
 }
 
 local clouds: { Cloud } = {}
@@ -396,6 +398,7 @@ function SmokeFx.pop(
 		})
 	end
 	ModAudio.play(if toxic then ModSounds.Smoke.toxicPop else ModSounds.Smoke.pop, at)
+	cloud.owner = FxOwner.current
 	table.insert(clouds, cloud)
 end
 
@@ -417,9 +420,12 @@ end
 -- Round over: every cloud thins out over CLEAR_FADE from how it looks now
 -- (step's own fade, then remove), hums cut, no thinning-out sound.
 local CLEAR_FADE = 0.3
-function SmokeFx.clearAll()
+function SmokeFx.clearAll(who: string?)
 	local now = Workspace:GetServerTimeNow()
 	for _, c in clouds do
+		if not FxOwner.goes(c.owner, who) then
+			continue
+		end
 		ModAudio.stopHum(c.hum)
 		c.hum = nil
 		c.faded = true

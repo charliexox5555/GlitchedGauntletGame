@@ -47,6 +47,7 @@ local VFX = require(ReplicatedStorage.Shared.Config.VfxTextures)
 
 local FireFx = require(script.Parent.FireFx)
 local FireKit = require(script.Parent.FireKit)
+local FxOwner = require(script.Parent.FxOwner)
 local ModAudio = require(script.Parent.ModAudio)
 local ModVfx = require(script.Parent.ModVfx)
 local ReworkVfx = require(script.Parent.ReworkVfx)
@@ -174,6 +175,7 @@ type Fire = {
 	nextCrackle: number,
 	mesh: MeshFire?,
 	nextGlitchFrame: number,
+	owner: string?, -- FxOwner
 }
 
 local fires: { Fire } = {}
@@ -187,6 +189,7 @@ type ReworkFire = {
 	endAt: number, -- os.clock()
 	hum: ModAudio.Hum?,
 	sizzled: boolean,
+	owner: string?,
 }
 local reworkFires: { ReworkFire } = {}
 local sparks: { Spark } = {}
@@ -781,6 +784,7 @@ function MollyFx.ignite(
 			endAt = now + left,
 			hum = hum,
 			sizzled = false,
+			owner = FxOwner.current,
 		})
 		return
 	end
@@ -850,6 +854,7 @@ function MollyFx.ignite(
 		nextCrackle = now + rng:NextNumber(CRACKLE_MIN, CRACKLE_MAX),
 		mesh = mesh,
 		nextGlitchFrame = now,
+		owner = FxOwner.current,
 	}
 	setRates(f, 1)
 	if mesh then
@@ -1075,9 +1080,12 @@ end
 -- hums fade, the scorches fade, sparks finish their flight and the burning
 -- flames (and our corners) go out. step() pools everything as usual.
 local CLEAR_FADE = 0.3
-function MollyFx.clearAll()
+function MollyFx.clearAll(who: string?)
 	local now = ReworkVfx.now()
 	for _, f in fires do
+		if not FxOwner.goes(f.owner, who) then
+			continue
+		end
 		f.sizzled = true
 		ModAudio.stopHum(f.hum)
 		f.hum = nil
@@ -1087,11 +1095,17 @@ function MollyFx.clearAll()
 		end
 	end
 	for _, r in reworkFires do
+		if not FxOwner.goes(r.owner, who) then
+			continue
+		end
 		r.sizzled = true
 		ModAudio.stopHum(r.hum)
 		r.hum = nil
 		r.endAt = math.min(r.endAt, now + CLEAR_FADE)
 		FireFx.stop(r.patch)
+	end
+	if who then
+		return
 	end
 	local serverNow = Workspace:GetServerTimeNow()
 	local function quench(model: Instance)

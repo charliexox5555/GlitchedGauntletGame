@@ -723,6 +723,7 @@ local function use(
 		end,
 		fx = function(kind: string, data: { [string]: any })
 			data.caster = player
+			data.owner = "p" .. player.UserId
 			data.team = Teams.of(player)
 			data.id = modId
 			data.level = s.level
@@ -1155,6 +1156,8 @@ function ModService.removePlayer(player: Player)
 	characterConnections[player] = nil
 	dropLife(player)
 	ModService.clearRound(player)
+	-- off everybody else's screen too (ModFxController)
+	Net.event("ModFx"):FireAllClients("OwnerClear", { owner = "p" .. player.UserId })
 	ModRecall.removePlayer(player)
 	release(player)
 	ModService.setLoadout(player, {})
@@ -1198,6 +1201,7 @@ function ModService.start()
 		fx = function(caster: Player, id: string, kind: string, data: { [string]: any })
 			local _, level = ModService.slotOf(caster, id)
 			data.caster = caster
+			data.owner = "p" .. caster.UserId
 			data.team = Teams.of(caster)
 			data.id = id
 			data.level = level
