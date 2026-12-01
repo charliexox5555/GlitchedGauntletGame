@@ -34,6 +34,7 @@ local GunLevels = require(ReplicatedStorage.Shared.GunLevels)
 local LevelRewards = require(ReplicatedStorage.Shared.LevelRewards)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local OnboardingRules = require(ReplicatedStorage.Shared.Onboarding)
+local ArenaPay = require(ReplicatedStorage.Shared.ArenaPay)
 local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local TaskPath = require(ReplicatedStorage.Shared.TaskPath)
@@ -98,12 +99,12 @@ type Job = {
 	botsOnly: boolean,
 	finished: boolean, -- it counts as a match finished
 	won: boolean, -- for the day's First Win
-	apply: (prog: Progress.Prog, now: number) -> Progress.Gain,
+	apply: (prog: Progress.Prog, now: number, receipt: ArenaPay.Receipt?) -> Progress.Gain,
 	season: SeasonPass.Match,
 	coins: (matchesBefore: number) -> number, -- before the daily cap
 	firstWin: number, -- what the day's first win is worth here
 	after: (player: Player, gain: Progress.Gain, coins: number) -> (), -- `coins` really paid for the match
-	arena: boolean?,
+	arena: { key: string, result: number? }?,
 }
 
 -- Never yields the caller: the write runs on its own thread.
@@ -113,6 +114,9 @@ local function run(userId: number, job: Job)
 		pending += 1
 		local gain: Progress.Gain? = nil
 		local paid = 0
+		local arenaCoins: number? = nil
+		local arenaXp: number? = nil
+		local arenaDailyCapped = false
 		local taskPay: TaskPath.Payout? = nil
 		local seasonTiers = 0
 		local seasonTierNow = 0 -- the tier after this match (telemetry)
@@ -148,7 +152,11 @@ local function run(userId: number, job: Job)
 					end
 					local now = os.time()
 					local matchesBefore = data.prog.matches
-					local levelGain = job.apply(data.prog, now)
+					local arena = job.arena
+					local receipt = if arena
+						then ArenaPay.receipt(data.arenaPay, arena.key)
+						else nil
+					local levelGain = job.apply(data.prog, now, receipt)
 					gain = levelGain
 					if
 						job.finished
@@ -182,8 +190,14 @@ local function run(userId: number, job: Job)
 						data.earn = { day = today, coins = 0 }
 					end
 					local room = math.max(Economy.MATCH_COINS.dailyCap - data.earn.coins, 0)
-					paid =
-						math.min(job.coins(matchesBefore), room, Inventory.MAX_COINS - data.coins)
+					local due = job.coins(matchesBefore)
+					if receipt then
+						local entitled = due
+						due = math.max(entitled - receipt.settled, 0)
+						receipt.settled = math.max(entitled, receipt.settled)
+						arenaDailyCapped = due > room or room == 0
+					end
+					paid = math.min(due, room, Inventory.MAX_COINS - data.coins)
 					data.coins += paid
 					data.earn.coins += paid
 					firstWin = 0
@@ -191,6 +205,11 @@ local function run(userId: number, job: Job)
 						firstWin = math.min(job.firstWin, Inventory.MAX_COINS - data.coins)
 						data.earn.win = true
 						data.coins += firstWin
+					end
+					if receipt then
+						receipt.credited += paid + firstWin
+						arenaCoins = receipt.credited
+						arenaXp = receipt.xp
 					end
 					-- a new player's first match over: their coins are topped up to the first gun's price, once
 					if job.finished and matchesBefore == 0 and data.onb.bonus ~= true then
@@ -256,9 +275,14 @@ local function run(userId: number, job: Job)
 			if packGift then
 				Telemetry.newPlayer(player, "pack")
 			end
+			local arena = job.arena
 			progressEvent:FireClient(player, {
 				kind = "gain",
-				arena = job.arena, -- an arena match's (the arena shows it, the duel end screen doesn't)
+				arena = arena ~= nil, -- an arena match's (the arena shows it, the duel end screen doesn't)
+				arenaResult = if arena then arena.result else nil,
+				arenaCoins = arenaCoins,
+				arenaXp = arenaXp,
+				arenaDailyCapped = if arenaDailyCapped then true else nil,
 				xp = g.xp,
 				levelFrom = g.levelFrom,
 				levelTo = g.levelTo,
@@ -305,7 +329,7 @@ function ProgressionService.report(
 		botsOnly = not result.counts,
 		finished = not result.left,
 		won = result.won and not result.left,
-		apply = function(prog, now)
+		apply = function(prog, now, _receipt)
 			return Progress.apply(prog, result, now)
 		end,
 		season = {
@@ -344,12 +368,12 @@ function ProgressionService.report(
 	})
 end
 
--- One payment of an arena match (Server ArenaService): at its end, or for what was played when somebody leaves. A
--- later payment of the same match has the next `serial`, and only what came since the last one.
+-- One payment of an arena match. A later payment has the next serial and the cumulative coin entitlement.
 export type ArenaReport = {
 	matchKey: string,
 	serial: number,
-	coins: number, -- before the daily cap
+	result: number?, -- the arena round id, only on a finish
+	coins: number, -- the whole match's entitlement before the daily cap
 	progress: Progress.ArenaResult,
 	botsOnly: boolean,
 	liveSeconds: number,
@@ -370,8 +394,13 @@ function ProgressionService.reportArena(userId: number, r: ArenaReport)
 		botsOnly = r.botsOnly,
 		finished = r.progress.matched,
 		won = r.progress.won,
-		apply = function(prog, now)
-			return Progress.applyArena(prog, r.progress, now)
+		apply = function(prog, now, receipt)
+			local progress = table.clone(r.progress)
+			if receipt then
+				progress.xp = math.max(r.progress.xp - receipt.xp, 0)
+				receipt.xp = math.max(r.progress.xp, receipt.xp)
+			end
+			return Progress.applyArena(prog, progress, now)
 		end,
 		season = {
 			liveSeconds = r.liveSeconds,
@@ -390,7 +419,7 @@ function ProgressionService.reportArena(userId: number, r: ArenaReport)
 				fn(player, gain, coins)
 			end
 		end,
-		arena = true,
+		arena = { key = r.matchKey, result = r.result },
 	})
 end
 

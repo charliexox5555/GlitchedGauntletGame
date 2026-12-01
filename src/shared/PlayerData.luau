@@ -53,6 +53,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
+local ArenaPay = require(ReplicatedStorage.Shared.ArenaPay)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local Progress = require(ReplicatedStorage.Shared.Progress)
@@ -92,6 +93,7 @@ export type Data = {
 	login: LoginRewards.Login,
 	daily: DailyShop.Daily,
 	earn: { day: number, coins: number, win: boolean? },
+	arenaPay: { ArenaPay.Receipt },
 	buys: Buys,
 	onb: Onboarding.Onb,
 	tasks: TaskPath.State,
@@ -414,6 +416,7 @@ function PlayerData.clean(raw: unknown, keepUnknown: boolean?): Data
 		login = LoginRewards.new(),
 		daily = DailyShop.new(),
 		earn = { day = 0, coins = 0 },
+		arenaPay = {},
 		buys = { starter = false, free = false, group = false, intents = {}, receipts = {} },
 		onb = Onboarding.new(),
 		tasks = TaskPath.new(),
@@ -444,6 +447,35 @@ function PlayerData.clean(raw: unknown, keepUnknown: boolean?): Data
 		local day, got = count(earn.day, 1e7), count(earn.coins, Inventory.MAX_COINS)
 		if day and got then
 			data.earn = { day = day, coins = got, win = if earn.win == true then true else nil }
+		end
+	end
+	local arenaPay = (raw :: any).arenaPay
+	if typeof(arenaPay) == "table" then
+		local seen: { [string]: boolean } = {}
+		for _, receipt in ipairs(arenaPay) do
+			if #data.arenaPay >= Economy.ARENA_COINS.recentMatches then
+				break
+			end
+			if typeof(receipt) == "table" then
+				local key = receipt.key
+				local settled = count(receipt.settled, Inventory.MAX_COINS)
+				local credited = count(receipt.credited, Inventory.MAX_COINS)
+				local xp = count(receipt.xp, Inventory.MAX_COINS) or 0
+				if
+					typeof(key) == "string"
+					and #key > 0
+					and #key <= 64
+					and not seen[key]
+					and settled
+					and credited
+				then
+					seen[key] = true
+					table.insert(
+						data.arenaPay,
+						{ key = key, settled = settled, credited = credited, xp = xp }
+					)
+				end
+			end
 		end
 	end
 	-- a save from before Tickets existed gets the starting Tickets too
@@ -547,6 +579,20 @@ function PlayerData.valid(data: Data): boolean
 	end
 	if not whole(data.earn.day, 1e7) or not whole(data.earn.coins, Inventory.MAX_COINS) then
 		return false
+	end
+	if #data.arenaPay > Economy.ARENA_COINS.recentMatches then
+		return false
+	end
+	for _, receipt in data.arenaPay do
+		if
+			#receipt.key == 0
+			or #receipt.key > 64
+			or not whole(receipt.settled, Inventory.MAX_COINS)
+			or not whole(receipt.credited, Inventory.MAX_COINS)
+			or not whole(receipt.xp, Inventory.MAX_COINS)
+		then
+			return false
+		end
 	end
 	for id, n in data.items do
 		local def = Inventory.ITEMS[id]

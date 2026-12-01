@@ -58,13 +58,18 @@ eq(coins, 35 + 10 + 32, "a team's win")
 xp, coins = pay({ teams = true, won = false, place = 1 })
 eq(xp, 40, "a team's loss")
 
--- somebody who left and came back is never paid twice
-local first = Pay.total(match({ seconds = 180, finished = false, kills = 4 }))
-local all = Pay.total(match({ place = 1, kills = 9 }))
-local rest = Pay.rest(all, first)
-eq(first.xp + rest.xp, all.xp, "the two payments add up")
-eq(first.coins + rest.coins, all.coins, "the two payments add up")
-eq(Pay.rest(first, all).coins, 0, "never less than nothing")
+-- At 20 eliminations the kill bonus caps at 30 coins. Five seconds away can leave just one coin for the final
+-- payment, even with a substantial whole-match award.
+local first = Pay.total(match({ seconds = 349, finished = false, kills = 20 }))
+local all = Pay.total(match({ seconds = 355, kills = 20 }))
+eq(first.coins, 63, "paid on leaving")
+eq(all.coins, 64, "kept the earlier time and eliminations")
+eq(Pay.total(match({ kills = 20 })).coins, 65, "full-match entitlement")
+local recent = {}
+local receipt = Pay.receipt(recent, "a")
+receipt.settled, receipt.credited = first.coins, first.coins
+eq(Pay.receipt(recent, "a"), receipt, "rejoin finds the same receipt")
+eq(Pay.receipt(recent, "b").credited, 0, "the next match starts with a new receipt")
 
 -- wins and the streak
 eq(Pay.won(match({ place = 1 })), true, "first place wins")
@@ -79,6 +84,18 @@ eq(Pay.streak(match({ finished = false, seconds = 200 }), false, false), "loss",
 eq(Pay.streak(match({ finished = false, seconds = 100 }), false, false), nil, "left before half")
 eq(Pay.streak(match({ finished = false, seconds = 200 }), false, true), nil, "a duel took them")
 eq(Pay.streak(match({ place = 1, botsOnly = true }), true, false), nil, "bots only: nothing")
+eq(
+	Pay.streak(match({ place = 2, botsOnly = true }), false, false),
+	"loss",
+	"solo free-for-all loss"
+)
+eq(
+	Pay.streak(match({ place = 2, seconds = 179, botsOnly = true }), false, false),
+	nil,
+	"late solo loss"
+)
+eq(Pay.streak(match({ teams = true, botsOnly = true }), false, false), nil, "solo team match rules")
+eq(Pay.streak(match({ finished = false, botsOnly = true }), false, false), nil, "solo leave")
 
 -- what counts as a match played
 eq(Pay.counts(match({ seconds = 180, finished = false })), true, "three minutes")

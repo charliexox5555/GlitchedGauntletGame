@@ -91,6 +91,7 @@ type Fighter = {
 	level: number,
 	order: number,
 	kills: number,
+	elims: number, -- all credited eliminations; ranking penalties only affect kills on the board
 	reachedAt: number,
 	deaths: number,
 	assists: number,
@@ -122,7 +123,6 @@ type Fighter = {
 	chain: number, -- kills inside Config MULTI.window of each other
 	lastKill: number,
 	met: { [number]: boolean }, -- the other real people this match, by UserId
-	paid: ArenaPay.Pay, -- for this match already
 	paidSeconds: number, -- of `seconds`, paid for already
 	serial: number, -- payments of this match so far
 	streakDone: boolean, -- this match moved the win streak already
@@ -1013,6 +1013,7 @@ function countKill(a: Fighter, sourceId: string?, headshot: boolean, king: boole
 	a.chain = if now - a.lastKill <= Config.MULTI.window then a.chain + 1 else 1
 	a.lastKill = now
 	t.kills += 1
+	a.elims += 1
 	t.bestLife = math.max(t.bestLife, a.lifeKills)
 	t.stages[stage] = true
 	t.heads += if headshot then 1 else 0
@@ -1143,6 +1144,7 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		level = 1,
 		order = orderSerial,
 		kills = 0,
+		elims = 0,
 		reachedAt = 0,
 		deaths = 0,
 		assists = 0,
@@ -1174,7 +1176,6 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		chain = 0,
 		lastKill = -math.huge,
 		met = {},
-		paid = { xp = 0, coins = 0 },
 		paidSeconds = 0,
 		serial = 0,
 		streakDone = false,
@@ -1360,8 +1361,11 @@ function where(): ArenaStats.Where
 	return { teams = teams(), map = map.id, stage = stage, id = matchKey }
 end
 
--- What this match owes `f`: at its end, or for what they played when they go (`why`: MatchHost.leaveArena). What was
--- paid before (they had gone and come back) is taken off.
+local function paymentKey(f: Fighter): string
+	return if f.onbSeq then `{matchKey}:{f.onbSeq}` else matchKey
+end
+
+-- The total entitlement when a fighter leaves or finishes. The progression write settles only the unpaid balance.
 local function payOut(f: Fighter, finished: boolean, place: number, why: string?)
 	local userId = f.userId
 	if not userId then
@@ -1387,7 +1391,7 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 		teams = teams(),
 		seconds = f.seconds,
 		length = liveStageTime * Config.STAGES,
-		kills = f.kills,
+		kills = f.elims,
 		assists = f.assists,
 		finished = finished,
 		place = place,
@@ -1408,7 +1412,6 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 		return
 	end
 	local total = ArenaPay.total(m)
-	local rest = ArenaPay.rest(total, f.paid)
 	local won = ArenaPay.won(m)
 	local pulled = why == "duel" or why == "shutdown"
 	local streak = if f.streakDone then nil else ArenaPay.streak(m, won, pulled)
@@ -1444,17 +1447,17 @@ local function payOut(f: Fighter, finished: boolean, place: number, why: string?
 			stagesWithKill += 1
 		end
 	end
-	f.paid = { xp = math.max(total.xp, f.paid.xp), coins = math.max(total.coins, f.paid.coins) }
 	f.serial += 1
 	f.tally = newTally()
 	local secondsNow = f.seconds
 	local at = where()
 	local ok, err = pcall(ProgressionService.reportArena, userId, {
-		matchKey = matchKey,
+		matchKey = paymentKey(f),
 		serial = f.serial,
-		coins = rest.coins,
+		result = if finished then matchNo else nil,
+		coins = total.coins,
 		progress = {
-			xp = rest.xp,
+			xp = total.xp,
 			kills = t.kills,
 			matched = matched,
 			won = won,
@@ -1731,7 +1734,7 @@ local function newMatchFor(f: Fighter)
 	f.seconds, f.since = 0, nil
 	f.lifeKills, f.chain, f.lastKill = 0, 0, -math.huge
 	f.met = {}
-	f.paid = { xp = 0, coins = 0 }
+	f.elims = 0
 	f.paidSeconds, f.serial, f.streakDone = 0, 0, false
 	f.counted, f.lossOnQuit = false, false
 	f.stagesPaid, f.gunsPaid, f.foes = {}, {}, {}
@@ -2256,7 +2259,7 @@ function ArenaService.start()
 			f.streakDone = true
 			f.serial += 1
 			ProgressionService.reportArena(player.UserId, {
-				matchKey = matchKey,
+				matchKey = paymentKey(f),
 				serial = f.serial,
 				coins = 0,
 				progress = {

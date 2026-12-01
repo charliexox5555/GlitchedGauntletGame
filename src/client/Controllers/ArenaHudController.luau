@@ -993,12 +993,19 @@ local function startResults()
 	local gain: any = nil
 	local function showPay()
 		local g = gain
-		if not g or not gui.Enabled then
+		local arena = ArenaState.get()
+		if
+			not g
+			or not gui.Enabled
+			or not arena
+			or arena.part ~= "results"
+			or g.arenaResult ~= arena.id
+		then
 			return
 		end
 		gain = nil
-		payCoins.Text = `+{g.coins or 0}`
-		payXp.Text = `+{g.xp or 0} XP`
+		payCoins.Text = `+{g.arenaCoins or 0}`
+		payXp.Text = `+{g.arenaXp or 0} XP`
 		payLevel.Text = `LV {g.levelTo or 1}`
 		local toNext = Progression.xpToNext(if typeof(g.levelTo) == "number" then g.levelTo else 1)
 		local shown = StateValues.get(player, "XpShare")
@@ -1032,6 +1039,9 @@ local function startResults()
 		if g.packGift then
 			table.insert(words, "FREE PACK")
 		end
+		if g.arenaDailyCapped then
+			table.insert(words, 1, "DAILY COIN LIMIT")
+		end
 		payExtra.Text = table.concat(words, "  ·  ", 1, math.min(#words, 2))
 		pay.Visible = true
 		pay.GroupTransparency = 1
@@ -1040,7 +1050,13 @@ local function startResults()
 		tween(payPop, 0.36, { Scale = 1 })
 	end
 	LobbyNet.event("ProgressEvent").OnClientEvent:Connect(function(payload: any)
-		if typeof(payload) == "table" and payload.kind == "gain" and payload.arena then
+		local arena = ArenaState.get()
+		if
+			typeof(payload) == "table"
+			and payload.kind == "gain"
+			and arena
+			and payload.arenaResult == arena.id
+		then
 			gain = payload
 			showPay()
 		end

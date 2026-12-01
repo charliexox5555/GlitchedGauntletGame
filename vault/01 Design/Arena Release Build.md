@@ -41,9 +41,9 @@ Paid at the end of a match, and on leaving for the time played (D in the plan). 
 - **Gun XP** per kill with the gun as in duels (`GunLevels.applyMatch`); rounds won become stages survived or it is kills only, whichever matches a duel's pace an hour (measure, write down both).
 - **A win** for First Win, the win streak and badges: winning team in team mode; in free-for-all **first place only (D)**. Second and third still get their place pay.
 - **First Win of the day (D):** one a day from duels **or** arena. Season pass rounds and the season's first win count arena matches too (by time played).
-- **Streak (D):** one streak over duels and deathmatch, they stack. In the arena only a match you finished and played at least half of counts; leaving after half of it is a loss, before that nothing (P); a match needs one other real person in it, as duels do.
+- **Streak (D):** one streak over duels and deathmatch. After at least half a match, finishing below first in free-for-all ends the streak even in a solo lobby. Streak wins, team deathmatch streak results and early-exit losses still require another real player.
 - **Saving a streak costs more (D),** because deathmatch wins are harder: 100 → 150, doubling to 2,400 (P). With first place only, streaks are short: offer the save from a streak of 2, not 3 (P). Say so in the popup only as the price.
-- Every payment: one `PlayerDataService` transaction with its own id (no double pay on leave and rejoin), server numbers only. The end screen shows what you got (coins, XP bar, gun levels) over the vote in the lobby or the results: short, never in the way of the vote.
+- Each payment has its own `PlayerDataService` transaction ID. The receipt settles the unpaid part of the match's cumulative coins and XP in the same write. Rejoining the same live match keeps its time and eliminations. Arena results show the full amount credited for the match and flag the daily coin cap. Falls and knife penalties still affect the scoreboard.
 - Level rewards, pack gift and first-gun offer after the first match of **either** kind.
 
 ## 4b. Prices and daily rewards (owner, 2026-11-30, second answer)

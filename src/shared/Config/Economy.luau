@@ -79,6 +79,7 @@ Economy.ARENA_COINS = table.freeze({
 	place = table.freeze({ 45, 30, 18 }),
 	half = 8,
 	win = 32,
+	recentMatches = 8, -- settlement receipts kept across reconnects and delayed reports
 })
 
 -- What an item is worth in coins when it can't be given (a full stack).

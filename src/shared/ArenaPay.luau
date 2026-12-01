@@ -1,8 +1,8 @@
 --!strict
 -- What an arena match pays (vault/01 Design/Arena Release Build.md §4): one formula for both modes, pure. Numbers:
 -- Config/Progression ARENA_XP, Config/Economy ARENA_COINS. The server counts everything (ArenaService) and pays through
--- ProgressionService.reportArena; somebody who leaves is paid for the time they played, and if they come back only what
--- they earned since (`rest`). Test: tools/checks/arena_pay_test.luau.
+-- ProgressionService.reportArena. The entitlement spans the whole match, so a player who leaves and comes back is
+-- paid the balance of that entitlement. Test: tools/checks/arena_pay_test.luau.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -64,23 +64,36 @@ function ArenaPay.total(m: Match): Pay
 	return { xp = math.floor(xp), coins = math.floor(coins) }
 end
 
--- What is left to pay of `total` after `paid`.
-function ArenaPay.rest(total: Pay, paid: Pay): Pay
-	return {
-		xp = math.max(total.xp - paid.xp, 0),
-		coins = math.max(total.coins - paid.coins, 0),
-	}
-end
-
--- What the match does to the win streak (nil: nothing). Only with another real person in it and at least half of it
--- played: the end of it is a win or a loss, leaving is a loss (`pulled`: taken out by a duel, which is nothing).
+-- A completed free-for-all can end a streak even in a solo lobby. Bot-only wins and early exits still leave it alone.
+-- A streak result always requires at least half the match.
 function ArenaPay.streak(m: Match, won: boolean, pulled: boolean): ("win" | "loss")?
-	if m.botsOnly or ArenaPay.share(m.seconds, m.length) < Progression.ARENA_XP.streakShare then
+	if ArenaPay.share(m.seconds, m.length) < Progression.ARENA_XP.streakShare then
 		return nil
 	elseif m.finished then
-		return if won then "win" else "loss"
+		if not won and not m.teams then
+			return "loss"
+		end
+		return if m.botsOnly then nil elseif won then "win" else "loss"
 	end
-	return if pulled then nil else "loss"
+	return if pulled or m.botsOnly then nil else "loss"
+end
+
+export type Receipt = { key: string, settled: number, credited: number, xp: number }
+
+-- Every installment presents the whole match's entitlement. The save carries the high-water mark so a later
+-- report covers an earlier failure, and a late or retried installment can never grant the same coins again.
+function ArenaPay.receipt(recent: { Receipt }, key: string): Receipt
+	for _, receipt in recent do
+		if receipt.key == key then
+			return receipt
+		end
+	end
+	local receipt = { key = key, settled = 0, credited = 0, xp = 0 }
+	table.insert(recent, 1, receipt)
+	if #recent > Economy.ARENA_COINS.recentMatches then
+		table.remove(recent)
+	end
+	return receipt
 end
 
 -- Whether it counts as a match played (matches, gifts, tasks): finished with half of it played, or three minutes in it.
