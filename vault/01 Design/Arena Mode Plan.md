@@ -180,7 +180,7 @@ After step 2, two weeks or 300 Home players, whichever is later. Three of four: 
 - **Walking out with cards open takes the selected one**, so leaving never re-deals them. Coming straight back waits 3 s like a respawn.
 - **Wild Trials stay in** (the third card can be a power you don't own, once a match), as in duels.
 - **A bot that gives up its seat leaves on its next death**, so nobody vanishes mid-fight: for a moment there can be one fighter more than ten.
-- **Nobody in the arena:** the match clock runs on (kept powers stay right) with the bots standing still; at its end everything stops until somebody joins.
+- **Nobody in the arena during a match (2026-12-01, owner):** the clock and bot combat continue while the public lobby server is alive. Existing fighters stay and the roster fills vacant seats as needed. At the end the arena waits for another entrant if nobody is going into the next match.
 - **The first pick of the next match** is made in the 10 s before it starts.
 - **LOBBY is beside the settings button with its key (L / D-pad left), held half a second** (a tap is too easy to make in a fight); a phone keeps the round button. It is on the eliminated card and the results too.
 - **Eliminated without a pick: a card** with who, with what, kills lost, LOBBY and RESPAWN (fills over the 3 s; Space / A / tap brings you back from 1.2 s). With a pick the strip over the cards, as before.

@@ -4,6 +4,8 @@ The owner's answers after playing the arena, as one build list. **Work from this
 
 **Goal (D):** the deathmatch becomes the main game; duels stay, smaller. Release with free-for-all **and** team deathmatch. Real phones and a live server: the owner, later.
 
+**Owner playtest (D, 2026-12-01):** all duels, including those started on lobby pads, use reserved servers of the same place. Deathmatch runs in public lobbies. Private lobbies physically close the arena entrance. A running arena match continues after players leave while its server stays up. The multi-kill streak panel starts at two kills.
+
 Two sessions build it, each with its own files: **Build** (§1 to §7, code and UI) and **Portal** (§8, Blender, lobby and effects). Build goes in the order below and commits each step.
 
 ## 1. Clean start and clean end
