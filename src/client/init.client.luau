@@ -50,6 +50,7 @@ local LOBBY_CONTROLLERS: { [string]: boolean } = {
 	InputController = true,
 	MovementController = true,
 	PoseController = true,
+	TouchController = true,
 }
 local LOBBY_ZOOM = 12 -- studs: the lobby camera distance after leaving first person
 
@@ -78,9 +79,13 @@ local function runInit(name: string, init: () -> ())
 end
 
 local function runControllers(lobbyOnly: boolean)
-	-- The match's screens (PlayerScripts.UI.Match, Shared/UiRoot).
-	if not lobbyOnly then
-		UiRoot.mount("Match", Players.LocalPlayer:WaitForChild("PlayerGui"))
+	-- The lobby reuses only the movement controls from the match's UI.
+	if not lobbyOnly or UserInputService.TouchEnabled or RunService:IsStudio() then
+		UiRoot.mount(
+			"Match",
+			Players.LocalPlayer:WaitForChild("PlayerGui"),
+			if lobbyOnly then "Touch" else nil
+		)
 	end
 
 	local Controllers = script:FindFirstChild("Controllers")
@@ -257,8 +262,7 @@ local function cleanUp()
 	end)
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	UserInputService.MouseIconEnabled = true
-	-- The match client's touch controls hid Roblox's stick and jump button
-	-- (TouchController); the lobby walks on Roblox's own.
+	-- Reset the native touch controls before the lobby controller takes over.
 	pcall(function()
 		GuiService.TouchControlsEnabled = true
 	end)
@@ -324,8 +328,8 @@ local function stop()
 					if util then
 						require(util.ArenaFinale).stop() -- left from the arena's results
 					end
-					require(controllers.TouchController).stop()
 				end
+				require(controllers.TouchController).stop()
 				require(controllers.AudioController).stop()
 			end
 		end
@@ -348,7 +352,6 @@ local function stop()
 			RunService:UnbindFromRenderStep(name)
 		end
 		ContextActionService:UnbindAction("SkinPreview")
-		-- The lobby set changes nothing on screen; only a match client is undone.
 		if wasArmed then
 			cleanUp()
 		end

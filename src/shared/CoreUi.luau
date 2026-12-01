@@ -18,6 +18,40 @@ local CoreUi = {}
 
 type Saved = { playerList: boolean?, chatWindow: boolean?, chatBar: boolean?, touch: boolean? }
 local saved: Saved? = nil
+local keepMenuTouch = false
+local lobbyTouchRestore: boolean? = nil
+
+local function nativeTouch(): boolean?
+	local ok, enabled = pcall(function()
+		return GuiService.TouchControlsEnabled
+	end)
+	return if ok then enabled else nil
+end
+
+local function applyTouch(enabled: boolean?)
+	if enabled ~= nil then
+		pcall(function()
+			GuiService.TouchControlsEnabled = lobbyTouchRestore == nil
+				and (saved == nil or keepMenuTouch)
+				and enabled
+		end)
+	end
+end
+
+-- The lobby's custom movement HUD replaces the native buttons across menus and loading covers.
+function CoreUi.setLobbyTouch(on: boolean)
+	if on == (lobbyTouchRestore ~= nil) then
+		return
+	end
+	if on then
+		lobbyTouchRestore = if saved then saved.touch else nativeTouch()
+		applyTouch(lobbyTouchRestore)
+	else
+		local restore = lobbyTouchRestore
+		lobbyTouchRestore = nil
+		applyTouch(restore)
+	end
+end
 
 local function config(className: string): Instance?
 	return TextChatService:FindFirstChildOfClass(className)
@@ -48,34 +82,23 @@ function CoreUi.menuMode(on: boolean, keepTouch: boolean?)
 	local window = config("ChatWindowConfiguration")
 	local bar = config("ChatInputBarConfiguration")
 	if on then
+		keepMenuTouch = keepTouch == true
 		if saved then
-			local touch = saved.touch
-			if touch ~= nil then
-				pcall(function()
-					GuiService.TouchControlsEnabled = keepTouch == true and touch
-				end)
-			end
+			applyTouch(saved.touch)
 			return
 		end
 		local okList, list =
 			pcall(StarterGui.GetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList)
-		local okTouch, touch = pcall(function()
-			return GuiService.TouchControlsEnabled
-		end)
 		saved = {
 			playerList = if okList then list else nil,
 			chatWindow = getEnabled(window),
 			chatBar = getEnabled(bar),
-			touch = if okTouch then touch else nil,
+			touch = if lobbyTouchRestore ~= nil then lobbyTouchRestore else nativeTouch(),
 		}
 		-- Roblox's thumbstick and jump button take touches in their zones first
 		-- (LihFolk: Debugging UI Layout and Input); a full-screen screen doesn't
 		-- need them.
-		if not keepTouch then
-			pcall(function()
-				GuiService.TouchControlsEnabled = false
-			end)
-		end
+		applyTouch(saved.touch)
 		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, false)
 		setEnabled(window, false)
 		setEnabled(bar, false)
@@ -95,11 +118,7 @@ function CoreUi.menuMode(on: boolean, keepTouch: boolean?)
 		end
 		setEnabled(window, s.chatWindow)
 		setEnabled(bar, s.chatBar)
-		if s.touch ~= nil then
-			pcall(function()
-				GuiService.TouchControlsEnabled = s.touch :: boolean
-			end)
-		end
+		applyTouch(s.touch)
 	end
 end
 

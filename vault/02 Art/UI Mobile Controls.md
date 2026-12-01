@@ -1,6 +1,7 @@
 # Mobile controls: concept (2026-11-22)
 
 **Status (2026-11-25):** built and on the owner's phone; the stick and button pass is [below](#stick-and-button-pass-2026-11-25) (fixed stick base, analog speed, hit slop). Waiting on the owner's next phone test.
+The [lobby movement update](#lobby-movement-2026-12-01) reuses the same controls.
 **Owner brief (2026-11-22):** custom, good-looking touch UI with icons, similar to RIVALS (custom jump button and everything), changed where our game needs it. **On mobile, ADS and sprint are always toggles** (no hold option).
 
 Read first: [Rivals Mobile UI](../03%20Research/UI%20References/Rivals%20Mobile%20UI.md) (video study + the 2026-11-22 Studio read of their editor), [UI Theme v4 Soft Edge](UI%20Theme%20v4%20Soft%20Edge.md) §6-7, [UI Architecture](../04%20Tech/UI%20Architecture.md) (layers, Touch layer), LihFolk *Mobile Button Layout Editor*, *Touch Gestures*, *Input - UserInputService and ContextActionService*.
@@ -209,6 +210,7 @@ Owner: "yes go ahead"; health = "the simple bar like in the mockup" (the old pan
 - `Config/Input`:
   - new touch names: Primary / Secondary / Melee / QuickMelee / Inspect buttons
   - Aim, Sprint and Crouch have no touch name (they're toggles)
+
   - SwapButton removed (the slots replace it)
 
 **Tested** (Lobby playtest, range, Studio `ForceTouchUI` + `ForceLayout = phone`, mouse as the finger):
@@ -288,3 +290,9 @@ Owner: mobile players are losing; "improve mobile movement and control if there'
 3. `TouchController` (client): stick, buttons from a data table (`Config/TouchButtons`: id, input, icon, default position/size, toggle, hide rules), visibility rules (menus open, dead, spectating), settings hooks. Removes the touch code from `HudController` and `ModHudController`.
 4. Editor + `Remotes.Settings` touch-layout save (validated) + 3 profiles.
 5. Emulator pass on phone and tablet sizes, then a real phone.
+
+## Lobby movement (2026-12-01)
+
+On a phone or tablet, the lobby uses the same floating stick, Jump and Slide. The controls follow the player's saved left-handed layout and touch settings. A forward push sprints with Auto Sprint on. With Auto Sprint off, pushing past the ring straight ahead engages sprint lock. Slide crouches while standing and slides while running. Swiping the open camera area still turns the lobby camera.
+
+The lobby client takes its movement controls from the existing `UI.Match.Touch` template. Full-screen menus that block movement and loading covers hide the controls and clear held inputs. Menus that allow walking, such as walk-through Shop displays, keep the controls available.

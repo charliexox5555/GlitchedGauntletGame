@@ -106,6 +106,10 @@ local function setWorldDimmed(on: boolean, clear: boolean?)
 end
 
 local function setMenuControls(on: boolean, keepMovement: boolean?)
+	Players.LocalPlayer:SetAttribute(
+		"LobbyMenuBlocksMovement",
+		if on and not keepMovement then true else nil
+	)
 	CoreUi.menuMode(on, keepMovement)
 	local c = getControls()
 	if c then

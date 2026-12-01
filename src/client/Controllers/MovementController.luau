@@ -37,6 +37,7 @@ local groundFov = 0 -- the movement FOV kick we had when we last stood on someth
 local jumpAskedAt = -math.huge -- os.clock() of the last jump press
 local groundedAt = -math.huge -- the last time we stood on something
 local jumpedAt = -math.huge -- the last time the Humanoid actually jumped
+local lobbyTouchPush: number? = nil
 
 local function character(): Model?
 	return player.Character
@@ -46,10 +47,12 @@ end
 -- setLobbyPush): on a controller a light push walks slowly and the run needs
 -- Movement.TOUCH_RUN_PUSH. The hub walks on Roblox's engine controls (no
 -- PlayerModule to ask), so the push is read from the left stick itself,
--- rescaled past the player's STICK DEADZONE setting. Keys, rebound keys
--- (Shared/SettingsApply) and Roblox's touch thumbstick (which reports no push)
--- are a full push.
+-- rescaled past the player's STICK DEADZONE setting. Our floating touch
+-- stick provides its eased push directly. Keys and native fallback are full push.
 local function lobbyPush(): number
+	if lobbyTouchPush ~= nil then
+		return lobbyTouchPush
+	end
 	if not InputMode.gamepad() then
 		return 1
 	end
@@ -73,9 +76,6 @@ local function update(dt: number)
 		return
 	end
 	local previous = state
-	if PlayZone.get(player) == "Lobby" then
-		MovementSim.setLobbyPush(lobbyPush())
-	end
 	-- Our own simulation's state when this client owns its movement (the
 	-- attribute also carries the server's echo of what we reported).
 	state = (
@@ -185,15 +185,20 @@ function MovementController.requestJump()
 	jumpAskedAt = os.clock()
 end
 
+function MovementController.setLobbyTouchPush(push: number?)
+	lobbyTouchPush = push
+end
+
 function MovementController.start()
 	RunService:BindToRenderStep("GGMovementView", Enum.RenderPriority.Camera.Value - 1, update)
 	-- The lobby hub's glide (Simulation/Movement), every frame after Roblox's
-	-- controls (Input) and Shared/SettingsApply's rebinds (Input + 1).
-	RunService:BindToRenderStep(
-		"GGLobbyGlide",
-		Enum.RenderPriority.Input.Value + 2,
-		MovementSim.lobbyGlideStep
-	)
+	-- controls (Input), Shared/SettingsApply's rebinds and the custom stick (Input + 1).
+	RunService:BindToRenderStep("GGLobbyGlide", Enum.RenderPriority.Input.Value + 2, function(dt)
+		if PlayZone.get(player) == "Lobby" then
+			MovementSim.setLobbyPush(lobbyPush())
+		end
+		MovementSim.lobbyGlideStep(dt)
+	end)
 	local function watchJumps(c: Model)
 		local humanoid = c:WaitForChild("Humanoid", 5)
 		if humanoid and humanoid:IsA("Humanoid") then

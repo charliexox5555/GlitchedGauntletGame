@@ -29,6 +29,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CoreUi = require(ReplicatedStorage.Shared.CoreUi)
 local Health = require(ReplicatedStorage.Shared.Health)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayerSettings = require(ReplicatedStorage.Shared.PlayerSettings)
@@ -42,11 +43,13 @@ local ArenaArt = require(script.Parent.Parent.Util.ArenaArt)
 local ArenaState = require(script.Parent.Parent.Util.ArenaState)
 local TouchHud = require(script.Parent.Parent.Util.TouchHud)
 local InputController = require(script.Parent.InputController)
-local ModController = require(script.Parent.ModController)
-local ModHudController = require(script.Parent.ModHudController)
 local MovementController = require(script.Parent.MovementController)
 local MovementSim = require(ReplicatedStorage.Shared.Simulation.Movement)
-local ScoreboardController = require(script.Parent.ScoreboardController)
+
+local lobbyOnly = script.Parent.Parent:GetAttribute("LobbyOnly") == true
+local ModController = if lobbyOnly then nil else require(script.Parent.ModController)
+local ModHudController = if lobbyOnly then nil else require(script.Parent.ModHudController)
+local ScoreboardController = if lobbyOnly then nil else require(script.Parent.ScoreboardController)
 
 local TouchController = {}
 
@@ -57,6 +60,12 @@ local HIT_SLOP = TouchControls.HIT_SLOP
 local SLIDE_PRESS = TouchControls.SLIDE_PRESS
 local HIDDEN_PHASES: { [string]: boolean } =
 	{ Vote = true, Draft = true, Replay = true, MatchEnd = true }
+local LOBBY_COVERS = { "LobbyMenuBlocksMovement", "LoadingScreen", "DuelLoading" }
+local LOBBY_CONTENT: { [string]: { [string]: boolean } } = {
+	Root = { Stick = true, StickZone = true, LeftCluster = true, RightCluster = true },
+	LeftCluster = { StickRest = true },
+	RightCluster = { JumpButton = true, SlideButton = true },
+}
 
 local PLATE = Color3.fromHex("10141B")
 local WHITE = Color3.fromHex("F4F6F9")
@@ -82,6 +91,7 @@ local HOLD: { [string]: string } = {
 }
 
 local gui: ScreenGui? = nil
+local connections: { RBXScriptConnection } = {}
 local root: Frame? = nil
 local stick: Frame? = nil
 local nub: Frame? = nil
@@ -96,6 +106,7 @@ local wasMoving = false
 local lockSince: number? = nil
 local standSince: number? = nil -- a latched crouch with the stick pushed full ahead since
 local jumpHeld = false
+local slidePulse = 0
 local aimOn, sprintOn, crouchOn = false, false, false
 local aimMode: "toggle" | "alt" | "none" = "toggle"
 local autoSprint = true
@@ -103,6 +114,10 @@ local settingsValues: { [string]: any }? = nil -- the published Settings (Player
 
 local refreshVisible: () -> () = function() end -- set in start (refresh)
 local touching: { [InputObject]: string } = {} -- a touch → the button it started on
+
+local function connect(signal: RBXScriptSignal, callback: (...any) -> ())
+	table.insert(connections, signal:Connect(callback))
+end
 
 local function setAction(name: string, value: boolean)
 	local ok, action = pcall(InputController.action, name)
@@ -139,7 +154,7 @@ local function paint(name: string)
 			else REST
 		face.BackgroundTransparency = 1 - (1 - t) * a
 		local press = face:FindFirstChild("Press")
-		if press and press:IsA("UIScale") then
+		if press and press:IsA("UIScale") and (not lobbyOnly or not UiMotion.reduced()) then
 			TweenService:Create(press, PRESS, { Scale = if pressed[name] then 0.94 else 1 }):Play()
 		end
 	end
@@ -175,7 +190,10 @@ local function setCrouch(on: boolean)
 end
 
 local function resetToggles()
-	setAim(false)
+	slidePulse += 1
+	if not lobbyOnly then
+		setAim(false)
+	end
 	setSprint(false)
 	setCrouch(false)
 	jumpHeld = false
@@ -274,8 +292,13 @@ local function easeStick(dt: number)
 		moveVector = stickTarget
 	end
 	local resting = moveVector == Vector2.zero
-	-- nothing on the stick: keys and pads move at full speed
-	MovementSim.setOwnPush(if resting and not stickInput then 1 else moveVector.Magnitude)
+	local push = if resting and not stickInput then nil else moveVector.Magnitude
+	if lobbyOnly then
+		MovementController.setLobbyTouchPush(push)
+	else
+		-- Nothing on the stick: keys and pads move at full speed.
+		MovementSim.setOwnPush(push or 1)
+	end
 end
 
 local wasAlive = true
@@ -337,10 +360,16 @@ end
 local function down(name: string)
 	pressed[name] = true
 	paint(name)
+	if lobbyOnly then
+		local face = faceOf(name)
+		if face then
+			UiMotion.confirmPress(face)
+		end
+	end
 	local action = HOLD[name]
 	if action then
 		setAction(action, true)
-	elseif name == "AimButton" then
+	elseif name == "AimButton" and ModController then
 		if ModController.heldSlot() ~= 0 then
 			ModController.useAlt()
 			return
@@ -364,8 +393,10 @@ local function down(name: string)
 			if (state == "Sprint" or sprintingForward) and not crouchOn then
 				-- A short press: the movement code slides from a run.
 				setAction("Crouch", true)
+				slidePulse += 1
+				local pulse = slidePulse
 				task.delay(SLIDE_PRESS, function()
-					if not crouchOn then
+					if slidePulse == pulse and not crouchOn then
 						setAction("Crouch", false)
 					end
 				end)
@@ -379,9 +410,9 @@ local function down(name: string)
 		end
 		jumpHeld = true
 		MovementController.requestJump() -- buffered + coyote time, like a key press
-	elseif name == "ModAltButton" then
+	elseif name == "ModAltButton" and ModController then
 		ModController.useAlt()
-	elseif name == "ScoreboardButton" then
+	elseif name == "ScoreboardButton" and ScoreboardController then
 		local face = faceOf(name)
 		if face and ArenaState.on() then
 			UiMotion.confirmPress(face)
@@ -400,7 +431,7 @@ local function up(name: string)
 		setAction("Aim", false)
 	elseif name == "JumpButton" then
 		jumpHeld = false
-	elseif name == "ScoreboardButton" then
+	elseif name == "ScoreboardButton" and ScoreboardController then
 		ScoreboardController.setHeld(false)
 	end
 end
@@ -514,6 +545,9 @@ end
 -- right click is an alt fire (noAds + altFire, e.g. Classic); else the toggle.
 local aimedWith: string? = nil
 local function refreshAim()
+	if not gui then
+		return
+	end
 	local id = TouchHud.heldWeaponId()
 	local def = if id then Weapons.get(id) else nil
 	if id ~= aimedWith then
@@ -556,7 +590,11 @@ end
 -- Settings (published by the lobby's SettingsService, also in match servers):
 -- Auto Sprint and the touch layout.
 local function refreshSprintSetting()
+	local screen = gui
 	local values = PlayerSettings.read(player, 5)
+	if not screen or screen ~= gui then
+		return
+	end
 	settingsValues = values
 	local v = values and values.autoSprint
 	autoSprint = if typeof(v) == "boolean" then v else true
@@ -574,7 +612,9 @@ local function layout()
 		return
 	end
 	TouchLayout.refresh(r, settingsValues)
-	refreshAim()
+	if not lobbyOnly then
+		refreshAim()
+	end
 	applySprintSetting()
 	for name in toggled do
 		paint(name)
@@ -591,6 +631,14 @@ local function visible(): boolean
 	-- LoadoutController): the controls go so nothing under the menu takes a tap (owner 2026-11-26).
 	if player:GetAttribute("GameSettingsOpen") == true then
 		return false
+	end
+	if lobbyOnly then
+		for _, cover in LOBBY_COVERS do
+			if player:GetAttribute(cover) == true then
+				return false
+			end
+		end
+		return alive()
 	end
 	local phase = MatchState.phase()
 	return not (phase and HIDDEN_PHASES[phase]) and alive()
@@ -620,8 +668,27 @@ local function releaseAll()
 		touching[input] = nil
 		up(name)
 	end
-	ModController.setSmartCancelHover(false)
+	if ModController then
+		ModController.setSmartCancelHover(false)
+	end
 	endTapFire()
+end
+
+local function releaseMovement()
+	releaseAll()
+	resetToggles()
+	releaseStick()
+	moveVector = Vector2.zero
+	wasMoving = false
+	standSince = nil
+	if lobbyOnly then
+		MovementController.setLobbyTouchPush(nil)
+	else
+		MovementSim.setOwnPush(1)
+	end
+	if player.Character then
+		player:Move(Vector3.zero, true)
+	end
 end
 
 -- Settings CAMERA THROUGH BUTTONS (default on): Fire, Aim and the Mods
@@ -654,45 +721,60 @@ local function refresh()
 	if g.Enabled ~= on then
 		g.Enabled = on
 		if on then
-			TouchHud.refresh()
+			if not lobbyOnly then
+				TouchHud.refresh()
+			end
 			layout() -- sizes are real now that the screen draws
 			releaseStick()
 		else
-			releaseAll()
-			resetToggles()
-			stickInput = nil
-			stickTarget, moveVector = Vector2.zero, Vector2.zero
-			MovementSim.setOwnPush(1)
-			if player.Character then
-				player:Move(Vector3.zero, true)
-			end
+			releaseMovement()
 		end
 	end
-	-- Roblox's stick and jump button give way to ours (CoreUi saves and
-	-- restores this around menus; the lobby host turns it back on).
-	pcall(function()
-		if on and GuiService.TouchControlsEnabled then
+	if lobbyOnly then
+		CoreUi.setLobbyTouch(TouchHud.enabled())
+	elseif on then
+		pcall(function()
 			GuiService.TouchControlsEnabled = false
-		end
-	end)
+		end)
+	end
 end
 
 function TouchController.stop()
-	local wasTouch = gui ~= nil and gui.Enabled
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	local g = gui
+	local wasTouch = g ~= nil and g.Enabled
 	if wasTouch then
-		releaseAll()
-		resetToggles()
-		releaseStick()
-		if player.Character then
-			player:Move(Vector3.zero, true)
+		releaseMovement()
+	end
+	if lobbyOnly then
+		CoreUi.setLobbyTouch(false)
+		if g then
+			g:Destroy()
 		end
 	end
+	gui, root, stick, nub, lock = nil, nil, nil, nil, nil
 	InputController.clearTouchButtons(wasTouch)
+end
+
+local function trimLobbyControls(parent: Instance, keep: { [string]: boolean })
+	for _, child in parent:GetChildren() do
+		if child:IsA("GuiObject") then
+			local subtree = LOBBY_CONTENT[child.Name]
+			if not keep[child.Name] then
+				child:Destroy()
+			elseif subtree then
+				trimLobbyControls(child, subtree)
+			end
+		end
+	end
 end
 
 function TouchController.start()
 	local g = TouchHud.screen()
-	if not g then
+	if not g and not lobbyOnly then
 		local pg = player:WaitForChild("PlayerGui")
 		local found = pg:WaitForChild("Touch", 10)
 		g = if found and found:IsA("ScreenGui") then found else nil
@@ -703,6 +785,9 @@ function TouchController.start()
 	gui = g
 	local r = g:FindFirstChild("Root")
 	root = if r and r:IsA("Frame") then r else nil
+	if lobbyOnly and root then
+		trimLobbyControls(root, LOBBY_CONTENT.Root)
+	end
 	local s = TouchHud.find("Stick")
 	stick = if s and s:IsA("Frame") then s else nil
 	local n = s and s:FindFirstChild("Nub")
@@ -723,8 +808,8 @@ function TouchController.start()
 		end
 	end
 	applyCameraThrough()
-	SettingsApply.changed:Connect(applyCameraThrough)
-	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	connect(SettingsApply.changed, applyCameraThrough)
+	connect(UserInputService.InputBegan, function(input: InputObject, processed: boolean)
 		local gg = gui
 		if not gg or not gg.Enabled or not isPointer(input) or touching[input] then
 			return
@@ -738,7 +823,8 @@ function TouchController.start()
 		-- DOUBLE TAP TO FIRE: empty screen, right half, a menu didn't take it
 		local cam = Workspace.CurrentCamera
 		if
-			processed
+			lobbyOnly
+			or processed
 			or input.UserInputType ~= Enum.UserInputType.Touch
 			or SettingsApply.get("touchDoubleTap") ~= true
 			or not cam
@@ -757,16 +843,21 @@ function TouchController.start()
 			lastTapAt = now
 		end
 	end)
-	UserInputService.InputEnded:Connect(function(input: InputObject)
+	connect(UserInputService.InputEnded, function(input: InputObject)
 		local name = touching[input]
 		if name then
 			touching[input] = nil
 			local modSlot = MOD_SLOT[name]
-			if modSlot and ModController.isSmartTouchActive() then
+			if
+				modSlot
+				and ModController
+				and ModHudController
+				and ModController.isSmartTouchActive()
+			then
 				ModController.setSmartCancelHover(ModHudController.cancelHitTest(guiPoint(input)))
 			end
 			up(name)
-			if modSlot then
+			if modSlot and ModController then
 				ModController.onTouchModReleased(modSlot)
 			end
 		end
@@ -780,7 +871,11 @@ function TouchController.start()
 
 	-- A touch can end without an InputEnded (a notification pulled down, the
 	-- app sent to the background): let go of everything so nothing sticks.
-	UserInputService.WindowFocusReleased:Connect(function()
+	connect(UserInputService.WindowFocusReleased, function()
+		if lobbyOnly and gui and gui.Enabled then
+			releaseMovement()
+			return
+		end
 		releaseAll()
 		if stickInput then
 			releaseStick()
@@ -790,9 +885,15 @@ function TouchController.start()
 	-- The stick: touches that start in the zone (a button, so the camera skips them).
 	local zone = TouchHud.find("StickZone")
 	if zone then
-		zone.InputBegan:Connect(function(input: InputObject)
+		connect(zone.InputBegan, function(input: InputObject)
 			-- A tap on a button inside the zone (Sprint) is that button's, not the stick's.
-			if stickInput or not isPointer(input) or hitFor(input) then
+			if
+				not gui
+				or not gui.Enabled
+				or stickInput
+				or not isPointer(input)
+				or hitFor(input)
+			then
 				return
 			end
 			stickInput = input
@@ -800,10 +901,11 @@ function TouchController.start()
 			placeStick(origin, false)
 		end)
 	end
-	UserInputService.InputChanged:Connect(function(input: InputObject)
+	connect(UserInputService.InputChanged, function(input: InputObject)
 		local name = touching[input]
 		if
-			not name
+			not lobbyOnly
+			and not name
 			and RunService:IsStudio()
 			and input.UserInputType == Enum.UserInputType.MouseMovement
 		then
@@ -817,7 +919,13 @@ function TouchController.start()
 				end
 			end
 		end
-		if name and MOD_SLOT[name] and ModController.isSmartTouchActive() then
+		if
+			name
+			and MOD_SLOT[name]
+			and ModController
+			and ModHudController
+			and ModController.isSmartTouchActive()
+		then
 			ModController.setSmartCancelHover(ModHudController.cancelHitTest(guiPoint(input)))
 		end
 		local held = stickInput
@@ -849,13 +957,18 @@ function TouchController.start()
 		end
 	end
 
-	TouchHud.onLoadout(refreshAim)
-	refreshAim()
+	if not lobbyOnly then
+		TouchHud.onLoadout(refreshAim)
+		refreshAim()
+	end
 	task.spawn(function()
 		refreshSprintSetting()
+		if gui ~= g then
+			return
+		end
 		local values = player:FindFirstChild("Settings")
 		if values and values:IsA("StringValue") then
-			values.Changed:Connect(function()
+			connect(values.Changed, function()
 				refreshSprintSetting()
 				layout()
 			end)
@@ -864,20 +977,32 @@ function TouchController.start()
 	end)
 
 	RunService:BindToRenderStep("TouchControls", Enum.RenderPriority.Input.Value + 1, step)
-	player.CharacterAdded:Connect(function()
+	connect(player.CharacterAdded, function()
 		releaseAll()
 		resetToggles()
+		if lobbyOnly then
+			releaseStick()
+		end
 	end)
-	pcall(function() -- the range has no match state
-		MatchState.changed("Phase"):Connect(refresh)
-	end)
-	InputMode.changed:Connect(refresh) -- a real input change or FORCE CONTROLS
-	player:GetAttributeChangedSignal("GameSettingsOpen"):Connect(refresh)
+	if lobbyOnly then
+		for _, cover in LOBBY_COVERS do
+			connect(player:GetAttributeChangedSignal(cover), refresh)
+		end
+	else
+		pcall(function() -- the range has no match state
+			connect(MatchState.changed("Phase"), refresh)
+		end)
+	end
+	connect(InputMode.changed, refresh) -- a real input change or FORCE CONTROLS
+	connect(player:GetAttributeChangedSignal("GameSettingsOpen"), refresh)
+	if RunService:IsStudio() then
+		connect(Workspace:GetAttributeChangedSignal("ForceTouchUI"), refresh)
+	end
 	local camera = Workspace.CurrentCamera
 	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+		connect(camera:GetPropertyChangedSignal("ViewportSize"), layout)
 	end
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(layout)
+	connect(GuiService:GetPropertyChangedSignal("TopbarInset"), layout)
 	refreshVisible = refresh
 	refresh()
 	task.defer(function()
