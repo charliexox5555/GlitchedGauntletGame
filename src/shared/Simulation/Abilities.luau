@@ -54,6 +54,8 @@ type SlotNames = {
 	carryAt: string,
 	serial: string,
 	serialSeen: string,
+	grant: string,
+	grantSeen: string,
 }
 local NAMES: { SlotNames } = {}
 for slot = 1, Config.SLOTS do
@@ -71,6 +73,8 @@ for slot = 1, Config.SLOTS do
 		carryAt = p .. "CarryAt",
 		serial = p .. "Serial",
 		serialSeen = p .. "SerialSeen",
+		grant = p .. "Grant",
+		grantSeen = p .. "GrantSeen",
 	}
 end
 
@@ -193,6 +197,13 @@ function AbilitiesSim.stepCharacter(
 				end
 			end
 		end
+		-- Charges the server gave one at a time (ModService.giveCharge).
+		local grant = number(player, names.grant, 0)
+		local grantSeen = StateValues.get(character, names.grantSeen)
+		if not refill and typeof(grantSeen) == "number" and grant > grantSeen then
+			charges = math.min(charges + grant - grantSeen, max)
+		end
+		set(character, names.grantSeen, grant)
 		charges, rechargeAt = Charges.settle(charges, rechargeAt, max, cooldown, now)
 
 		-- Frozen (StatusStunned, published by the server's StatusService): no casts.

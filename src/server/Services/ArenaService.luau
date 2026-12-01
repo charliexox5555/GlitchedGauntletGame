@@ -9,8 +9,9 @@
 -- empty seats and give one up (on its next death, never mid-fight) for each person who joins.
 --
 -- MatchState: Mode "arena"; Phase "Live" in a match, "Intermission" between two, "Waiting" with nobody here; EndsAt the
--- match's end (or the intermission's); `Arena` the rest. Per player: ArenaOwed (picks owed), ArenaPick (the open pick's
--- number, 0 none), ArenaPower1 to 3 (kills so far towards a used-up power). Remote `Arena`: "Ready" | "Sync" | "Leave" | "Vote" (client -> server); "Table" | "Down" (server ->
+-- match's end (or the intermission's); `Arena` the rest. Between two matches everybody is in the lobby, where the next
+-- map is voted on (LobbyServer ArenaVoteService); the bots stay here. Per player: ArenaOwed (picks owed), ArenaPick (the open pick's
+-- number, 0 none), ArenaPower1 to 3 (kills so far towards a power's next charge). Remote `Arena`: "Ready" | "Sync" | "Leave" | "Respawn" (client -> server); "Table" | "Down" (server ->
 -- its players). Picks themselves are DraftService's (`DraftPick` / `DraftOffer`).
 
 local Context = require(script.Parent.Parent.Context) -- this match (MatchKit/Context)
@@ -29,6 +30,7 @@ local Health = require(ReplicatedStorage.Shared.Health)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local MatchState = require(script.Parent.Parent.MatchState)
+local Mods = require(ReplicatedStorage.Shared.Mods)
 local ModsConfig = require(ReplicatedStorage.Shared.Config.Mods)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
@@ -53,6 +55,12 @@ local PlayerDataService = require(
 		:WaitForChild("Services")
 		:WaitForChild("PlayerDataService") :: ModuleScript
 ) :: any
+local ArenaVoteService = require(
+	game:GetService("ServerScriptService")
+		:WaitForChild("LobbyServer")
+		:WaitForChild("Services")
+		:WaitForChild("ArenaVoteService") :: ModuleScript
+) :: any
 local Net = Context.net
 
 local ArenaService = {}
@@ -74,7 +82,7 @@ type Fighter = {
 	reachedAt: number,
 	deaths: number,
 	assists: number,
-	powerKills: { number }, -- per slot: kills this life since its power was used up
+	powerKills: { number }, -- per slot: kills this life towards its power's next charge
 	lost: number, -- kills this death cost
 	gunKills: { [string]: number }, -- weapon id -> kills with it (the cutscene's gun)
 	taken: number, -- picks taken this match
@@ -85,6 +93,7 @@ type Fighter = {
 	hurtBy: { [string]: number },
 	shieldUntil: number,
 	owedNow: boolean, -- this death gives a pick
+	sooner: boolean, -- they asked to be back before the full wait
 	credited: boolean, -- this life's end was somebody's elimination
 	retiring: boolean, -- a bot that leaves on its next death
 	ready: boolean, -- their screens are up
@@ -96,7 +105,7 @@ type Fighter = {
 	upAt: number, -- os.clock() of this life's start
 }
 
-local ACTIONS = { Ready = true, Sync = true, Leave = true, Vote = true }
+local ACTIONS = { Ready = true, Sync = true, Leave = true, Respawn = true }
 local BODY_WAIT = 2 -- seconds a fresh body may take to be prepared
 local STREAM_WAIT = 6
 
@@ -120,7 +129,6 @@ local stage = 0
 local part: string? = nil -- of the intermission: "results" | "vote" | "load"
 local partEnds = 0
 local results: { any } = {}
-local votes: { [Player]: string } = {}
 
 local dirty = false
 local sentAt = 0
@@ -257,15 +265,6 @@ local function publish()
 		part = part,
 		partEnds = partEnds,
 		results = if part then results else nil,
-		options = if part == "vote"
-			then (function()
-				local ids = {}
-				for _, m in Config.MAPS do
-					table.insert(ids, m.id)
-				end
-				return ids
-			end)()
-			else nil,
 	})
 end
 
@@ -401,7 +400,8 @@ local function dropShield(f: Fighter)
 	end
 end
 
--- A kill (or, for a level 3 power, an assist): each power that is used up is that much nearer to coming back.
+-- A kill (or, for a level 3 power, an assist): each power with a charge missing is that much nearer to its next one
+-- (Config POWER_KILLS; powers that recharge by time are left to their own clock).
 local function chargePowers(f: Fighter, assist: boolean)
 	local rowsNow = if f.bot
 		then (if f.body then BotService.modsOf(f.body) else {})
@@ -409,16 +409,20 @@ local function chargePowers(f: Fighter, assist: boolean)
 		else {}
 	for slot = 1, ModsConfig.SLOTS do
 		local row = rowsNow[slot] :: any
-		if not row or not row.id or row.charges >= 1 then
+		local stats = row and row.id and Mods.stats(row.id, row.level)
+		local need = if stats
+			then ArenaRules.killsFor(row.id, row.level, stats.cooldown, Config.POWER_KILLS :: any)
+			else nil
+		if not stats or not need or row.charges >= stats.charges then
 			f.powerKills[slot] = 0
-		elseif not assist or ArenaRules.levelOf(row.level) >= Config.POWER_ASSIST_FROM then
+		elseif not assist or ArenaRules.levelOf(row.level) >= Config.POWER_KILLS.assistFrom then
 			f.powerKills[slot] += 1
-			if f.powerKills[slot] >= ArenaRules.killsFor(row.level, Config.POWER_KILLS) then
+			if f.powerKills[slot] >= need then
 				f.powerKills[slot] = 0
 				if f.bot then
-					BotService.refillSlot(f.bot, slot)
+					BotService.giveCharge(f.bot, slot)
 				elseif f.player then
-					ModService.refillSlot(f.player, slot)
+					ModService.giveCharge(f.player, slot)
 				end
 			end
 		end
@@ -692,9 +696,11 @@ local function comeBack(f: Fighter, life: number)
 		end
 		runPick(f, life)
 	end
-	local left = wait - (os.clock() - downAt)
-	if left > 0 then
-		task.wait(left)
+	while current(f, life) and os.clock() - downAt < wait do
+		if f.sooner and os.clock() - downAt >= Config.RESPAWN_EARLY then
+			break
+		end
+		task.wait(Config.POLL / 2)
 	end
 	if current(f, life) and live then
 		spawnFighter(f, life)
@@ -715,6 +721,7 @@ local function onDowned(humanoid: Humanoid)
 	f.deaths += 1
 	f.lost = 0
 	f.owedNow = ArenaRules.owed(stage, f.taken) > 0
+	f.sooner = false
 	f.credited = false
 	dirty = true
 	if f.player then
@@ -860,6 +867,7 @@ local function newFighter(id: string, key: any, name: string): Fighter
 		hurtBy = {},
 		shieldUntil = 0,
 		owedNow = false,
+		sooner = false,
 		credited = false,
 		retiring = false,
 		ready = false,
@@ -1041,7 +1049,6 @@ end
 
 local function onLeave(player: Player)
 	limiter:forget(player)
-	votes[player] = nil
 	local f = fighters["p" .. player.UserId]
 	if not f or f.player ~= player then
 		return
@@ -1069,7 +1076,9 @@ local function onLeave(player: Player)
 	-- kept for this match: their powers and score, and what they are owed meanwhile
 	kept[player.UserId] = f
 	DraftService.move(player, seatName(player.UserId))
-	balanceBots()
+	if part ~= "results" and part ~= "vote" then -- (between two matches the bots stay as they are)
+		balanceBots()
+	end
 	if people() == 0 then
 		BotService.setFighting(false) -- nobody to fight for: the clock runs, the bots stand still
 	end
@@ -1101,7 +1110,7 @@ local function onBodyReady(player: Player, body: unknown, at: unknown)
 	body:SetAttribute("BodySeen", true)
 end
 
-local function onRequest(player: Player, actionArg: unknown, arg: unknown)
+local function onRequest(player: Player, actionArg: unknown)
 	if not limiter:allow(player, "Arena") then
 		return
 	end
@@ -1113,19 +1122,14 @@ local function onRequest(player: Player, actionArg: unknown, arg: unknown)
 	if action == "Ready" then
 		f.ready = true
 		sendTable(player)
+	elseif action == "Respawn" then
+		f.sooner = f.state == "down"
 	elseif action == "Sync" then
 		sendTable(player)
 	elseif action == "Leave" then
 		local home = Context.sendHome
 		if home then
 			home(player)
-		end
-	elseif action == "Vote" and part == "vote" then
-		local id = Validate.string(arg, 32)
-		for _, m in Config.MAPS do
-			if m.id == id then
-				votes[player] = m.id
-			end
 		end
 	end
 end
@@ -1219,7 +1223,6 @@ local function prepare(nextMap: Config.MapEntry): boolean
 	end
 	BotService.setPatrol(arena, points)
 	table.clear(kept)
-	table.clear(votes)
 	for _, f in fighters do
 		if f.player then
 			ModService.clearRound(f.player)
@@ -1313,18 +1316,48 @@ local function waitOut(seconds: number)
 	end
 end
 
-local function winner(): Config.MapEntry
-	local counts: { [string]: number } = {}
-	for _, id in votes do
-		counts[id] = (counts[id] or 0) + 1
-	end
-	local best, most = Config.MAPS[1], -1
+local function mapOf(id: string?): Config.MapEntry
 	for _, m in Config.MAPS do
-		if (counts[m.id] or 0) > most then
-			best, most = m, counts[m.id] or 0
+		if m.id == id then
+			return m
 		end
 	end
-	return best
+	return Config.MAPS[rng:NextInteger(1, #Config.MAPS)]
+end
+
+local function firstMap(): Config.MapEntry
+	local test = if RunService:IsStudio() then workspace:GetAttribute(Config.MAP_ATTRIBUTE) else nil
+	return mapOf(if typeof(test) == "string" then test else nil)
+end
+
+-- What the vote is between: never the map just played.
+local function ballot(): { string }
+	local ids: { string } = {}
+	for _, m in Config.MAPS do
+		if m ~= map then
+			table.insert(ids, rng:NextInteger(1, #ids + 1), m.id)
+		end
+	end
+	while #ids > Config.VOTE_MAPS do
+		table.remove(ids)
+	end
+	return if #ids > 0 then ids else { map.id }
+end
+
+-- The bots vote like anybody else, over the vote's length.
+local function botVotes(options: { string }, seconds: number)
+	local B = Config.BOT_VOTE
+	for _, f in fighters do
+		local info = if f.bot then BotService.infoOf(f.bot) else nil
+		if info and info.portraitUserId and rng:NextNumber() < B.chance then
+			local id, pick = f.id, options[rng:NextInteger(1, #options)]
+			task.delay(seconds * rng:NextNumber(B.from, B.to), function()
+				if Context.alive and fighters[id] then
+					ArenaVoteService.cast(id, info.portraitUserId, pick)
+				end
+			end)
+		end
+	end
 end
 
 -- The top three's bodies on every screen here, wherever they stand (the cutscene copies them: Util/WinCutscene).
@@ -1347,7 +1380,8 @@ local function showWinners()
 	end
 end
 
--- Between two matches: the top three and your own line, the next map's vote, then it loads behind the first cards.
+-- Between two matches: the top three and your own line; then everybody is in the lobby for the next map's vote; then
+-- whoever is going comes in again, with the first cards.
 local function intermission(): boolean
 	local I = Config.INTERMISSION
 	live = false
@@ -1363,27 +1397,34 @@ local function intermission(): boolean
 		end
 	end
 	BotService.setFighting(false)
-	setPhase(Config.PHASE_BREAK :: any, I.results + I.vote + I.load)
+	setPhase(Config.PHASE_BREAK :: any, I.results)
 	showWinners()
+	ArenaVoteService.begin()
 	setPart("results", I.results)
 	sendTable()
 	waitOut(I.results)
-	-- the bodies go: the rest stands over the arena seen from above
-	for _, f in fighters do
+	local options = ballot()
+	ArenaVoteService.open(matchNo, options, I.vote)
+	setPart("vote", I.vote)
+	local home = Context.sendHome
+	for _, f in list() do
 		local player = f.player
-		local body = player and player.Character
-		if player and body then
-			player.Character = nil
-			body:Destroy()
+		if player and home then
+			ArenaVoteService.join(player)
+			home(player)
 		end
 		f.body = nil
 	end
-	setPart("vote", I.vote)
+	botVotes(options, I.vote)
 	waitOut(I.vote)
-	if people() == 0 then
+	local picked = ArenaVoteService.close()
+	if not ArenaVoteService.anyGoing() then
+		ArenaVoteService.finish(false)
 		return false
 	end
-	if not prepare(winner()) then
+	local revealed = os.clock() + I.reveal
+	if not prepare(mapOf(picked)) then
+		ArenaVoteService.finish(false)
 		return false
 	end
 	for _, f in list() do
@@ -1391,16 +1432,16 @@ local function intermission(): boolean
 			removeBot(f)
 		end
 	end
-	setBotLevel()
-	balanceBots(true)
 	task.spawn(BotService.spreadLooks)
+	waitOut(revealed - os.clock())
+	setPhase(Config.PHASE_BREAK :: any, I.load)
 	setPart("load", I.load)
 	for _, f in list() do
 		enter(f)
 	end
-	sendTable()
+	ArenaVoteService.finish(true)
 	waitOut(I.load)
-	return true
+	return people() > 0
 end
 
 local function clearOut()
@@ -1427,6 +1468,9 @@ local function clearOut()
 			end
 		end
 	end
+	if ArenaVoteService.between() then -- (after an error in the middle of one)
+		ArenaVoteService.finish(false)
+	end
 	live = false
 	part = nil
 	results = {}
@@ -1451,7 +1495,7 @@ local function loop()
 		if not Context.alive then
 			return
 		end
-		if prepare(Config.MAPS[1]) then
+		if prepare(firstMap()) then
 			setBotLevel()
 			balanceBots(true)
 			for _, f in list() do

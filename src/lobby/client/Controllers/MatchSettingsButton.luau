@@ -112,7 +112,7 @@ function MatchSettingsButton.start()
 		for _, name in { "Leave", "Settings" } do
 			local button = bar:FindFirstChild(name)
 			if button and button:IsA("GuiButton") then
-				button.Visible = name ~= "Leave" or inRange or arena
+				button.Visible = name ~= "Leave" or inRange or (arena and mobile) -- (desktop: ArenaHudController)
 				if button.Visible then
 					count += 1
 				end

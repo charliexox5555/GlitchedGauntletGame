@@ -40,7 +40,7 @@ local names = {
 	"ModResetSeen",
 }
 for slot = 1, Config.SLOTS do
-	for _, suffix in { "In", "CastAt", "Key", "SerialSeen", "Charges", "RechargeAt" } do
+	for _, suffix in { "In", "CastAt", "Key", "SerialSeen", "GrantSeen", "Charges", "RechargeAt" } do
 		table.insert(names, "Mod" .. slot .. suffix)
 	end
 end

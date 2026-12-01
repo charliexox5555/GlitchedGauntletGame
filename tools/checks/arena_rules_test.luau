@@ -47,9 +47,18 @@ eq(R.leader(ranked), "b", "crown")
 eq(R.leader(R.ranked({ row("a", 0, 0, 1) })), nil, "no crown on nothing")
 eq(R.lose(3, 1), 2, "a fall or a knife takes one")
 eq(R.lose(0, 1), 0, "never below none")
-eq(R.killsFor("L1", C.POWER_KILLS), 2, "level 1 power: two kills")
-eq(R.killsFor("A2", C.POWER_KILLS), 1, "level 2: one")
-eq(R.killsFor("G3", C.POWER_KILLS), 1, "level 3: one")
+local PK = C.POWER_KILLS :: any
+eq(R.killsFor("Dash", "L1", 0, PK), 1, "Dash: one kill")
+eq(R.killsFor("Dash", "A3", 0, PK), 1, "never below one")
+eq(R.killsFor("Molly", "L1", 0, PK), 2, "Molly: two")
+eq(R.killsFor("Molly", "B3", 0, PK), 1, "level 3: one fewer")
+eq(R.killsFor("Molly", "A2", 15, PK), nil, "a Recharge upgrade: by time only")
+eq(R.killsFor("Roller", "A2", 0, PK), 3, "Roller: three")
+eq(R.killsFor("Unknown", "L1", 0, PK), 2, "default")
+local Mods = require(game:GetService("ReplicatedStorage").Shared.Config.Mods) :: any
+for id in C.POWER_KILLS.of do
+	assert(Mods.mods == nil or Mods.mods[id] ~= nil, id .. " is a power")
+end
 eq(R.multiName(1, C.MULTI.names), "", "one kill has no name")
 eq(R.multiName(2, C.MULTI.names), "DOUBLE", "two")
 eq(R.multiName(9, C.MULTI.names), "RAMPAGE", "many")

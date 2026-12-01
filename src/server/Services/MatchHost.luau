@@ -749,6 +749,9 @@ function MatchHost.stopArena()
 	local entry = arenaEntry()
 	if entry then
 		teardown(entry)
+		local lobby = ServerScriptService:WaitForChild("LobbyServer"):WaitForChild("Services")
+		local vote = require(lobby:WaitForChild("ArenaVoteService") :: ModuleScript) :: any
+		vote.finish(false) -- (stopped in the middle of one)
 	end
 end
 

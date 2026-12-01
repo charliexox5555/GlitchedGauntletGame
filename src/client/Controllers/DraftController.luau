@@ -212,9 +212,14 @@ local function statLine(id: string, from: string, to: string): string
 	return table.concat(lines, " · ")
 end
 
--- The arena: how a used-up power at `level` comes back.
-local function backAfter(level: string): string
-	local n = ArenaRules.killsFor(level, ArenaConfig.POWER_KILLS)
+-- The arena: how a used-up power at `level` comes back (kills, or "BACK EVERY 15 S" for one on a clock).
+local function backAfter(id: string, level: string): string
+	local stats = Mods.stats(id, level)
+	local cooldown = if stats then (stats :: any).cooldown or 0 else 0
+	local n = ArenaRules.killsFor(id, level, cooldown, ArenaConfig.POWER_KILLS :: any)
+	if not n then
+		return string.format("BACK EVERY %s S", number(cooldown))
+	end
 	return string.format("BACK AFTER %d KILL%s", n, if n == 1 then "" else "S")
 end
 
@@ -225,7 +230,7 @@ local function chargesText(id: string, solo: boolean?): string
 	end
 	local charges = (stats :: any).charges or 1
 	local cooldown = (stats :: any).cooldown or 0
-	if cooldown > 0 then
+	if cooldown > 0 and not solo then
 		return string.format(
 			"%d CHARGE%s  ·  %s S COOLDOWN",
 			charges,
@@ -238,7 +243,7 @@ local function chargesText(id: string, solo: boolean?): string
 			"%d USE%s  ·  %s",
 			charges,
 			if charges == 1 then "" else "S",
-			backAfter("L1")
+			backAfter(id, "L1")
 		)
 	end
 	return string.format("%d PER ROUND", charges)
@@ -582,14 +587,12 @@ local function screenView(o: MatchState.DraftOffer): DraftScreen.View
 					local path = string.sub(c.level, 1, 1)
 					local glitch = path == "G"
 					local stat = statLine(c.id, level, c.level)
-					if
-						o.solo
-						and ArenaRules.killsFor(c.level, ArenaConfig.POWER_KILLS)
-							< ArenaRules.killsFor(level, ArenaConfig.POWER_KILLS)
-					then
-						stat = if stat == ""
-							then backAfter(c.level)
-							else stat .. " · " .. backAfter(c.level)
+					local back = backAfter(c.id, c.level)
+					if o.solo and back ~= backAfter(c.id, level) then
+						-- (statLine's own words for a new clock say the same thing)
+						if not string.find(stat, "RECHARGE", 1, true) then
+							stat = if stat == "" then back else stat .. " · " .. back
+						end
 					end
 					table.insert(paths, {
 						key = c.key,

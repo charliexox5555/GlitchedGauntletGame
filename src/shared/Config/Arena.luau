@@ -52,11 +52,139 @@ local BIG_ARENA: MapEntry = {
 	view = { from = Vector3.new(0, 62, 128), to = Vector3.zero },
 }
 
+local DOCKYARD: MapEntry = {
+	id = "Dockyard",
+	name = "Dockyard",
+	-- 2026-11-30: clear floor spots furthest from each other, a path from every one to the rest
+	spawns = {
+		Vector3.new(1, 0, 106),
+		Vector3.new(-94, 0, -109),
+		Vector3.new(91, 0, -64),
+		Vector3.new(-94, 0, 21),
+		Vector3.new(91, 0, 46),
+		Vector3.new(-14, 0, -44),
+		Vector3.new(-89, 0, 106),
+		Vector3.new(16, 0, 31),
+		Vector3.new(26, 0, -109),
+		Vector3.new(-84, 0, -44),
+		Vector3.new(66, 0, 106),
+		Vector3.new(-44, 0, 61),
+		Vector3.new(66, 0, -9),
+		Vector3.new(-34, 0, -104),
+		Vector3.new(-34, 0, 6),
+		Vector3.new(36, 0, -59),
+	},
+	patrol = {
+		Vector3.new(1, 0, 106),
+		Vector3.new(-94, 0, -109),
+		Vector3.new(-34, 0, 6),
+		Vector3.new(16, 0, 31),
+		Vector3.new(-14, 0, -44),
+		Vector3.new(91, 0, -64),
+		Vector3.new(-94, 0, 21),
+		Vector3.new(91, 0, 46),
+		Vector3.new(-89, 0, 106),
+		Vector3.new(26, 0, -109),
+		Vector3.new(-84, 0, -44),
+		Vector3.new(66, 0, 106),
+		Vector3.new(-44, 0, 61),
+		Vector3.new(66, 0, -9),
+		Vector3.new(-34, 0, -104),
+		Vector3.new(36, 0, -59),
+	},
+	view = { from = Vector3.new(0, 66, 150), to = Vector3.zero },
+}
+
+local CANYON: MapEntry = {
+	id = "CanyonOutpost",
+	name = "Canyon",
+	-- 2026-11-30: clear floor spots furthest from each other, a path from every one to the rest
+	spawns = {
+		Vector3.new(0, 0, 84),
+		Vector3.new(-64, 0, -90),
+		Vector3.new(60, 0, -40),
+		Vector3.new(-59, 0, 9),
+		Vector3.new(60, 0, 39),
+		Vector3.new(10, 0, -90),
+		Vector3.new(5, 0, 0),
+		Vector3.new(-64, 0, 74),
+		Vector3.new(-34, 0, -35),
+		Vector3.new(50, 0, 89),
+		Vector3.new(60, 0, -90),
+		Vector3.new(10, 0, -45),
+		Vector3.new(10, 0, 44),
+		Vector3.new(45, 0, 0),
+		Vector3.new(-29, 0, -75),
+	},
+	patrol = {
+		Vector3.new(0, 0, 84),
+		Vector3.new(-64, 0, -90),
+		Vector3.new(5, 0, 0),
+		Vector3.new(10, 0, 44),
+		Vector3.new(10, 0, -45),
+		Vector3.new(60, 0, -40),
+		Vector3.new(-59, 0, 9),
+		Vector3.new(60, 0, 39),
+		Vector3.new(10, 0, -90),
+		Vector3.new(-64, 0, 74),
+		Vector3.new(-34, 0, -35),
+		Vector3.new(50, 0, 89),
+		Vector3.new(60, 0, -90),
+		Vector3.new(45, 0, 0),
+		Vector3.new(-29, 0, -75),
+	},
+	view = { from = Vector3.new(0, 58, 112), to = Vector3.zero },
+}
+
+local FOUNDRY: MapEntry = {
+	id = "Foundry4",
+	name = "Foundry",
+	-- 2026-11-30: clear floor spots furthest from each other, a path from every one to the rest
+	spawns = {
+		Vector3.new(1, 0, 85),
+		Vector3.new(-69, 0, -90),
+		Vector3.new(66, 0, -60),
+		Vector3.new(-69, 0, 20),
+		Vector3.new(66, 0, 30),
+		Vector3.new(-4, 0, -25),
+		Vector3.new(-69, 0, 90),
+		Vector3.new(6, 0, -90),
+		Vector3.new(61, 0, 90),
+		Vector3.new(-64, 0, -35),
+		Vector3.new(6, 0, 30),
+		Vector3.new(46, 0, -15),
+		Vector3.new(-39, 0, 55),
+		Vector3.new(-34, 0, -65),
+		Vector3.new(-29, 0, 10),
+		Vector3.new(31, 0, 60),
+	},
+	patrol = {
+		Vector3.new(1, 0, 85),
+		Vector3.new(-69, 0, -90),
+		Vector3.new(-29, 0, 10),
+		Vector3.new(6, 0, 30),
+		Vector3.new(-4, 0, -25),
+		Vector3.new(66, 0, -60),
+		Vector3.new(-69, 0, 20),
+		Vector3.new(66, 0, 30),
+		Vector3.new(-69, 0, 90),
+		Vector3.new(6, 0, -90),
+		Vector3.new(61, 0, 90),
+		Vector3.new(-64, 0, -35),
+		Vector3.new(46, 0, -15),
+		Vector3.new(-39, 0, 55),
+		Vector3.new(-34, 0, -65),
+		Vector3.new(31, 0, 60),
+	},
+	view = { from = Vector3.new(0, 48, 108), to = Vector3.zero },
+}
+
 return table.freeze({
 	TEST_ATTRIBUTE = "ArenaTest", -- Workspace, Studio only
 	NO_IDLE_ATTRIBUTE = "ArenaNoIdle", -- Workspace, Studio only: nobody is sent home for standing still
 	FIGHTERS_ATTRIBUTE = "ArenaFighters", -- Workspace, Studio only: fill to this many instead (load tests)
 	STAGE_ATTRIBUTE = "ArenaStageTime", -- Workspace, Studio only: seconds a stage lasts
+	MAP_ATTRIBUTE = "ArenaMap", -- Workspace, Studio only: the first match's map (a map id)
 	ID = "arena", -- its match id (PlayZone MatchId, ReplicatedStorage.Matches)
 	MODE = "arena", -- MatchState "Mode"
 	PHASE_BREAK = "Intermission", -- MatchState "Phase" between two matches ("Live" in one, "Waiting" with nobody here)
@@ -72,10 +200,32 @@ return table.freeze({
 	FALL_COST = 1, -- kills you lose for falling off the map
 	KNIFE_COST = 1, -- kills you lose for being killed with a knife (owner 2026-11-30)
 
-	-- A power that has been used up comes back for kills in the same life: this many at level 1, 2, 3 (so an upgrade
-	-- also brings it back sooner). A respawn fills everything anyway. From `assistFrom` on, an assist counts as a kill.
-	POWER_KILLS = table.freeze({ 2, 1, 1 }),
-	POWER_ASSIST_FROM = 3,
+	-- How a used power comes back in the same life (owner 2026-11-30: not everything by kills, and not all the same):
+	-- a power whose level has a cooldown (Recon, Recall, every "Recharge" upgrade) comes back by time, as in a duel, and
+	-- kills do nothing for it. Any other: one charge for each `of` kills, less `levelOff` at level 1, 2, 3, at least 1.
+	-- A respawn fills everything. From `assistFrom` on, an assist counts as a kill.
+	POWER_KILLS = table.freeze({
+		default = 2,
+		levelOff = table.freeze({ 0, 0, 1 }),
+		assistFrom = 3,
+		of = table.freeze({
+			-- moves and cover: one kill
+			Dash = 1,
+			Updraft = 1,
+			Flash = 1,
+			Smoke = 1,
+			-- damage, area and healing: two
+			Molly = 2,
+			Firewall = 2,
+			Frost = 2,
+			ShockDart = 2,
+			HealOrb = 2,
+			Stim = 2,
+			-- nearly a kill by itself: three
+			Roller = 3,
+			ElectricShock = 3,
+		}),
+	}),
 	-- Magazines a kill puts into the reserve of the gun that made it (a knife or a power: the primary), never past a full
 	-- reserve. The magazine in the gun is left as it is (owner 2026-11-30).
 	KILL_AMMO_MAGS = 1,
@@ -88,6 +238,8 @@ return table.freeze({
 	STREAK = table.freeze({ 5, 10, 15 }), -- kills in one life worth saying
 
 	RESPAWN = 3,
+	RESPAWN_EARLY = 1.2, -- ...or this soon for whoever asks (RESPAWN on the eliminated card)
+	LEAVE_HOLD = 0.5, -- seconds the LOBBY key is held
 	PICK_DELAY = 0.9, -- seconds of the death camera before the cards open
 	PICK_TIME = 8,
 	SHIELD_TIME = 1.5, -- nothing hurts a fresh body for this long, or until it shoots or uses a power
@@ -120,8 +272,12 @@ return table.freeze({
 		checks = 6, -- the best spots by distance whose sight lines are checked
 	}),
 
-	-- The winners' cutscene and the results over its last pose, the next map's vote, the next match's first cards.
-	INTERMISSION = table.freeze({ results = 14, vote = 6, load = 9 }),
+	-- The winners' cutscene and the results over its last pose; then everybody is in the lobby for the next map's vote
+	-- (Lobby ArenaVoteService) and its answer; then the next match's first cards.
+	INTERMISSION = table.freeze({ results = 12, vote = 12, reveal = 2.5, load = 10 }),
+	VOTE_MAPS = 3, -- on the ballot (never the one just played)
+	VOTE_FACES = 6, -- voters shown on one map's card
+	BOT_VOTE = table.freeze({ chance = 0.85, from = 0.12, to = 0.8 }), -- share of the vote a bot's comes in
 
 	TABLE_EVERY = 0.3, -- seconds between two table sends, at most
 	POLL = 0.1,
@@ -132,7 +288,8 @@ return table.freeze({
 		Arena = { 4, 8 },
 		BodyReady = { 4, 8 },
 		ArenaTravel = { 1, 2 },
+		ArenaVote = { 1.5, 4 },
 	}) :: { [string]: { number } },
 
-	MAPS = table.freeze({ BIG_ARENA }) :: { MapEntry },
+	MAPS = table.freeze({ BIG_ARENA, DOCKYARD, CANYON, FOUNDRY }) :: { MapEntry },
 })

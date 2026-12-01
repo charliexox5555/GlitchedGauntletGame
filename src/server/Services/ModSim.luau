@@ -50,12 +50,28 @@ local MAX_FIELDS = 6
 -- The server's own count of each slot's charges (Simulation/Abilities keeps
 -- the client's). Kept per player, not per character: a new life keeps what
 -- the last one had left this round, as there.
-type Shadow = { key: string, charges: number, rechargeAt: number, reset: number, serial: number }
+type Shadow = {
+	key: string,
+	charges: number,
+	rechargeAt: number,
+	reset: number,
+	serial: number,
+	grant: number, -- of the slot's Grant number, already counted (ModService.giveCharge)
+}
 local shadows: { [Player]: { [number]: Shadow } } = {}
 
 local function number(inst: Instance, name: string): number
 	local v = StateValues.get(inst, name)
 	return if typeof(v) == "number" then v else 0
+end
+
+-- Charges given one at a time since the last look (Simulation/Abilities does the same).
+local function takeGrants(player: Player, slot: number, shadow: Shadow, max: number)
+	local grant = number(player, "Mod" .. slot .. "Grant")
+	if grant > shadow.grant then
+		shadow.charges = math.min(shadow.charges + grant - shadow.grant, max)
+	end
+	shadow.grant = grant
 end
 
 -- Pays one charge of `slot` from the server's count. False: none left.
@@ -81,9 +97,17 @@ local function spend(
 	local shadow = bySlot[slot]
 	-- Another Mod or level in the slot, a round refill, a re-slot: full again.
 	if not shadow or shadow.key ~= key or shadow.reset ~= reset or shadow.serial ~= serial then
-		shadow = { key = key, charges = max, rechargeAt = now, reset = reset, serial = serial }
+		shadow = {
+			key = key,
+			charges = max,
+			rechargeAt = now,
+			reset = reset,
+			serial = serial,
+			grant = number(player, "Mod" .. slot .. "Grant"),
+		}
 		bySlot[slot] = shadow
 	end
+	takeGrants(player, slot, shadow, max)
 	local had = shadow.charges
 	local dueAt = shadow.rechargeAt
 	local charges, rechargeAt =
@@ -113,6 +137,11 @@ function ModSim.left(player: Player, slot: number, key: string): number?
 		or shadow.serial ~= number(player, "Mod" .. slot .. "Serial")
 	then
 		return nil
+	end
+	local id, level = string.match(key, "^(.+):(.+)$")
+	local stats = if id and level then Mods.stats(id, level) else nil
+	if stats then
+		takeGrants(player, slot, shadow, stats.charges)
 	end
 	return shadow.charges
 end

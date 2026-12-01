@@ -1,10 +1,11 @@
 --!strict
 -- What your own kills feel like in the arena, on top of the kill pop and the rising kill tone every match has
 -- (Controllers/KillFeedController, Util/KillFeed): the body bursts into shards, gold pieces fly back to you (while a
--- used-up power is coming back for kills), the screen's edges flash, kills close together get their word and a higher
--- chime, taking the leader down its own, and the lead changing hands a strip under the top bar.
+-- used-up power is coming back for kills), and Util/ArenaCombo does the screen: sparks, the skull to your card, the run's
+-- flame, the words. The lead changing hands is a strip under the top bar.
 -- Screen: UI.Match.ArenaKill (tools/studio/BuildArenaUi.luau). No hit-stop, no camera turn (Style Bible).
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,6 +24,7 @@ local Weapons = require(ReplicatedStorage.Shared.Config.Weapons)
 
 local ModController = require(script.Parent.Parent.Controllers.ModController)
 local ArenaArt = require(script.Parent.ArenaArt)
+local ArenaCombo = require(script.Parent.ArenaCombo)
 local ArenaState = require(script.Parent.ArenaState)
 local UiSound = require(script.Parent.UiSound)
 local WaitGui = require(script.Parent.WaitGui)
@@ -43,21 +45,12 @@ local SHARD_SPEED = { 16, 34 }
 local GRAVITY = 70
 local PIECES = 6 -- the gold pieces that fly back
 local PIECE_TIME = { 0.38, 0.62 }
-local EDGE_FADE = 0.45
-local WORD_HOLD = 1.15
 local LEAD_HOLD = 1.8
 local REDUCED_SHARDS = 5
 local MEDAL: { [string]: string } =
 	{ DOUBLE = "Double", TRIPLE = "Triple", QUAD = "Quad", RAMPAGE = "Rampage" }
 
 type Screen = {
-	edges: { Frame },
-	word: CanvasGroup,
-	wordPop: UIScale,
-	wordLabel: TextLabel,
-	slashes: { ImageLabel },
-	medal: ImageLabel,
-	medalPop: UIScale,
 	lead: CanvasGroup,
 	leadPop: UIScale,
 	leadLabel: TextLabel,
@@ -66,8 +59,14 @@ type Screen = {
 }
 
 local screen: Screen? = nil
-local wordToken, leadToken = 0, 0
+-- the words of two, three, four and five kills together
+local COLORS = { WHITE, Color3.fromHex("3FE0F2"), GOLD, Color3.fromHex("FF9A4D"), CORAL }
+local leadToken = 0
 local lifeKills, chain, lastKill = 0, 0, -math.huge
+local card: () -> GuiObject? = function()
+	return nil
+end
+local landed: () -> () = function() end
 
 -- The world ----------------------------------------------------------------------------------
 
@@ -199,7 +198,7 @@ local function ring(at: Vector3, color: Color3)
 		TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 		{ ImageTransparency = 1 }
 	):Play()
-	task.delay(0.45, holder.Destroy, holder)
+	Debris:AddItem(holder, 0.5) -- (leaving right now would end a delayed thread)
 end
 
 local function burst(at: Vector3, color: Color3, charging: boolean)
@@ -247,65 +246,6 @@ local function burst(at: Vector3, color: Color3, charging: boolean)
 end
 
 -- The screen -----------------------------------------------------------------------------------
-
-local function flashEdges(color: Color3, peak: number)
-	local s = screen
-	if not s then
-		return
-	end
-	for _, edge in s.edges do
-		edge.BackgroundColor3 = color
-		edge.BackgroundTransparency = 1 - peak
-		tween(edge, EDGE_FADE, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-	end
-end
-
--- The word slams in over the kill pop, the slashes run out from it, and it goes.
-local function showWord(text: string, color: Color3, big: boolean, medal: string)
-	local s = screen
-	if not s then
-		return
-	end
-	wordToken += 1
-	local token = wordToken
-	-- its medal, once the pictures are in
-	if ArenaArt.set(s.medal, medal) then
-		s.medal.ImageTransparency = 0
-		s.medal.Rotation = -14
-		s.medalPop.Scale = 2
-		tween(s.medal, 0.3, { Rotation = 0 }, Enum.EasingStyle.Back)
-		tween(s.medalPop, 0.14, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	end
-	s.wordLabel.Text = text
-	s.wordLabel.TextColor3 = color
-	s.word.Visible = true
-	s.word.GroupTransparency = 0
-	s.wordPop.Scale = if big then 1.75 else 1.45
-	tween(s.wordPop, 0.09, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	for _, slash in s.slashes do
-		slash.ImageColor3 = color
-		slash.Size = UDim2.fromOffset(8, 18)
-		tween(slash, 0.34, { Size = UDim2.fromOffset(if big then 90 else 46, 18) })
-	end
-	task.delay(0.09, function()
-		if token == wordToken then
-			tween(s.wordPop, 0.2, { Scale = if big then 1.12 else 1 })
-		end
-	end)
-	task.delay(WORD_HOLD, function()
-		if token ~= wordToken then
-			return
-		end
-		tween(s.word, 0.2, { GroupTransparency = 1 })
-		tween(s.medal, 0.2, { ImageTransparency = 1 })
-		task.delay(0.21, function()
-			if token == wordToken then
-				s.word.Visible = false
-				s.medal.Visible = false
-			end
-		end)
-	end)
-end
 
 local function showLead(text: string, color: Color3)
 	local s = screen
@@ -371,24 +311,31 @@ local function onKill(victim: Model, sourceId: string)
 	if torso and torso:IsA("BasePart") then
 		burst(torso.Position, color, Health.isAlive(player.Character) and powerSpent())
 	end
-	flashEdges(
+	ArenaCombo.flash(
 		if king then GOLD else WHITE,
 		if king then 0.34 else 0.16 + math.min(chain, 4) * 0.04
 	)
+	ArenaCombo.kill(chain, color)
+	ArenaCombo.fly(card, landed)
 	local word = ArenaRules.multiName(chain, Config.MULTI.names)
 	local gun = Weapons.get(sourceId)
 	local knife = gun ~= nil and gun.fireMode == "Melee"
 	if king then
-		showWord("LEADER DOWN", GOLD, true, "LeaderDown")
+		ArenaCombo.word("LEADER DOWN", GOLD, "LeaderDown", 4)
 		UiSound.play("RoundWon")
 	elseif knife then -- (it took a kill off them)
-		showWord("KNIFED", GOLD, true, "")
+		ArenaCombo.word("KNIFED", GOLD, "", 3)
 		UiSound.play("RoundWon")
 	elseif word ~= "" then
-		showWord(word, if chain >= 3 then GOLD else WHITE, chain >= 4, MEDAL[word] or "")
+		ArenaCombo.word(
+			word,
+			COLORS[math.min(chain, #COLORS)],
+			MEDAL[word] or "",
+			math.min(chain - 1, 4)
+		)
 		UiSound.play("Score", 0.9 + 0.12 * math.min(chain, 5))
 	elseif table.find(Config.STREAK, lifeKills) then
-		showWord(`{lifeKills} IN A ROW`, GOLD, false, "Streak")
+		ArenaCombo.word(`{lifeKills} IN A ROW`, GOLD, "Streak", 2)
 		UiSound.play("Score", 1.1)
 	end
 end
@@ -409,27 +356,36 @@ function ArenaKillFx.leader(id: string?)
 	end
 end
 
+-- My card in the top bar, and what it does when a kill lands on it (ArenaHudController).
+function ArenaKillFx.setCard(find: () -> GuiObject?, onLanded: () -> ())
+	card, landed = find, onLanded
+end
+
+-- Seconds until my kill lands there (0: none on its way).
+function ArenaKillFx.landsIn(): number
+	return ArenaCombo.landsIn()
+end
+
+-- My life is over, or the match: no run, no streak.
+function ArenaKillFx.over()
+	lifeKills, chain, lastKill = 0, 0, -math.huge
+	ArenaCombo.reset()
+end
+
 -- A new match: nobody leads, no streak.
 function ArenaKillFx.reset()
 	wasMine = false
-	lifeKills, chain, lastKill = 0, 0, -math.huge
+	ArenaKillFx.over()
 end
 
 function ArenaKillFx.start()
 	local gui = WaitGui("ArenaKill") :: ScreenGui
 	gui.Enabled = true
 	local canvas = need(gui, "Canvas") :: Frame
-	local word = need(canvas, "Word") :: CanvasGroup
+	task.spawn(ArenaCombo.start, gui)
 	local lead = need(canvas, "Lead") :: CanvasGroup
 	ArenaArt.crown(need(need(lead, "Block"), "Crown"))
 	screen = {
-		edges = { need(gui, "EdgeLeft") :: Frame, need(gui, "EdgeRight") :: Frame },
-		word = word,
-		wordPop = need(word, "Pop") :: UIScale,
-		wordLabel = need(word, "Label") :: TextLabel,
-		slashes = { need(word, "SlashL") :: ImageLabel, need(word, "SlashR") :: ImageLabel },
-		medal = need(canvas, "Medal") :: ImageLabel,
-		medalPop = need(need(canvas, "Medal"), "Pop") :: UIScale,
 		lead = lead,
 		leadPop = need(lead, "Pop") :: UIScale,
 		leadLabel = need(need(lead, "Text"), "Label") :: TextLabel,
@@ -447,9 +403,7 @@ function ArenaKillFx.start()
 				onKill(victim, if typeof(sourceId) == "string" then sourceId else "")
 			end
 		end)
-	player.CharacterAdded:Connect(function()
-		lifeKills, chain, lastKill = 0, 0, -math.huge
-	end)
+	player.CharacterAdded:Connect(ArenaKillFx.over)
 end
 
 return ArenaKillFx

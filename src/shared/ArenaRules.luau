@@ -74,9 +74,19 @@ function ArenaRules.levelOf(level: string): number
 	return tonumber(string.sub(level, 2, 2)) or 1
 end
 
--- Kills that bring a used-up power back.
-function ArenaRules.killsFor(level: string, kills: { number }): number
-	return kills[math.clamp(ArenaRules.levelOf(level), 1, #kills)]
+export type PowerRule = {
+	default: number,
+	levelOff: { number },
+	of: { [string]: number },
+}
+
+-- Kills that bring one charge of power `id` back (nil: it recharges by time, `cooldown` seconds).
+function ArenaRules.killsFor(id: string, level: string, cooldown: number, rule: PowerRule): number?
+	if cooldown > 0 then
+		return nil
+	end
+	local off = rule.levelOff[math.clamp(ArenaRules.levelOf(level), 1, #rule.levelOff)]
+	return math.max((rule.of[id] or rule.default) - off, 1)
 end
 
 -- What kill number `n` inside the multi-kill window is called ("" for the first).

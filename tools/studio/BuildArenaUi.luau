@@ -2,11 +2,13 @@
 -- built; this is their backup. Run in Studio edit mode; it replaces the old ones. Needs the TopBar, Scoreboard and
 -- DeathScreen that are already there: the pieces are cloned from them so the arena looks like the rest of the match.
 --   Match.ArenaTopBar    the timer, one row of square player cards, POWER READY   <- ArenaHudController
---   Match.ArenaRespawn   who eliminated you and the count, over the death camera and the power cards
+--   Match.ArenaRespawn   who eliminated you and the count, over the power cards; the ELIMINATED card without them
+--   Match.ArenaLeave     LOBBY, beside the settings button
 --   Match.ArenaBoard     hold Tab: one list, best first                            <- ArenaBoardController
 --   Match.ArenaKill      your kills: the multi-kill word, the edge flash, the lead changing hands
---   Match.ArenaResults   over the winners' cutscene: who won, the top three, your line; then the next map
---   Templates.Arena      Card, Crown, Row, Chip, MapCard
+--   Match.ArenaResults   over the winners' cutscene: who won, the top three, your line
+--   Templates.Arena      Card, Crown, Row, Chip
+--   ServerStorage.LobbyUI.ArenaVote   the next map's vote, in the lobby            <- Lobby ArenaVoteController
 
 local UI = game:GetService("StarterPlayer").StarterPlayerScripts.UI
 local Plates = require(game:GetService("ReplicatedStorage").Shared.Config.UiPlates)
@@ -227,7 +229,89 @@ local count = make("Frame", { Name = "Count", Size = UDim2.fromOffset(112, 72), 
 text(count, "Value", "3", 34, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), AutomaticSize = Enum.AutomaticSize.X })
 text(count, "Unit", "RESPAWN", 13, MUTED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 46), FontFace = BOLD })
 strip.Parent = holder
+-- eliminated with no power to pick: who did it, with what, and back in (or back to the lobby)
+local EW = 660
+local elim = make("Frame", { Name = "Elim", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -54), Size = UDim2.fromOffset(EW, 222), BackgroundTransparency = 1, Visible = false }, rc)
+elim:SetAttribute("PhonePosition", UDim2.new(0.5, 0, 1, -14))
+make("UIScale", { Name = "Pop" }, elim)
+local eCard = make("CanvasGroup", { Name = "Card", Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(EW, 122), BackgroundColor3 = NAVY, BorderSizePixel = 0 }, elim)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, eCard)
+local eCell = make("Frame", { Name = "Cell", Size = UDim2.fromOffset(122, 122), BackgroundColor3 = hex("8E2F36"), BorderSizePixel = 0 }, eCard)
+make("ImageLabel", { Name = "Cap", Position = UDim2.fromOffset(122, 0), Size = UDim2.fromOffset(34, 122), BackgroundTransparency = 1, Image = CAP_R, ImageColor3 = hex("8E2F36") }, eCard)
+make("ImageLabel", { Name = "Headshot", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 8, 1, 0), Size = UDim2.fromOffset(108, 108), BackgroundTransparency = 1, ZIndex = 3 }, eCell)
+text(eCard, "By", "BY", 16, MUTED, { Position = UDim2.fromOffset(170, 24), FontFace = BOLD })
+text(eCard, "Killer", "PLAYER", 30, WHITE, { Position = UDim2.fromOffset(170, 42), Size = UDim2.fromOffset(240, 36), AutomaticSize = Enum.AutomaticSize.None, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+text(eCard, "Lost", "YOU LOSE 1 KILL", 17, hex("FF6B57"), { Position = UDim2.fromOffset(170, 82), FontFace = BOLD, Visible = false })
+local eGun = make("Frame", { Name = "Gun", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(212, 122), BackgroundColor3 = NAVY_HI, BorderSizePixel = 0 }, eCard)
+make("ImageLabel", { Name = "Cap", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromOffset(1, 0), Size = UDim2.fromOffset(34, 122), Rotation = 180, BackgroundTransparency = 1, Image = CAP_R, ImageColor3 = NAVY_HI }, eGun)
+make("ImageLabel", { Name = "Weapon", AnchorPoint = CENTRE, Position = UDim2.new(0.5, -8, 0, 50), Size = UDim2.fromOffset(176, 68), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 3 }, eGun)
+text(eGun, "GunName", "PHANTOM", 17, WHITE, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, -8, 1, -12), FontFace = BOLD })
+make("ImageLabel", { Name = "HeadIcon", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(28, 28), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4, Visible = false }, eGun)
+local ribbon = make("Frame", { Name = "Ribbon", AnchorPoint = CENTRE, Position = UDim2.fromOffset(146, 30), Size = UDim2.fromOffset(306, 54), Rotation = -3, BackgroundTransparency = 1, ZIndex = 6 }, elim)
+make("UIScale", { Name = "Pop" }, ribbon)
+make("ImageLabel", {
+	Name = "Plate",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Image = Plates.slant.image,
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Plates.slant.slice,
+	SliceScale = 0.45,
+	ImageColor3 = hex("FF4D5E"),
+	ZIndex = 6,
+}, ribbon)
+make("ImageLabel", { Name = "Picture", AnchorPoint = CENTRE, Position = UDim2.new(0, 46, 0.5, -1), Size = UDim2.fromOffset(44, 44), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 7, Visible = false }, ribbon)
+text(ribbon, "Label", "ELIMINATED", 31, WHITE, { AnchorPoint = CENTRE, Position = UDim2.new(0.5, 26, 0.5, -1), ZIndex = 7 })
+for _, spec in { { "Lobby", 0, 204, "LOBBY" }, { "Respawn", 214, EW - 214, "RESPAWN" } } do
+	local b = make("TextButton", { Name = spec[1], AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, spec[2], 1, 0), Size = UDim2.fromOffset(spec[3], 58), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, elim)
+	local f = make("CanvasGroup", { Name = "Face", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundColor3 = if spec[1] == "Lobby" then NAVY else hex("1A1A1D"), BorderSizePixel = 0 }, b)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, f)
+	make("UIScale", { Name = "Pop" }, f)
+	make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = if spec[1] == "Lobby" then NAVY_HI else GOLD, BorderSizePixel = 0, ZIndex = 1 }, f)
+	local words = make("Frame", { Name = "Words", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 }, f)
+	list(words, 12, nil, Enum.HorizontalAlignment.Center)
+	make("ImageLabel", { Name = "Picture", LayoutOrder = 1, Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4, Visible = false }, words)
+	text(words, "Label", spec[4], 25, WHITE, { LayoutOrder = 2 })
+	local chipBox = make("Frame", { Name = "Key", LayoutOrder = 3, Size = UDim2.fromOffset(if spec[1] == "Lobby" then 34 else 84, 32), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 4 }, words)
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, chipBox)
+	text(chipBox, "Label", "L", 17, INK, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
+	if spec[1] == "Lobby" then
+		chipBox:SetAttribute("KeyAction", "RangeLeave")
+	else
+		chipBox:SetAttribute("KeyText", "SPACE")
+		chipBox:SetAttribute("KeyGamepad", "ButtonA")
+	end
+end
 respawn.Parent = Match
+
+-- LOBBY, beside the settings button (desktop; a phone keeps the round one in its row)
+local oldLeave = Match:FindFirstChild("ArenaLeave")
+if oldLeave then
+	oldLeave:Destroy()
+end
+local leaveGui = make("ScreenGui", {
+	Name = "ArenaLeave",
+	Enabled = false,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
+	DisplayOrder = 32,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, nil)
+local lobbyBtn = make("TextButton", { Name = "Lobby", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -66, 0.5, 0), Size = UDim2.fromOffset(134, 44), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, leaveGui)
+local lobbyFace = make("CanvasGroup", { Name = "Face", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex("121215"), BackgroundTransparency = 0.08, BorderSizePixel = 0 }, lobbyBtn)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, lobbyFace)
+make("UIScale", { Name = "Pop" }, lobbyFace)
+make("Frame", { Name = "Fill", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(0, 0, 0, 4), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 5 }, lobbyFace)
+local lobbyWords = make("Frame", { Name = "Words", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 }, lobbyFace)
+list(lobbyWords, 7, nil, Enum.HorizontalAlignment.Center)
+make("ImageLabel", { Name = "Picture", LayoutOrder = 1, Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4, Visible = false }, lobbyWords)
+text(lobbyWords, "Label", "LOBBY", 18, WHITE, { LayoutOrder = 2 })
+local lobbyKey = make("Frame", { Name = "Key", LayoutOrder = 3, Size = UDim2.fromOffset(26, 26), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 4 }, lobbyWords)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, lobbyKey)
+text(lobbyKey, "Label", "L", 16, INK, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
+lobbyKey:SetAttribute("KeyAction", "RangeLeave")
+leaveGui.Parent = Match
 
 -- Leaderboard ----------------------------------------------------------------------------------------
 local W = 1120
@@ -315,47 +399,98 @@ kc:SetAttribute("FitCanvas", true)
 kc:SetAttribute("PhoneBoost", 1.5)
 kc:SetAttribute("TabletBoost", 1.2)
 make("UIScale", { Name = "Fit" }, kc)
--- the word over the kill pop (UI.Match.KillFeed): DOUBLE, TRIPLE ... with a slash either side
-local word = make("CanvasGroup", {
-	Name = "Word",
+-- everything that flies (sparks, the skull on its way to your card) is drawn here at run time
+make("Frame", { Name = "Fx", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 6 }, kill)
+-- the word over the kill pop (UI.Match.KillFeed): a dark strip wipes open, the medal slams on its left end, the letters
+-- drop on one by one (the letters themselves are made at run time: Util/ArenaCombo)
+local combo = make("Frame", {
+	Name = "Combo",
 	AnchorPoint = CENTRE,
-	Position = UDim2.fromScale(0.5, 0.632),
-	Size = UDim2.fromOffset(700, 70),
+	Position = UDim2.fromScale(0.5, 0.628),
+	Size = UDim2.fromOffset(900, 110),
 	BackgroundTransparency = 1,
-	GroupTransparency = 1,
 	Visible = false,
 }, kc)
-make("UIScale", { Name = "Pop" }, word)
-list(word, 16, nil, Enum.HorizontalAlignment.Center)
-for order, name in { "SlashL", "", "SlashR" } do
-	if name ~= "" then
-		local slash = make("ImageLabel", {
-			Name = name,
-			LayoutOrder = order,
-			Size = UDim2.fromOffset(46, 18),
-			BackgroundTransparency = 1,
-			Image = Plates.slant.image,
-			ScaleType = Enum.ScaleType.Slice,
-			SliceCenter = Plates.slant.slice,
-			SliceScale = 0.2,
-			ImageColor3 = GOLD,
-		}, word)
-		slash.Rotation = 0
-	end
-end
-text(word, "Label", "DOUBLE", 46, WHITE, { LayoutOrder = 2, Size = UDim2.fromOffset(0, 56) })
-make("UIStroke", { Color = hex("06080C"), Thickness = 2.5, Transparency = 0.25 }, word.Label)
+make("UIScale", { Name = "Pop" }, combo)
 make("ImageLabel", {
-	Name = "Medal",
-	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 0.632, -34),
-	Size = UDim2.fromOffset(128, 128),
+	Name = "Rays",
+	AnchorPoint = CENTRE,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(760, 290),
 	BackgroundTransparency = 1,
 	ScaleType = Enum.ScaleType.Fit,
 	ImageTransparency = 1,
+	ZIndex = 1,
+}, combo)
+make("ImageLabel", {
+	Name = "Strip",
+	AnchorPoint = CENTRE,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(0, 66),
+	BackgroundTransparency = 1,
+	Image = Plates.slant.image,
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Plates.slant.slice,
+	SliceScale = 0.6,
+	ImageColor3 = NAVY,
+	ImageTransparency = 0.04,
+	ZIndex = 2,
+}, combo)
+for _, side in { "L", "R" } do
+	make("ImageLabel", {
+		Name = "Edge" .. side,
+		AnchorPoint = CENTRE,
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(26, 66),
+		BackgroundTransparency = 1,
+		Image = Plates.slant.image,
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Plates.slant.slice,
+		SliceScale = 0.6,
+		ImageColor3 = GOLD,
+		ZIndex = 3,
+	}, combo)
+end
+make("Frame", { Name = "Letters", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5 }, combo)
+local medal = make("ImageLabel", {
+	Name = "Medal",
+	AnchorPoint = CENTRE,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(118, 118),
+	BackgroundTransparency = 1,
+	ScaleType = Enum.ScaleType.Fit,
+	ImageTransparency = 1,
+	ZIndex = 7,
+	Visible = false,
+}, combo)
+make("UIScale", { Name = "Pop" }, medal)
+make("ImageLabel", { Name = "Wave", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(60, 60), BackgroundTransparency = 1, ImageTransparency = 1, ZIndex = 4 }, combo)
+-- the run you are on: a flame, how many, and the time left for the next kill, beside the kill pop
+local run = make("Frame", {
+	Name = "Run",
+	AnchorPoint = CENTRE,
+	Position = UDim2.new(0.5, 158, 0.7315, 0),
+	Size = UDim2.fromOffset(136, 58),
+	BackgroundTransparency = 1,
 	Visible = false,
 }, kc)
-make("UIScale", { Name = "Pop" }, kc.Medal)
+make("UIScale", { Name = "Pop" }, run)
+make("ImageLabel", {
+	Name = "Plate",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Image = Plates.slant.image,
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Plates.slant.slice,
+	SliceScale = 0.5,
+	ImageColor3 = NAVY,
+	ImageTransparency = 0.04,
+}, run)
+make("ImageLabel", { Name = "Flame", AnchorPoint = CENTRE, Position = UDim2.new(0, 34, 0.5, -3), Size = UDim2.fromOffset(60, 60), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 3 }, run)
+local times = text(run, "Times", "×2", 34, GOLD, { AnchorPoint = CENTRE, Position = UDim2.new(0, 90, 0.5, -3), ZIndex = 4 })
+make("UIScale", { Name = "Pop" }, times)
+local runTrack = make("Frame", { Name = "Track", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -5), Size = UDim2.fromOffset(98, 6), BackgroundColor3 = hex("06080C"), BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 4 }, run)
+make("Frame", { Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex("FF6B57"), BorderSizePixel = 0, ZIndex = 5 }, runTrack)
 -- the lead changing hands: a strip under the top bar
 local lead = make("CanvasGroup", {
 	Name = "Lead",
@@ -388,7 +523,7 @@ make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 24
 text(leadText, "Label", "YOU LEAD", 24, WHITE, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) })
 kill.Parent = Match
 
--- The end: over the winners' cutscene, then the next map ------------------------------------------------------
+-- The end: over the winners' cutscene ------------------------------------------------------
 local res = make("ScreenGui", {
 	Name = "ArenaResults",
 	Enabled = false,
@@ -399,8 +534,6 @@ local res = make("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, nil)
 res:SetAttribute("FitCanvas", "Canvas")
-local dim = make("Frame", { Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex("06080C"), BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 0 }, res)
-dim:SetAttribute("Bleed", true)
 -- the winners stay bright; only the top and the foot darken behind the words
 for _, side in { "ShadeTop", "ShadeFoot" } do
 	local atTop = side == "ShadeTop"
@@ -499,30 +632,9 @@ make("Frame", { Name = "Mine", Size = UDim2.new(0, 6, 1, 0), BackgroundColor3 = 
 text(you, "Label", "YOU CAME 4TH", 22, WHITE, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) })
 text(you, "Line", "0 KILLS  ·  0 DEATHS  ·  0 ASSISTS", 17, MUTED, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -24, 0.5, 0), FontFace = BOLD })
 
-local nextUp = make("Frame", { Name = "NextMap", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.46), Size = UDim2.fromOffset(1200, 620), BackgroundTransparency = 1, Visible = false }, c)
-text(nextUp, "Title", "NEXT MAP", 54, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0) })
-local maps = make("Frame", { Name = "Maps", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 100), Size = UDim2.fromOffset(1100, 400), BackgroundTransparency = 1 }, nextUp)
-list(maps, 28, nil, Enum.HorizontalAlignment.Center)
-local mapCard = make("ImageButton", {
-	Name = "MapCard",
-	Size = UDim2.fromOffset(520, 350),
-	BackgroundTransparency = 1,
-	AutoButtonColor = false,
-	Image = Plates.cut1.image,
-	ScaleType = Enum.ScaleType.Slice,
-	SliceCenter = Plates.cut1.slice,
-	SliceScale = 0.6,
-	ImageColor3 = NAVY,
-}, T)
-make("UIScale", { Name = "Pop" }, mapCard)
-local pic = make("ImageLabel", { Name = "Picture", Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -20, 1, -80), BackgroundColor3 = NAVY_HI, BorderSizePixel = 0, ScaleType = Enum.ScaleType.Crop, ZIndex = 2 }, mapCard)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, pic)
-text(mapCard, "MapName", "BIG ARENA", 28, WHITE, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 22, 1, -18) })
-text(mapCard, "Mode", "FREE FOR ALL", 16, MUTED, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -22), FontFace = BOLD })
-
 local footBar = make("Frame", { Name = "Foot", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.fromOffset(700, 60), BackgroundTransparency = 1 }, c)
 list(footBar, 26, nil, Enum.HorizontalAlignment.Center)
-text(footBar, "Next", "NEXT MATCH IN 25", 22, MUTED, { LayoutOrder = 1, FontFace = BOLD })
+text(footBar, "Next", "MAP VOTE IN 12", 22, MUTED, { LayoutOrder = 1, FontFace = BOLD })
 local leave = make("TextButton", { Name = "Leave", LayoutOrder = 2, Size = UDim2.fromOffset(170, 56), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, footBar)
 local face = make("ImageLabel", {
 	Name = "Face",
@@ -539,5 +651,112 @@ local face = make("ImageLabel", {
 make("UIScale", { Name = "Pop" }, face)
 text(face, "Label", "LEAVE", 22, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.48) })
 res.Parent = Match
+
+-- The map vote, in the lobby ------------------------------------------------------------------------------------
+local LobbyUI = game:GetService("ServerStorage").LobbyUI
+local oldVote = LobbyUI:FindFirstChild("ArenaVote")
+if oldVote then
+	oldVote:Destroy()
+end
+local vote = make("ScreenGui", {
+	Name = "ArenaVote",
+	Enabled = false,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+	DisplayOrder = 32,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, nil)
+vote:SetAttribute("FitCanvas", "Canvas")
+local vc = make("Frame", { Name = "Canvas", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, vote)
+vc:SetAttribute("FitCanvas", true)
+vc:SetAttribute("DesktopBoost", 1.15)
+vc:SetAttribute("PhoneBoost", 1.5)
+vc:SetAttribute("TabletBoost", 1.25)
+make("UIScale", { Name = "Fit" }, vc)
+local VW, BAR = 1030, 54
+local vPanel = make("Frame", {
+	Name = "Panel",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 76),
+	Size = UDim2.fromOffset(VW, 280),
+	BackgroundTransparency = 1,
+}, vc)
+make("UIScale", { Name = "Pop" }, vPanel)
+-- the bar: a gold slanted tab, the clock, and whether you are going
+local vBar = make("CanvasGroup", { Name = "Bar", Size = UDim2.fromOffset(VW, BAR), BackgroundColor3 = NAVY, BorderSizePixel = 0 }, vPanel)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, vBar)
+local tab = make("Frame", { Name = "Tab", Size = UDim2.fromOffset(280, BAR), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, vBar)
+make("ImageLabel", { Name = "Cap", Position = UDim2.fromOffset(280, 0), Size = UDim2.fromOffset(20, BAR), BackgroundTransparency = 1, Image = CAP_R, ImageColor3 = GOLD }, vBar)
+text(tab, "Title", "VOTE NEXT MAP", 27, INK, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 22, 0.5, 0) })
+local vClock = make("Frame", { Name = "Clock", AnchorPoint = CENTRE, Position = UDim2.new(0.5, 10, 0.5, 0), Size = UDim2.fromOffset(120, BAR), BackgroundTransparency = 1 }, vBar)
+make("UIScale", { Name = "Pop" }, vClock)
+list(vClock, 8, nil, Enum.HorizontalAlignment.Center)
+make("ImageLabel", { Name = "Icon", LayoutOrder = 1, Size = UDim2.fromOffset(28, 28), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ImageColor3 = GOLD }, vClock)
+text(vClock, "Time", "12", 32, GOLD, { LayoutOrder = 2 })
+text(vBar, "State", "YOU'RE IN", 19, WHITE, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -176, 0.5, 0) })
+local going = make("TextButton", { Name = "Going", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(150, 42), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 3 }, vBar)
+local goingFace = make("ImageLabel", {
+	Name = "Face",
+	AnchorPoint = CENTRE,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Image = Plates.cut1.image,
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Plates.cut1.slice,
+	SliceScale = 0.45,
+	ImageColor3 = NAVY_HI,
+	ZIndex = 3,
+}, going)
+make("UIScale", { Name = "Pop" }, goingFace)
+text(goingFace, "Label", "SIT OUT", 19, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.48), ZIndex = 5 })
+-- the time left
+local track = make("Frame", { Name = "Track", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 5), BackgroundColor3 = hex("06080C"), BackgroundTransparency = 0.4, BorderSizePixel = 0, ZIndex = 6 }, vBar)
+make("Frame", { Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 6 }, track)
+-- three maps
+local vCards = make("Frame", { Name = "Cards", Position = UDim2.fromOffset(0, BAR + 14), Size = UDim2.fromOffset(VW, 206), BackgroundTransparency = 1 }, vPanel)
+local CW, CH = 328, 196
+for i = 1, 3 do
+	local mapBtn = make("TextButton", {
+		Name = "Card" .. i,
+		AnchorPoint = CENTRE,
+		Position = UDim2.fromOffset(CW / 2 + (i - 1) * (CW + 23), CH / 2),
+		Size = UDim2.fromOffset(CW, CH),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		SelectionOrder = i,
+	}, vCards)
+	make("UIScale", { Name = "Pop" }, mapBtn)
+	local mapFace = make("CanvasGroup", { Name = "Face", Size = UDim2.fromScale(1, 1), BackgroundColor3 = NAVY, BorderSizePixel = 0 }, mapBtn)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, mapFace)
+	local picture = make("ImageLabel", { Name = "Picture", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop }, mapFace)
+	make("UIScale", { Name = "Zoom" }, picture)
+	local shade = make("Frame", { Name = "Shade", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.62), BackgroundColor3 = hex("06080C"), BorderSizePixel = 0, ZIndex = 2 }, mapFace)
+	make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0.12) }, shade)
+	local flash = make("Frame", { Name = "Flash", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 8 }, mapFace)
+	flash.Active = false
+	local key = make("Frame", { Name = "Key", Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = NAVY, BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 4 }, mapFace)
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, key)
+	key:SetAttribute("KeyText", tostring(i))
+	text(key, "Label", tostring(i), 20, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
+	text(mapFace, "MapName", "BIG ARENA", 28, WHITE, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -14), ZIndex = 4 })
+	-- how many, beside the name; the voters stand over the right edge
+	make("Frame", { Name = "FootBar", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(0, 0, 0, 7), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 5 }, mapFace)
+	local voters = make("Frame", { Name = "Voters", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 6, 0, -8), Size = UDim2.fromOffset(CW - 60, 46), BackgroundTransparency = 1, ZIndex = 9 }, mapBtn)
+	voters.Active = false
+	local count = make("Frame", { Name = "Count", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -14), Size = UDim2.fromOffset(44, 36), BackgroundColor3 = NAVY, BorderSizePixel = 0, ZIndex = 4 }, mapFace)
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, count)
+	make("UIScale", { Name = "Pop" }, count)
+	text(count, "Label", "0", 24, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5 })
+end
+local tile = make("Frame", { Name = "VoterTile", AnchorPoint = CENTRE, Size = UDim2.fromOffset(44, 44), BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 9, Visible = false }, vPanel)
+make("UICorner", { CornerRadius = UDim.new(0, 7) }, tile)
+make("UIScale", { Name = "Pop" }, tile)
+local tileFace = make("ImageLabel", { Name = "Portrait", AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1, ZIndex = 10 }, tile)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, tileFace)
+text(tile, "More", "+3", 18, WHITE, { AnchorPoint = CENTRE, Position = UDim2.fromScale(0.5, 0.5), ZIndex = 11, Visible = false })
+vote.Parent = LobbyUI
 
 return "arena ui built"

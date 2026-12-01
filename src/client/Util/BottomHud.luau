@@ -129,6 +129,8 @@ type Slot = {
 	nudgeAt: number, -- the last nudge pop (os.clock)
 	shown: string?,
 	wasCooling: boolean,
+	shownId: string?,
+	shownCharges: number,
 	held: boolean,
 }
 
@@ -561,8 +563,10 @@ function BottomHud.setMod(index: number, info: ModInfo)
 	)
 	setNumber(s.seconds, info.seconds)
 	showKills(s, info.kills ~= nil)
-	if s.wasCooling and not info.cooling and info.id ~= nil then
-		-- ready again: a pop and a shine
+	local gained = s.shownId == info.id and info.charges > s.shownCharges
+	s.shownId, s.shownCharges = info.id, info.charges
+	if (s.wasCooling or gained) and not info.cooling and info.id ~= nil then
+		-- ready again, or one more charge: a pop and a shine
 		s.pop.Scale = 1.14
 		tween(s.pop, 0.36, { Scale = 1 })
 		glint(s)
@@ -682,6 +686,8 @@ local function bind(gui: ScreenGui)
 			nudgeAt = 0,
 			shown = "?",
 			wasCooling = false,
+			shownId = nil,
+			shownCharges = 0,
 			held = false,
 		}
 	end

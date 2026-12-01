@@ -355,8 +355,12 @@ local function writeSlot(ui: SlotState, view: ModController.SlotView, slot: numb
 	end
 	-- The arena: a used-up power that doesn't recharge by itself comes back for kills (server: ArenaService).
 	local killsLeft: number? = nil
-	if cooling and not recharging and ArenaState.on() then
-		local need = ArenaRules.killsFor(view.level, ArenaConfig.POWER_KILLS)
+	local need = if cooling
+			and id ~= nil
+			and ArenaState.on()
+		then ArenaRules.killsFor(id, view.level, view.cooldown, ArenaConfig.POWER_KILLS :: any)
+		else nil
+	if need then
 		local done = StateValues.get(player, "ArenaPower" .. slot)
 		local left = math.max(need - (if typeof(done) == "number" then done else 0), 1)
 		killsLeft = left

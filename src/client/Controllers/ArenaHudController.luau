@@ -2,16 +2,19 @@
 -- The arena on screen (vault/01 Design/Arena Mode Plan.md; server: Services/ArenaService, which decides everything):
 --  * the top bar: the match clock with the stage, one row of square player cards (best first, yours marked, dim while
 --    down, a crown on the leader's) and POWER READY while a pick is owed
---  * the respawn strip: who eliminated you with what, and the count (the power cards themselves: DraftController)
+--  * the respawn strip over a power pick (the cards themselves: DraftController); without one the ELIMINATED card: who
+--    did it, with what, RESPAWN (sooner when asked for) and LOBBY
+--  * LOBBY beside the settings button: a click, or its key held
 --  * the arena from above while you have no body in it (the way in, between two matches)
 --  * the crown over the leader's head, and a faded body while its spawn shield is up
---  * the intermission: the top three, your line, the next map, LEAVE
+--  * the end: the top three, your line, LEAVE (the next map is voted on in the lobby: Lobby ArenaVoteController)
 -- Runs only in the arena. Screens: UI.Match.ArenaTopBar / ArenaRespawn / ArenaResults (tools/studio/BuildArenaUi.luau).
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ArenaRules = require(ReplicatedStorage.Shared.ArenaRules)
@@ -19,7 +22,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local CoreUi = require(ReplicatedStorage.Shared.CoreUi)
 local Fighters = require(ReplicatedStorage.Shared.Util.Fighters)
 local Health = require(ReplicatedStorage.Shared.Health)
-local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
+local InputGlyphs = require(ReplicatedStorage.Shared.InputGlyphs)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
@@ -31,6 +34,7 @@ local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 local CameraController = require(script.Parent.CameraController)
 local DraftController = require(script.Parent.DraftController)
 local HudController = require(script.Parent.HudController)
+local InputController = require(script.Parent.InputController)
 local SpectateController = require(script.Parent.SpectateController)
 local TopBarController = require(script.Parent.TopBarController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
@@ -52,7 +56,7 @@ local HEAD = "rbxassetid://119185654291939"
 local WHITE = Color3.new(1, 1, 1)
 local DANGER = Color3.fromHex("FF4D5E")
 local GOLD = Color3.fromHex("FFC83D")
-local NAVY = Color3.fromHex("262629")
+local INK = Color3.fromHex("1A1A1D")
 local MINE_CELL, CELL, CELL_DOWN =
 	Color3.fromHex("0D5C7A"), Color3.fromHex("2B2B2F"), Color3.fromHex("3F3F42")
 local KILL_LIT = Color3.fromHex("6B6B72")
@@ -305,6 +309,33 @@ local function startTopBar()
 		end
 	end
 
+	-- my kills land with the skull that flies to the card (Util/ArenaCombo)
+	local holding = false
+	local function bump(c: Card, row: ArenaState.Row, mine: boolean)
+		c.kills.Text = tostring(row.kills)
+		c.killsPop.Scale = if mine then 1.9 else 1.45
+		tween(c.killsPop, 0.45, { Scale = 1 })
+		c.cell.BackgroundColor3 = if mine then GOLD else KILL_LIT
+		tween(c.cell, 0.5, {
+			BackgroundColor3 = if not row.alive then CELL_DOWN elseif mine then MINE_CELL else CELL,
+		})
+		c.pop.Scale = if mine then 1.26 else 1.1
+		tween(c.pop, 0.34, { Scale = 1 })
+	end
+	ArenaKillFx.setCard(function(): GuiObject?
+		local c = cards[ArenaState.myId()]
+		return if c and root.Visible and gui.Enabled then c.cell else nil
+	end, function()
+		holding = false
+		local c = cards[ArenaState.myId()]
+		for _, row in ArenaState.rows() do
+			if c and row.id == ArenaState.myId() and row.kills >= c.shownKills then
+				c.shownKills = row.kills
+				bump(c, row, true)
+			end
+		end
+	end)
+
 	local function sync()
 		local rows = ArenaState.rows()
 		local limit = if UiLayout.family() == "Phone" then PHONE_CARDS else Config.TOP_CARDS
@@ -323,20 +354,12 @@ local function startTopBar()
 			c.mine.Visible = mine
 			c.crown.Visible = row.id == leader
 			if c.shownKills ~= row.kills then
-				c.kills.Text = tostring(row.kills)
-				if c.shownKills >= 0 and row.kills > c.shownKills then
-					-- a kill: the number jumps and the card lights up
-					c.killsPop.Scale = if mine then 1.9 else 1.45
-					tween(c.killsPop, 0.45, { Scale = 1 })
-					c.cell.BackgroundColor3 = if mine then GOLD else KILL_LIT
-					tween(c.cell, 0.5, {
-						BackgroundColor3 = if not row.alive
-							then CELL_DOWN
-							elseif mine then MINE_CELL
-							else CELL,
-					})
-					c.pop.Scale = if mine then 1.22 else 1.1
-					tween(c.pop, 0.34, { Scale = 1 })
+				local rose = c.shownKills >= 0 and row.kills > c.shownKills
+				holding = mine and rose and ArenaKillFx.landsIn() > 0
+				if rose and not holding then
+					bump(c, row, mine) -- a kill: the number jumps and the card lights up
+				elseif not holding then
+					c.kills.Text = tostring(row.kills)
 				end
 				if c.shownKills > row.kills then
 					-- a kill lost (a knife, a fall): red, and the number drops
@@ -475,6 +498,20 @@ end
 
 local respawnAt = 0
 local lostNow = 0 -- kills my last death cost
+local pickNext = false -- it gives a power pick
+
+local leaving = false
+local function leaveNow()
+	if leaving then
+		return
+	end
+	leaving = true
+	UiSound.play("Back")
+	Net.event("Arena"):FireServer("Leave")
+	task.delay(3, function()
+		leaving = false
+	end)
+end
 
 local function startRespawn()
 	local gui = WaitGui("ArenaRespawn") :: ScreenGui
@@ -498,6 +535,33 @@ local function startRespawn()
 	local value = need(count, "Value") :: TextLabel
 	local unit = need(count, "Unit") :: TextLabel
 	local gaps = { need(strip, "Gap1"), need(strip, "Gap2"), need(strip, "Gap3") }
+	local elim = need(canvas, "Elim") :: Frame
+	local elimPop = need(elim, "Pop") :: UIScale
+	local eCard = need(elim, "Card") :: CanvasGroup
+	local eHead = need(need(eCard, "Cell"), "Headshot") :: ImageLabel
+	local eBy = need(eCard, "By") :: TextLabel
+	local eName = need(eCard, "Killer") :: TextLabel
+	local eLost = need(eCard, "Lost") :: TextLabel
+	local eGun = need(eCard, "Gun") :: Frame
+	local eWeapon = need(eGun, "Weapon") :: ImageLabel
+	local eGunName = need(eGun, "GunName") :: TextLabel
+	local eHeadIcon = need(eGun, "HeadIcon") :: ImageLabel
+	local ribbon = need(elim, "Ribbon") :: Frame
+	local ribbonPop = need(ribbon, "Pop") :: UIScale
+	local lobby = need(elim, "Lobby") :: GuiButton
+	local again = need(elim, "Respawn") :: GuiButton
+	local againFace = need(again, "Face") :: CanvasGroup
+	local againPop = need(againFace, "Pop") :: UIScale
+	local againFill = need(againFace, "Fill") :: Frame
+	local againWords = need(againFace, "Words")
+	local againLabel = need(againWords, "Label") :: TextLabel
+	local againKey = need(againWords, "Key") :: Frame
+	ArenaArt.set(need(ribbon, "Picture") :: ImageLabel, "Skull")
+	ArenaArt.set(eHeadIcon, "Headshot")
+	eHeadIcon.Visible = false
+	ArenaArt.set(need(need(need(lobby, "Face"), "Words"), "Picture") :: ImageLabel, "Leave")
+	local elimShown, asked, lit = false, false, false
+	local bottom: ScreenGui? = nil
 	local shown = false
 	local killedBy: any = nil
 	local coveredSettings: ScreenGui? = nil
@@ -532,17 +596,125 @@ local function startRespawn()
 		end
 	end
 
+	-- Back in now, not at the end of the count (the server has the last word on how soon).
+	local function ask()
+		if elimShown and not asked and not pickNext then
+			asked = true
+			UiSound.play("Confirm")
+			UiMotion.confirmPress(againFace)
+			Net.event("Arena"):FireServer("Respawn")
+		end
+	end
+	UiMotion.button(again, againPop, ask, {
+		enabled = function(): boolean
+			return not pickNext
+		end,
+	})
+	UiMotion.button(lobby, need(need(lobby, "Face"), "Pop") :: UIScale, leaveNow)
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if
+			(input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA)
+			and elimShown
+			and not GuiService.MenuIsOpen
+			and UserInputService:GetFocusedTextBox() == nil
+		then
+			ask()
+		end
+	end)
+
+	local function fillElim(k: any)
+		local known = k ~= nil
+		eBy.Visible = known
+		eName.Text = if known
+			then string.upper(k.name)
+			elseif lostNow > 0 then "YOU FELL"
+			else "NOBODY"
+		eHead.Image = if known then k.image else ArenaArt.id("Eliminated")
+		eLost.Visible = lostNow > 0
+		eLost.Text = `YOU LOSE {counted(lostNow, "KILL")}`
+		eGun.Visible = known and k.gun ~= ""
+		if known then
+			eWeapon.Image = k.weapon
+			eWeapon.Size = if k.isMod then UDim2.fromOffset(72, 72) else UDim2.fromOffset(176, 68)
+			eGunName.Text = string.upper(k.gun)
+			eHeadIcon.Visible = k.head == true
+		end
+	end
+
+	local function showElim(on: boolean)
+		if elimShown == on then
+			return
+		end
+		elimShown = on
+		asked, lit = false, false
+		elim.Visible = on
+		CameraController.freeMouse("ArenaElim", on)
+		local hud = player.PlayerGui:FindFirstChild("BottomHud")
+		if on then
+			ArenaKillFx.over()
+		end
+		if on and hud and hud:IsA("ScreenGui") and hud.Enabled then
+			hud.Enabled = false -- nothing on it counts while down, and the card stands there
+			bottom = hud
+		elseif not on and bottom then
+			bottom.Enabled = true
+			bottom = nil
+		end
+		if not on then
+			return
+		end
+		-- the card comes up, the ribbon slams onto it
+		eCard.GroupTransparency = 1
+		tween(eCard, 0.18, { GroupTransparency = 0 })
+		elimPop.Scale = 0.9
+		tween(elimPop, 0.26, { Scale = 1 })
+		ribbonPop.Scale = 1.9
+		ribbon.Rotation = -14
+		tween(ribbonPop, 0.16, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(ribbon, 0.16, { Rotation = -3 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end
+
+	local function stepElim()
+		local feed = player.PlayerGui:FindFirstChild("KillFeed")
+		local killPop = feed and feed:FindFirstChild("KillPop", true)
+		if killPop and killPop:IsA("GuiObject") and killPop.Visible then
+			killPop.Visible = false -- (the last kill of this life: the card stands there)
+		end
+		local left = math.max(respawnAt - Workspace:GetServerTimeNow(), 0)
+		local done = 1 - math.clamp(left / Config.RESPAWN, 0, 1)
+		againFill.Size = UDim2.fromScale(if pickNext then 0 else done, 1)
+		local soon = Config.RESPAWN - left >= Config.RESPAWN_EARLY and not pickNext
+		againLabel.Text = if pickNext then "POWER PICK" elseif asked then "RESPAWNING" else "RESPAWN"
+		againKey.Visible = InputGlyphs.shows(againKey) and not pickNext and not asked
+		-- the words go dark as the gold passes under them
+		againLabel.TextColor3 = if not pickNext and done > 0.5 then INK else WHITE
+		if soon and not lit then
+			lit = true
+			againPop.Scale = 1.05
+			tween(againPop, 0.3, { Scale = 1 })
+		end
+	end
+
 	local function refresh()
 		local body = myBody()
 		local down = body ~= nil and Health.isDowned(body)
 		local picking = DraftController.isOpen()
 		local live = MatchState.phase() == "Live"
 		local entering = body == nil
-		local on = (down and live) or picking
-		if on and down and not killedBy then
+		local on = picking
+		local card = down and live and not picking
+		if (on or card) and down and not killedBy then
 			killedBy = SpectateController.killedBy()
 		elseif not down then
 			killedBy = nil
+		end
+		if card then
+			fillElim(killedBy)
+			gui.Enabled = true
+		end
+		showElim(card)
+		if card then
+			stepElim()
 		end
 		if on then
 			fill(if down then killedBy else nil, picking, entering)
@@ -579,6 +751,7 @@ local function startRespawn()
 			return
 		end
 		shown = on
+		holder.Visible = true
 		if on then
 			gui.Enabled = true
 			pop.Scale = 0.92
@@ -589,7 +762,8 @@ local function startRespawn()
 			tween(strip, 0.14, { GroupTransparency = 1 })
 			task.delay(0.16, function()
 				if not shown then
-					gui.Enabled = false
+					holder.Visible = false
+					gui.Enabled = elimShown
 				end
 			end)
 		end
@@ -600,6 +774,7 @@ local function startRespawn()
 			respawnAt = if typeof(at) == "number" then at else 0
 			local lost = (data :: any).lost
 			lostNow = if typeof(lost) == "number" then lost else 0
+			pickNext = (data :: any).pick == true
 		end
 	end)
 	RunService.Heartbeat:Connect(refresh)
@@ -689,16 +864,11 @@ local function startResults()
 	local you = need(page, "You") :: Frame
 	local youLabel = need(you, "Label") :: TextLabel
 	local youLine = need(you, "Line") :: TextLabel
-	local shades = { need(gui, "ShadeTop") :: Frame, need(gui, "ShadeFoot") :: Frame }
-	local dim = need(gui, "Dim") :: Frame
-	local nextUp = need(canvas, "NextMap") :: Frame
-	local maps = need(nextUp, "Maps") :: Frame
 	local foot = need(canvas, "Foot") :: Frame
 	local nextLabel = need(foot, "Next") :: TextLabel
 	local leave = need(foot, "Leave") :: GuiButton
 	local leaveFace = need(leave, "Face") :: GuiObject
-	local mapTemplate = need(need(UiRoot.templates(), "Arena"), "MapCard") :: ImageButton
-	local shownPart: string? = nil
+	local shownNow = false
 	gui.Enabled = false
 
 	ArenaArt.crown(need(headline, "Crown"))
@@ -708,17 +878,7 @@ local function startResults()
 		local number = need(block, "Place") :: TextLabel
 		number.Visible = not ArenaArt.set(need(block, "Badge") :: ImageLabel, "Place" .. place)
 	end
-	local left = false
-	UiMotion.button(leave, need(leaveFace, "Pop") :: UIScale, function()
-		if not left then
-			left = true
-			UiSound.play("Back")
-			Net.event("Arena"):FireServer("Leave")
-			task.delay(3, function()
-				left = false
-			end)
-		end
-	end)
+	UiMotion.button(leave, need(leaveFace, "Pop") :: UIScale, leaveNow)
 
 	-- The headline slams in, the plates come up one after another, the winner's last.
 	local function showResults(rows: { ArenaState.Row })
@@ -760,84 +920,62 @@ local function startResults()
 		end
 	end
 
-	local function showVote(options: { string })
-		for _, c in maps:GetChildren() do
-			if c:IsA("ImageButton") then
-				c:Destroy()
-			end
-		end
-		for i, id in options do
-			local card = mapTemplate:Clone()
-			card.Name = id
-			card.LayoutOrder = i
-			local picture = need(card, "Picture") :: ImageLabel
-			local map = ArenaState.map(id)
-			local mapName = need(card, "MapName") :: TextLabel
-			mapName.Text = string.upper(if map then map.name else id)
-			for _, entry in MatchConfig.MAPS do
-				if entry.id == id then
-					picture.Image = (entry :: any).image or ""
-				end
-			end
-			UiMotion.button(card, need(card, "Pop") :: UIScale, function()
-				UiSound.play("Select")
-				card.ImageColor3 = GOLD
-				for _, other in maps:GetChildren() do
-					if other:IsA("ImageButton") and other ~= card then
-						other.ImageColor3 = NAVY
-					end
-				end
-				Net.event("Arena"):FireServer("Vote", id)
-			end)
-			card.Parent = maps
-		end
-	end
-
 	local function refresh()
 		local arena = ArenaState.get()
-		local between = MatchState.phase() == Config.PHASE_BREAK
-		-- the last part is the next match's first cards (DraftController): this steps aside
-		local shownNow = if between
-				and arena
-				and (arena.part == "results" or arena.part == "vote")
-			then arena.part
-			else nil
-		if arena and shownNow ~= shownPart then
-			local was = shownPart
-			shownPart = shownNow
-			-- the results come in over the last pose of the winners' cutscene (ArenaFinale says when)
-			gui.Enabled = shownNow == "vote"
-			if was == "results" then
+		-- (the vote is the lobby's; the last part is the next match's first cards: DraftController)
+		local on = MatchState.phase() == Config.PHASE_BREAK
+			and arena ~= nil
+			and arena.part == "results"
+		if arena and on ~= shownNow then
+			shownNow = on
+			gui.Enabled = false -- they come in over the last pose of the winners' cutscene (ArenaFinale says when)
+			if not on then
 				ArenaFinale.stop() -- (it puts the cursor away)
-				CameraController.setCursorVisible(shownNow ~= nil)
 			end
-			if (was == nil) ~= (shownNow == nil) then
-				CameraController.setCursorVisible(shownNow ~= nil)
-				CoreUi.menuMode(shownNow ~= nil)
-			end
-			page.Visible = shownNow == "results"
-			nextUp.Visible = shownNow == "vote"
-			dim.Visible = shownNow == "vote"
-			for _, shade in shades do
-				shade.Visible = shownNow == "results"
-			end
-			if shownNow == "results" then
+			CameraController.setCursorVisible(on)
+			CoreUi.menuMode(on)
+			if on then
 				setWatching(false)
 				local rows = arena.results or {}
 				ArenaFinale.play(rows, function()
 					gui.Enabled = true
 					showResults(rows)
 				end)
-			elseif shownNow == "vote" then
-				UiSound.play("Open")
-				showVote(arena.options or {})
 			end
 		end
-		if shownNow then
-			nextLabel.Text = `NEXT MATCH IN {math.max(math.ceil(MatchState.timeLeft()), 0)}`
+		if on then
+			nextLabel.Text = `MAP VOTE IN {math.max(math.ceil(MatchState.timeLeft()), 0)}`
 		end
 	end
 	RunService.Heartbeat:Connect(refresh)
+end
+
+-- LOBBY beside the settings button: a click, or its key held a moment (a tap is too easy to make in a fight).
+local function startLeave()
+	local gui = WaitGui("ArenaLeave") :: ScreenGui
+	local button = need(gui, "Lobby") :: GuiButton
+	local plate = need(button, "Face") :: CanvasGroup
+	local fill = need(plate, "Fill") :: Frame
+	ArenaArt.set(need(need(plate, "Words"), "Picture") :: ImageLabel, "Leave")
+	UiMotion.button(button, need(plate, "Pop") :: UIScale, leaveNow)
+	local held = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		local family = UiLayout.family()
+		gui.Enabled = family ~= "Phone"
+			and family ~= "Tablet"
+			and not DraftController.isOpen()
+			and MatchState.phase() == "Live"
+		local down = InputController.isDown("RangeLeave")
+			and UserInputService:GetFocusedTextBox() == nil
+			and not DraftController.isOpen() -- (the D-pad moves between the cards there)
+			and not GuiService.MenuIsOpen
+		held = if down then held + dt else math.max(held - dt * 4, 0)
+		fill.Size = UDim2.new(math.clamp(held / Config.LEAVE_HOLD, 0, 1), 0, 0, 4)
+		if held >= Config.LEAVE_HOLD then
+			held = 0
+			leaveNow()
+		end
+	end)
 end
 
 -- The server deals the first cards once these screens are up and no cover is over them.
@@ -864,6 +1002,7 @@ function ArenaHudController.start()
 	task.spawn(startTopBar)
 	task.spawn(startRespawn)
 	task.spawn(startResults)
+	task.spawn(startLeave)
 	task.spawn(startWorld)
 	task.spawn(ArenaKillFx.start)
 	task.spawn(sayReady)

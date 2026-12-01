@@ -381,24 +381,26 @@ function ModService.refillCharges(player: Player)
 	end
 end
 
--- One slot full again, nothing else touched (the arena: kills bring a used-up power back). Unlike setSlot it keeps what
--- the power has out in the world (a Recall anchor).
-function ModService.refillSlot(player: Player, slot: number)
+-- One charge of a slot back, nothing else touched (the arena: for kills). A predicted power's charges are the
+-- simulation's: it and ModSim's count both add what the slot's Grant number went up by.
+function ModService.giveCharge(player: Player, slot: number)
 	local state = states[player]
 	local s = state and state.slots[slot]
 	local stats = s and s.id and Mods.stats(s.id, s.level)
-	if not s or not stats then
+	if not s or not stats or not s.id then
 		return
 	end
-	s.charges = stats.charges
-	s.rechargeAt = serverNow()
-	clearCarry(player, slot)
-	local serial = StateValues.get(player, prefix(slot) .. "Serial")
-	StateValues.set(
-		player,
-		prefix(slot) .. "Serial",
-		(if typeof(serial) == "number" then serial else 0) + 1
-	)
+	local def = Mods.def(s.id)
+	if def and def.authority == "Simulation" then
+		local grant = StateValues.get(player, prefix(slot) .. "Grant")
+		StateValues.set(
+			player,
+			prefix(slot) .. "Grant",
+			(if typeof(grant) == "number" then grant else 0) + 1
+		)
+		return
+	end
+	s.charges = math.min(s.charges + 1, stats.charges)
 	publishSlot(player, slot, s)
 end
 

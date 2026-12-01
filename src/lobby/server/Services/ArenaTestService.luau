@@ -11,6 +11,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Config = require(ReplicatedStorage.Shared.Config.Arena)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
 
+local ArenaVoteService = require(script.Parent.ArenaVoteService)
+
 local ArenaTestService = {}
 
 ArenaTestService.REMOTE = "StudioArenaToggle"
@@ -36,7 +38,11 @@ function ArenaTestService.start()
 		then
 			return
 		end
-		if not MatchHost.leaveArena(player) then
+		if MatchHost.leaveArena(player) then
+			return
+		elseif ArenaVoteService.between() then
+			ArenaVoteService.join(player) -- the next map is being voted on: in with the others
+		else
 			MatchHost.joinArena(player)
 		end
 	end)

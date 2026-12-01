@@ -1625,10 +1625,10 @@ function BotService.addReserve(key: any, mags: number)
 	end
 end
 
-function BotService.refillSlot(key: any, slot: number)
+function BotService.giveCharge(key: any, slot: number)
 	local bot = byKey[key]
 	if bot then
-		BotMods.refillSlot(bot, slot)
+		BotMods.giveCharge(bot, slot)
 	end
 end
 
