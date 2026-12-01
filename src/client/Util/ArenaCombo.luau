@@ -510,28 +510,25 @@ function ArenaCombo.kill(n: number, color: Color3)
 	end
 	chain = n
 	runEnds = os.clock() + Config.MULTI.window
-	placeRun()
 	sparkle(popSpot(), color, 8 + math.min(n, 5) * 3, 420 + math.min(n, 5) * 60, 120)
 	runToken += 1
-	run.Visible = true
-	if n == 1 then
-		-- just the clock for the next one, until there is a run to show
-		flame.Visible, times.Visible = false, false
-		runPop.Scale = 0.8
-		tween(runPop, 0.2, { Scale = 0.8 })
-	else
-		flame.Visible, times.Visible = ArenaArt.set(flame, "Streak"), true
-		times.Text = "×" .. n
-		times.TextColor3 = WHITE
-		tween(times, 0.35, { TextColor3 = if n >= 3 then CORAL else GOLD })
-		timesPop.Scale = 1.9
-		tween(timesPop, 0.3, { Scale = 1 })
-		runPop.Scale = if n == 2 then 0.5 else 1.2
-		tween(runPop, 0.34, { Scale = 1 }, BACK, OUT)
-		flame.Rotation = -18
-		tween(flame, 0.4, { Rotation = 0 }, BACK, OUT)
-		sparkle(centreOf(run), CORAL, 5, 260, 200)
+	if n < 2 then
+		run.Visible = false
+		return
 	end
+	placeRun()
+	run.Visible = true
+	flame.Visible, times.Visible = ArenaArt.set(flame, "Streak"), true
+	times.Text = "×" .. n
+	times.TextColor3 = WHITE
+	tween(times, 0.35, { TextColor3 = if n >= 3 then CORAL else GOLD })
+	timesPop.Scale = 1.9
+	tween(timesPop, 0.3, { Scale = 1 })
+	runPop.Scale = if n == 2 then 0.5 else 1.2
+	tween(runPop, 0.34, { Scale = 1 }, BACK, OUT)
+	flame.Rotation = -18
+	tween(flame, 0.4, { Rotation = 0 }, BACK, OUT)
+	sparkle(centreOf(run), CORAL, 5, 260, 200)
 end
 
 function ArenaCombo.flash(color: Color3, peak: number)

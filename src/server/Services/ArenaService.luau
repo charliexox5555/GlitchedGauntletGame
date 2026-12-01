@@ -1234,7 +1234,7 @@ local function addBot(side: number)
 	f.level = info.level
 	fighters[f.id] = f
 	DraftService.seat(key)
-	BotService.setFighting(live and people() > 0)
+	BotService.setFighting(live)
 	enter(f)
 end
 
@@ -1254,9 +1254,7 @@ end
 -- Bots up to the fill, one fewer for each person (team match: on each side). A bot too many leaves on its next death;
 -- one that is already down or not in yet goes at once.
 local function groupBots(side: number): number
-	if people() == 0 then
-		return 0
-	elseif side == 0 then
+	if side == 0 then
 		return ArenaRules.bots(people(), fillTo())
 	end
 	local a, b = sideInfo(1).people, sideInfo(2).people
@@ -1291,10 +1289,14 @@ local function balanceGroup(side: number, now: boolean?)
 		if now then
 			addBot(side)
 		else
+			local match = matchNo
 			joinsDue[side] = (joinsDue[side] or 0) + 1
 			task.delay(between(Config.BOT.join), function()
+				if not Context.alive or matchNo ~= match or stage == 0 then
+					return
+				end
 				joinsDue[side] = math.max((joinsDue[side] or 0) - 1, 0)
-				if not Context.alive or people() == 0 or (side > 0) ~= teams() then
+				if (not live and part ~= "load") or (side > 0) ~= teams() then
 					return
 				end
 				local n = 0
@@ -1589,9 +1591,6 @@ local function onLeave(player: Player)
 	if part ~= "results" and part ~= "vote" then -- (between two matches the bots stay as they are)
 		balanceBots()
 	end
-	if people() == 0 then
-		BotService.setFighting(false) -- nobody to fight for: the clock runs, the bots stand still
-	end
 	dirty = true
 end
 
@@ -1770,6 +1769,7 @@ local function prepare(nextMap: Config.MapEntry, nextMode: string): boolean
 	BotService.dropBodies()
 	DraftService.reset()
 	matchNo += 1
+	table.clear(joinsDue)
 	matchKey = string.sub(HttpService:GenerateGUID(false), 1, 13) .. matchNo
 	stage = 1
 	mode = nextMode
@@ -1844,7 +1844,7 @@ local function runMatch()
 	MatchState.set("Round", matchNo)
 	MatchState.set("EndsAt", liveEndsAt)
 	MatchState.set("Phase", "Live")
-	BotService.setFighting(people() > 0)
+	BotService.setFighting(true)
 	meet()
 	startStage(1)
 	while Context.alive do
@@ -2121,6 +2121,7 @@ local function clearOut()
 	end
 	BotService.clear()
 	table.clear(kept)
+	table.clear(joinsDue)
 	-- (after an error: whoever is here comes in again with the next match)
 	for _, f in fighters do
 		f.life += 1
