@@ -19,6 +19,10 @@ local hidden: { [LayerCollector]: RBXScriptConnection } = {}
 local RANGE_KEEP: { [string]: boolean } = { LobbyTasks = true, LobbyToast = true }
 
 local function hide()
+	local zone = PlayZone.get(player)
+	if zone == "Lobby" then
+		return -- a deferred ChildAdded can arrive after the player's return
+	end
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if not playerGui then
 		return
@@ -30,7 +34,8 @@ local function hide()
 			gui:IsA("ScreenGui")
 			and gui:GetAttribute("LobbyGui") == true
 			and gui.Name ~= "Settings"
-			and not (RANGE_KEEP[gui.Name] and PlayZone.get(player) == "Range")
+			and not Router.managesScreen(gui.Name) -- Router owns opening and closing pages such as Shop
+			and not (RANGE_KEEP[gui.Name] and zone == "Range")
 			and gui.Enabled
 			and not hidden[gui]
 		then

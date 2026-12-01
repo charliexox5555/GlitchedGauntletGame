@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Lobby.Config)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Telemetry = require(script.Parent.Parent.Telemetry)
@@ -65,8 +66,13 @@ local function isMember(player: Player): boolean?
 	return if ok then false else nil
 end
 
-local function onClaim(player: Player)
-	if not limiter:allow(player, "GroupRewardClaim") or busy[player] then
+local function onClaim(player: Player, ...: unknown)
+	if
+		not limiter:allow(player, "GroupRewardClaim")
+		or select("#", ...) ~= 0
+		or busy[player]
+		or PlayZone.get(player) ~= "Lobby"
+	then
 		return
 	end
 	-- cheap refusal from the loaded copy; the real check is inside the write
@@ -81,6 +87,10 @@ local function onClaim(player: Player)
 	end
 	busy[player] = true
 	local member = isMember(player)
+	if player.Parent ~= Players or PlayZone.get(player) ~= "Lobby" then
+		busy[player] = nil
+		return
+	end
 	if member == nil then
 		busy[player] = nil
 		fail(player, "roblox")

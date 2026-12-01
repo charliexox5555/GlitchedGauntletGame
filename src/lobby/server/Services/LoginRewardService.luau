@@ -14,6 +14,7 @@ local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Inventory = require(ReplicatedStorage.Shared.Config.Inventory)
 local LoginRewards = require(ReplicatedStorage.Shared.LoginRewards)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Telemetry = require(script.Parent.Parent.Telemetry)
@@ -38,7 +39,11 @@ local function fail(player: Player, why: string)
 end
 
 local function onClaim(player: Player, ...: unknown)
-	if not limiter:allow(player, "LoginClaim") or select("#", ...) ~= 0 then
+	if
+		not limiter:allow(player, "LoginClaim")
+		or select("#", ...) ~= 0
+		or PlayZone.get(player) ~= "Lobby"
+	then
 		return
 	end
 	-- cheap refusal from the loaded copy; the real check is inside the write

@@ -14,6 +14,7 @@ local CoreUi = require(script.Parent.CoreUi)
 local InputMode = require(
 	game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("InputMode") :: ModuleScript
 )
+local PlayZone = require(game:GetService("ReplicatedStorage").Shared.PlayZone)
 local Fx = require(script.Parent.Fx)
 local UiMotion = require(game:GetService("ReplicatedStorage").Shared.UiMotion)
 local UiSfx = require(game:GetService("ReplicatedStorage").Shared.UiSfx)
@@ -128,6 +129,15 @@ function Router.register(name: string, menu: Menu)
 	menus[name] = menu
 end
 
+function Router.managesScreen(name: string): boolean
+	for _, menu in menus do
+		if menu.screen == name then
+			return true
+		end
+	end
+	return false
+end
+
 local function screenOf(menu: Menu): ScreenGui?
 	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local found = pg and menu.screen and pg:FindFirstChild(menu.screen)
@@ -182,7 +192,9 @@ end
 
 function Router.open(name: string, arg: any?, keepMovement: boolean?)
 	local menu = menus[name]
-	if not menu or (blocked and blocked()) then
+	local zone = PlayZone.get(Players.LocalPlayer)
+	local allowed = zone == "Lobby" or name == "Settings" or (zone == "Range" and name == "Loadout")
+	if not menu or not allowed or (blocked and blocked()) then
 		return
 	end
 	setMenuControls(true, keepMovement)
@@ -209,6 +221,9 @@ function Router.open(name: string, arg: any?, keepMovement: boolean?)
 		trap(menus[previous], false)
 	end
 	menu.open(arg)
+	if current ~= name then
+		return -- a lazy page can yield through a zone change or another menu opening
+	end
 	trap(menu, true)
 	-- Gamepad selection lands inside the menu at the start of its entrance.
 	focusMenu(menu)
@@ -242,7 +257,11 @@ function Router.warm(name: string)
 	local menu = menus[name]
 	local warm = menu and menu.warm
 	if warm then
-		task.defer(warm)
+		task.defer(function()
+			if PlayZone.get(Players.LocalPlayer) == "Lobby" then
+				warm()
+			end
+		end)
 	end
 end
 

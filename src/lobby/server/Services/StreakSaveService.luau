@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Lobby.Config)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local Progress = require(ReplicatedStorage.Shared.Progress)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -63,7 +64,7 @@ local function watchExpiry(player: Player)
 end
 
 local function onRequest(player: Player, action: unknown, shownPrice: unknown)
-	if not limiter:allow(player, "StreakSave") then
+	if not limiter:allow(player, "StreakSave") or PlayZone.get(player) ~= "Lobby" then
 		return
 	end
 	if

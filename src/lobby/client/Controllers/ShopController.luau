@@ -2454,10 +2454,7 @@ function ShopController.init()
 
 	-- The Shop page itself (~2,300 instances) is copied in and wired on its first open, or when the bar's
 	-- Shop button is hovered (Router.warm), not at join (Shared/UiRoot LAZY; loading pass 2026-11-27).
-	local function build(): boolean
-		if gui then
-			return true
-		end
+	local function buildPage(): boolean
 		local g = playerGui:FindFirstChild("Shop") or UiRoot.mount("Lobby", playerGui, "Shop")[1]
 		if not g or not g:IsA("ScreenGui") then
 			warn("[Shop] UI.Lobby.Shop missing (tools/studio/BuildShop.luau)")
@@ -2963,10 +2960,29 @@ function ShopController.init()
 		placeCounter()
 		return true
 	end
+	local buildState: "idle" | "building" | "ready" | "failed" = "idle"
+	local function build(): boolean
+		while buildState == "building" do
+			task.wait()
+		end
+		if buildState == "idle" then
+			buildState = "building"
+			local ok, result = pcall(buildPage)
+			if not ok then
+				buildState = "failed" -- a partial setup may already have connected handlers
+				warn(`[Shop] page setup failed: {result}`)
+			else
+				buildState = if result then "ready" else "idle"
+			end
+		end
+		return buildState == "ready"
+	end
 	Router.register("Shop", {
 		open = function(arg: any?)
-			if build() then
+			if build() and PlayZone.get(player) == "Lobby" and Router.current() == "Shop" then
 				open(arg)
+			elseif Router.current() == "Shop" then
+				Router.close()
 			end
 		end,
 		close = close,
