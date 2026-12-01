@@ -156,7 +156,8 @@ local function showDuel(matchId: string)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
-	show(LoadingConfig.stages.duel, function(elapsed: number): boolean
+	local text = if matchId == ArenaConfig.ID then "LOADING ARENA" else LoadingConfig.stages.duel
+	show(text, function(elapsed: number): boolean
 		local ready = player:GetAttribute("MatchScreensReady") == matchId
 		local gone = PlayZone.get(player) ~= "Match" or PlayZone.matchId(player) ~= matchId
 		if gone then
