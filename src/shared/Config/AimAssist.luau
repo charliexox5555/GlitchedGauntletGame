@@ -31,14 +31,14 @@ return table.freeze({
 	-- (as seen from the camera) is followed, x strength.
 	TRACK = 0.35,
 	-- Phones and tablets: a thumb is coarser than a stick, so the cone is wider and the pull and tracking a little
-	-- stronger (2026-11-28). Same rules: only while the aim moves, never a snap. Friction stays: FINE AIM
-	-- (Config/SettingsApply TOUCH_LOOK) already slows small swipes.
+	-- stronger. Pull and tracking only apply during a turn.
 	TOUCH = table.freeze({
-		CONE = 9,
-		INNER = 3.5,
-		PULL_HIP = 0.22,
-		PULL_ADS = 0.36,
-		TRACK = 0.5,
+		CONE = 11,
+		INNER = 4.2,
+		FRICTION = 0.49,
+		PULL_HIP = 0.31,
+		PULL_ADS = 0.45,
+		TRACK = 0.61,
 	}),
 	-- A turn smaller than this (radians a frame) is not "moving the aim".
 	MOVING_TURN = 0.0004,

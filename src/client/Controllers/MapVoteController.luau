@@ -26,15 +26,15 @@ local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
-local LoadingConfig = require(ReplicatedStorage.Shared.Config.Loading)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local UiRoot = require(ReplicatedStorage.Shared.UiRoot)
 local UiLayout = require(ReplicatedStorage.Shared.UiLayout)
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local Config = require(ReplicatedStorage.Shared.Config.Match)
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local CoreUi = require(ReplicatedStorage.Shared.CoreUi)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -46,7 +46,6 @@ local TeamColor = require(script.Parent.Parent.Util.TeamColor)
 local PlayerTags = require(script.Parent.Parent.Util.PlayerTags)
 
 local CameraController = require(script.Parent.CameraController)
-local MapLoadController = require(script.Parent.MapLoadController)
 
 local MapVoteController = {}
 
@@ -610,88 +609,39 @@ function MapVoteController.start()
 	end)
 	refresh()
 
-	-- Signal after the screen and phase listeners are installed. Retry until
-	-- the server acknowledges it in case its startup is still in progress.
-	if not game:IsLoaded() then
-		-- measured (code audit 2026-11-27): how much of a fresh join's zone -> MatchReady gap this wait is
-		local waitedFrom = os.clock()
-		game.Loaded:Wait()
-		HealthLog.stage(
-			"game loaded",
-			player,
-			string.format("waited %.1fs", os.clock() - waitedFrom)
-		)
+	-- Send readiness as soon as the vote can render. The server can wait for this before it creates the map.
+	local matchId = PlayZone.matchId(player) or "server"
+	local function inThisMatch(): boolean
+		return PlayZone.get(player) == "Match" and (PlayZone.matchId(player) or "server") == matchId
 	end
-	-- The server answers with this match's id (a pad duel's MatchId, "server" for a whole-server match), so a token
-	-- left from an earlier pad duel never counts (Bots/MatchPlan).
-	-- The range has no match to start: nothing to signal.
-	if PlayZone.get(player) == "Range" then
+	if not inThisMatch() then
 		return
 	end
-	for _ = 1, 2 do
-		RunService.Heartbeat:Wait()
-	end
-	local matchId = PlayZone.matchId(player) or "server"
-	local function findReplicatedMap(): Model?
-		local candidate: Instance? = nil
-		if matchId == "server" then
-			candidate = workspace:FindFirstChild("ActiveMap")
-		else
-			local matches = workspace:FindFirstChild("Matches")
-			local matchFolder = matches and matches:FindFirstChild(matchId)
-			if matchFolder then
-				for _, item in matchFolder:GetChildren() do
-					if item:IsA("Model") and item:GetAttribute("MatchId") == matchId then
-						candidate = item
-						break
-					end
-				end
+	local mode = MatchState.get("Mode")
+	if mode ~= ArenaConfig.MODE and mode ~= LessonConfig.MODE then
+		local READY_RESEND, READY_POLL = 0.5, 0.05
+		local ready = Net.event("MatchReady")
+		local resendAt = 0
+		local readyDeadline = os.clock() + 8
+		while StateValues.get(player, "MatchVoteReady") ~= matchId and os.clock() < readyDeadline do
+			if not inThisMatch() then
+				return
 			end
+			local phase = MatchState.phase()
+			if phase ~= nil and phase ~= "Waiting" then
+				break
+			end
+			if os.clock() >= resendAt then
+				ready:FireServer()
+				resendAt = os.clock() + READY_RESEND
+			end
+			task.wait(READY_POLL)
 		end
-		if
-			candidate
-			and candidate:IsA("Model")
-			and candidate:FindFirstChildWhichIsA("BasePart", true)
-		then
-			return candidate
-		end
-		return nil
 	end
-	local mapDeadline = os.clock() + 6
-	local replicatedMap = findReplicatedMap()
-	while not replicatedMap and os.clock() < mapDeadline do
-		if PlayZone.get(player) ~= "Match" then
-			return
-		end
-		task.wait(0.05)
-		replicatedMap = findReplicatedMap()
+	if inThisMatch() then
+		HealthLog.stage("match screens ready", player, matchId)
+		player:SetAttribute("MatchScreensReady", matchId)
 	end
-	if replicatedMap then
-		local origin = replicatedMap:GetPivot().Position
-		task.spawn(function()
-			pcall(player.RequestStreamAroundAsync, player, origin, 4)
-		end)
-	end
-	-- Sent again every READY_RESEND s until acknowledged, but the ack is looked for every READY_POLL s, so the loading
-	-- screen closes as soon as the server has it (it used to sleep the full 0.5 s after each send).
-	MapLoadController.waitForPictures(LoadingConfig.picturesWait) -- no blank cards when the vote opens
-	local READY_RESEND, READY_POLL = 0.5, 0.05
-	local ready = Net.event("MatchReady")
-	local resendAt = 0
-	while StateValues.get(player, "MatchVoteReady") ~= matchId do
-		local phase = MatchState.phase()
-		if phase ~= nil and phase ~= "Waiting" then
-			break
-		end
-		if os.clock() >= resendAt then
-			ready:FireServer()
-			resendAt = os.clock() + READY_RESEND
-		end
-		task.wait(READY_POLL)
-	end
-	HealthLog.stage("match screens ready", player, matchId)
-	-- The loading screens' "match is set up" stage (src/first/LoadingScreen, DuelLoadingController); local only.
-	player:SetAttribute("MatchScreensReady", matchId)
 end
 
 return MapVoteController

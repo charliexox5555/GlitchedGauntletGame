@@ -1121,12 +1121,35 @@ local function watchdog(bot: Bot, now: number)
 end
 
 local firedHook: ((key: any) -> ())? = nil -- BotService.onFired
+local paused = false
+
+function BotService.setPaused(on: boolean)
+	if paused == on then
+		return
+	end
+	paused = on
+	if on then
+		for _, bot in bots do
+			if bot.humanoid then
+				bot.humanoid:Move(Vector3.zero)
+			end
+		end
+	else
+		local now = os.clock()
+		for _, bot in bots do
+			bot.nextThink = now
+		end
+	end
+end
 
 local function think(bot: Bot, now: number)
 	Brain.think(bot, worldFor(bot), now)
 end
 
 local function step(dt: number)
+	if paused or #bots == 0 then
+		return
+	end
 	local started = os.clock()
 	local now = started
 	local humanCount, aliveHumans = 0, 0

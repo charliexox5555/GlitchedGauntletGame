@@ -24,6 +24,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Accuracy = require(Shared.Util.Accuracy)
+local ArenaConfig = require(Shared.Config.Arena)
 local Authority = require(Shared.Authority)
 local Combat = require(Shared.Config.Combat)
 local MatchState = require(Shared.MatchState)
@@ -87,6 +88,8 @@ type SlotState = {
 
 type PlayerState = {
 	slots: { [Slot]: SlotState },
+	body: Model?,
+	bodyId: number?,
 	equipped: Slot?,
 	equipReadyAt: number,
 	worldModel: Model?,
@@ -100,6 +103,7 @@ local seedRng = Random.new()
 local WeaponService = {}
 
 local states: { [Player]: PlayerState } = {}
+local nextBodyId = 0
 local loadouts: { [Player]: { [Slot]: string } } = {}
 local limiter = RateLimit.new(Combat.RATE)
 local holsteredPlayers: { [Player]: boolean } = {}
@@ -184,6 +188,7 @@ local function snapshot(state: PlayerState, resync: boolean?): Types.WeaponState
 	end
 	return {
 		slots = slots,
+		bodyId = state.bodyId,
 		equipped = state.equipped,
 		seedBase = state.seedBase,
 		shotIndex = state.shotIndex,
@@ -286,6 +291,16 @@ end
 
 -- Gives the player a fresh set of weapons (full ammo) and equips the primary.
 function WeaponService.giveLoadout(player: Player)
+	local body = player.Character
+	if not body then
+		return
+	end
+	local bodyId = body:GetAttribute(Combat.WEAPON_BODY_ATTRIBUTE)
+	if typeof(bodyId) ~= "number" then
+		nextBodyId += 1
+		bodyId = nextBodyId
+		body:SetAttribute(Combat.WEAPON_BODY_ATTRIBUTE, bodyId)
+	end
 	-- A new life: a fire-rate boost doesn't carry over.
 	fireBoost[player] = nil
 	StateValues.set(player, "FireRateMult", nil)
@@ -306,6 +321,8 @@ function WeaponService.giveLoadout(player: Player)
 	local old = states[player]
 	states[player] = {
 		slots = slots,
+		body = body,
+		bodyId = bodyId,
 		equipped = first,
 		equipReadyAt = os.clock() + (if first
 			then drawSeconds(slots[first].config) * 0.7 / statusMult(player, "equip")
@@ -691,12 +708,14 @@ local MOVE_STATES: { [string]: boolean } = {
 	Air = true,
 }
 
+local lastAimPitchAt: { [Player]: number } = {}
+
 -- `moveState`: with Server Authority off the client owns its movement, so it
 -- says what it's doing (shared/Authority) and the server publishes that on
 -- the character for everyone else (footsteps, slide dust, spectating).
 -- Cosmetic: nothing is decided from it.
 local function onAim(player: Player, pitch: unknown, aiming: unknown, moveState: unknown)
-	if not allow(player, "Aim") then
+	if not allow(player, "Aim") or not PlayZone.isArmed(player) then
 		return
 	end
 	if
@@ -708,10 +727,16 @@ local function onAim(player: Player, pitch: unknown, aiming: unknown, moveState:
 	then
 		return
 	end
-	-- Up to 30 sends a second now (Juice SPECTATE.aimSendHz): only real changes replicate.
+	-- Quantize to 0.05 rad and cap reliable StringValue replication to 10 Hz (spectators get 30 Hz LookRelay).
 	local clamped = math.clamp(pitch, -1.5, 1.5)
-	if StateValues.get(player, "AimPitch") ~= clamped then
-		StateValues.set(player, "AimPitch", clamped)
+	local quantized = math.round(clamped * 20) / 20
+	local now = os.clock()
+	if
+		StateValues.get(player, "AimPitch") ~= quantized
+		and now - (lastAimPitchAt[player] or 0) >= 0.1
+	then
+		lastAimPitchAt[player] = now
+		StateValues.set(player, "AimPitch", quantized)
 	end
 	if StateValues.get(player, "Aiming") ~= aiming then
 		StateValues.set(player, "Aiming", aiming)
@@ -1075,14 +1100,20 @@ local function onCharacter(player: Player, character: Model)
 		if not PlayZone.isArmed(player) then
 			return
 		end
-		WeaponService.giveLoadout(player)
+		local armed = states[player]
+		-- ArenaService arms its own body after the entry pick and spawn.
+		if
+			PlayZone.matchId(player) ~= ArenaConfig.ID and (not armed or armed.body ~= character)
+		then
+			WeaponService.giveLoadout(player)
+		end
 		-- A new life: no dash left over from the last one.
 		Motion.resetDash(player)
 		Health.onDowned(humanoid, function()
 			fireBoost[player] = nil
 			StateValues.set(player, "FireRateMult", nil)
 			local state = states[player]
-			if state then
+			if state and state.body == character then
 				state.equipped = nil
 				for _, s in state.slots do
 					s.reloadToken += 1
@@ -1119,13 +1150,10 @@ function WeaponService.init()
 		if not (PlayZone.isArmed(player) and limiter:allow(player, "WeaponState")) then
 			return
 		end
-		-- Alive with nothing in hand is never right (a death clears the hand, a new body fills it): arm them.
 		local state = states[player]
-		if not (state and state.equipped) and Health.isAlive(player.Character) then
-			WeaponService.giveLoadout(player)
-			return
+		if state and state.body == player.Character then
+			sendState(player, true)
 		end
-		sendState(player, true)
 	end)
 	Net.unreliable("Aim").OnServerEvent:Connect(onAim)
 end
@@ -1188,6 +1216,7 @@ function WeaponService.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		Motion.forget(player)
+		lastAimPitchAt[player] = nil
 		local watch = skinWatch[player]
 		if watch then
 			watch()

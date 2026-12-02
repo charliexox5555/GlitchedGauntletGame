@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Health = require(Shared.Health)
 local Accuracy = require(Shared.Util.Accuracy)
 local Ammo = require(Shared.Util.Ammo)
+local ArenaConfig = require(Shared.Config.Arena)
 local DashMod = require(Shared.Mods.Dash)
 local Status = require(Shared.Mods.Status)
 local Teams = require(Shared.Mods.Teams)
@@ -1601,6 +1602,7 @@ end
 -- Server state ---------------------------------------------------------------
 
 local life: Model? = nil -- the body this life is in (onCharacter)
+local pendingState: Types.WeaponState? = nil
 
 local function onWeaponState(state: Types.WeaponState)
 	if typeof(state) ~= "table" or typeof(state.slots) ~= "table" then
@@ -1689,6 +1691,44 @@ local function onWeaponState(state: Types.WeaponState)
 		applyEquip(state.equipped)
 	end
 	updateHudWeapon()
+end
+
+-- WeaponState and the character replicate separately. Keep the full snapshot
+-- for a body that has yet to arrive, and never use it to arm the previous life.
+local function receiveWeaponState(state: Types.WeaponState)
+	if typeof(state) ~= "table" or typeof(state.slots) ~= "table" then
+		return
+	end
+	local body = player.Character
+	if state.bodyId ~= nil then
+		if
+			not body
+			or body ~= life
+			or body:GetAttribute(Combat.WEAPON_BODY_ATTRIBUTE) ~= state.bodyId
+		then
+			if state.reserveAdd == nil then
+				pendingState = state
+			end
+			return
+		end
+	elseif next(state.slots) == nil then
+		pendingState = nil
+	end
+	onWeaponState(state)
+end
+
+local function applyPendingState()
+	local body = player.Character
+	local state = pendingState
+	if
+		body
+		and body == life
+		and state
+		and body:GetAttribute(Combat.WEAPON_BODY_ATTRIBUTE) == state.bodyId
+	then
+		pendingState = nil
+		onWeaponState(state)
+	end
 end
 
 -- Can the camera see `point`? A ray from the camera; a hit short of the point
@@ -1850,6 +1890,7 @@ local function onCharacter(character: Model)
 		end
 	end)
 	lastAsk = -math.huge
+	applyPendingState()
 	askLoadout()
 end
 
@@ -1874,6 +1915,7 @@ end
 -- within a second, and logged.
 local unarmedSince: number? = nil
 local function checkArmed()
+	applyPendingState()
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local phase = MatchState.phase()
@@ -1882,8 +1924,10 @@ local function checkArmed()
 		or (zone == "Match" and phase ~= nil and ARMED_PHASES[phase] == true)
 	if
 		not due
+		or combatLocked()
 		or spectating
 		or not (character and humanoid and character:IsDescendantOf(Workspace))
+		or (PlayZone.matchId(player) == ArenaConfig.ID and character:GetAttribute("MatchId") ~= ArenaConfig.ID)
 		or Health.isDowned(humanoid)
 		or (alive and equipped and slots[equipped] and ViewmodelController.isEquipped())
 	then
@@ -1985,7 +2029,7 @@ function WeaponController.start()
 		cycle(if input.Position.Z > 0 then -1 else 1)
 	end)
 	local weaponState = Net.event("WeaponState")
-	weaponState.OnClientEvent:Connect(onWeaponState)
+	weaponState.OnClientEvent:Connect(receiveWeaponState)
 	Net.event("HitConfirm").OnClientEvent:Connect(onHitConfirm)
 
 	player.CharacterAdded:Connect(onCharacter)

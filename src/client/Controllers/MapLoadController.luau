@@ -13,6 +13,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
@@ -27,9 +28,9 @@ local player = Players.LocalPlayer
 local MAX_LISTED = 3 -- failed ids written into a warning
 local seen: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
-local picturesDone = false
+local streamedInitialMap = false
 
--- This match votes for its map (not the practice lane, not a mode with one fixed map: Config/Match MAP_BY_MODE).
+-- This match votes for its map (not the practice lane, not the arena, not a mode with one fixed map: Config/Match MAP_BY_MODE).
 local function votes(): boolean
 	local mode = MatchState.get("Mode")
 	local matches = StateValues.get(player, "Matches")
@@ -37,6 +38,7 @@ local function votes(): boolean
 		return false -- new: no vote (STARTER_MAPS), or a late picture in one with somebody who votes
 	end
 	return mode ~= LessonConfig.MODE
+		and mode ~= ArenaConfig.MODE
 		and (typeof(mode) ~= "string" or MatchConfig.MAP_BY_MODE[mode] == nil)
 end
 
@@ -57,18 +59,6 @@ local function preloadVotePictures()
 	end
 	if #images > 0 then
 		pcall(ContentProvider.PreloadAsync, ContentProvider, images)
-	end
-	picturesDone = true
-end
-
--- The vote's pictures are here (or `limit` seconds passed).
-function MapLoadController.waitForPictures(limit: number)
-	if not votes() then
-		return -- (live 2026-11-30: every new player's practice and Beginner match waited for 12 map pictures, up to 4 s)
-	end
-	local by = os.clock() + limit
-	while not picturesDone and os.clock() < by do
-		task.wait(0.05)
 	end
 end
 
@@ -117,6 +107,14 @@ local function onMap(map: Model)
 			count
 		)
 	)
+	-- Keep the first map warm for late arrivals without blocking MatchReady.
+	if not streamedInitialMap and map:FindFirstChildWhichIsA("BasePart", true) then
+		streamedInitialMap = true
+		local position = map:GetPivot().Position
+		task.spawn(function()
+			pcall(player.RequestStreamAroundAsync, player, position, 4)
+		end)
+	end
 	local started = os.clock()
 	local content = contentOf(map)
 	local failed: { string } = {}

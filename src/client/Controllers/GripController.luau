@@ -93,10 +93,18 @@ local function newRig(character: Model): Rig?
 	then
 		return nil
 	end
+	local oldPole = torso:FindFirstChild("GGLeftPole")
+	if oldPole then
+		oldPole:Destroy()
+	end
 	local pole = Instance.new("Attachment")
 	pole.Name = "GGLeftPole"
 	pole.Position = GRIP.leftPole
 	pole.Parent = torso
+	local oldLeft = humanoid:FindFirstChild("GGLeftGrip")
+	if oldLeft then
+		oldLeft:Destroy()
+	end
 	local left = Instance.new("IKControl")
 	left.Name = "GGLeftGrip"
 	-- Position only: a full transform target asks for a palm angle the arm's
@@ -369,6 +377,16 @@ function GripController.start()
 			stepRig(rig, dt, camPos)
 		end
 	end)
+end
+
+function GripController.stop()
+	local characters: { Model } = {}
+	for character in rigs do
+		table.insert(characters, character)
+	end
+	for _, character in characters do
+		dropRig(character)
+	end
 end
 
 return GripController

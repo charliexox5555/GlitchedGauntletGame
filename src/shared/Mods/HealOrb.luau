@@ -77,7 +77,7 @@ end
 
 -- Who cast the Barrier on each character (the fx's owner), and the watches
 -- that clear it (death, the character going). Cleared with the Barrier.
-local barrierFrom: { [Model]: Player } = {}
+local barrierFrom: { [Model]: Player | Model } = {}
 local watches: { [Model]: { RBXScriptConnection } } = {}
 
 local function clearBarrier(model: Model)
@@ -104,7 +104,7 @@ function HealOrb.clearBarriersFrom(caster: Instance)
 	end
 end
 
-local function giveBarrier(target: Model, hits: number, caster: Player)
+local function giveBarrier(target: Model, hits: number, caster: Player | Model)
 	StateValues.set(target, HealOrb.BARRIER_ATTRIBUTE, hits) -- replaces, never adds
 	barrierFrom[target] = caster
 	if watches[target] then

@@ -60,6 +60,7 @@ type Pending = {
 	matchId: string,
 	options: TeleportOptions,
 	attempts: number,
+	retryQueued: boolean,
 	deadline: number, -- os.clock(); restarted on every attempt
 	hooks: Hooks,
 }
@@ -136,11 +137,15 @@ end
 -- The one retry path: try this player alone again after `wait` seconds, with
 -- `options` (the same reserved server), until the attempts run out.
 local function retry(player: Player, entry: Pending, wait: number, options: TeleportOptions?)
+	if entry.retryQueued then
+		return -- TeleportAsync and TeleportInitFailed can both report the same attempt
+	end
 	if entry.attempts >= Config.teleportAttempts then
 		fail(player, FAIL_TEXT)
 		return
 	end
 	entry.attempts += 1
+	entry.retryQueued = true
 	if options then
 		entry.options = options
 	end
@@ -149,6 +154,7 @@ local function retry(player: Player, entry: Pending, wait: number, options: Tele
 		if pending[player] ~= entry or player.Parent ~= Players then
 			return
 		end
+		entry.retryQueued = false
 		local ok, err = pcall(
 			TeleportService.TeleportAsync,
 			TeleportService,
@@ -203,6 +209,7 @@ function Launcher.launch(match: Match, hooks: Hooks)
 			matchId = match.id,
 			options = options,
 			attempts = 1,
+			retryQueued = false,
 			deadline = os.clock() + Config.teleportTimeout,
 			hooks = hooks,
 		}

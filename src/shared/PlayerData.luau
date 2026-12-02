@@ -131,9 +131,12 @@ PlayerData.STORE = if RunService:IsStudio() then "PlayerDataV2_Studio" else "Pla
 -- Bump VERSION whenever ANY table's shape changes, nested ones too (data-safety review 2026-11-28):
 -- a server on an older build then refuses to write the save (`newer`), instead of rebuilding the
 -- nested tables it knows and dropping what the newer build added. 2 = release 1 (season pass, charms,
--- titles, guns, gun levels). 3 = `prog.bot` (Shared/BotSkill, 2026-11-28). On publish, also shut down the old servers.
--- (`onb.lesson`, 2026-11-29, stays 3 on purpose: an older build dropping it only means no practice lane.)
-PlayerData.VERSION = 3
+-- titles, guns, gun levels). 3 = `prog.bot` (Shared/BotSkill, 2026-11-28). 4 = `onb.side`/`visits`/`bonus`/
+-- `lesson` + `arenaPay` (2026-12-01). On publish, also shut down the old servers.
+PlayerData.VERSION = 4
+PlayerData.INTENT_TTL = 300 -- seconds before an abandoned skin-purchase intent stops blocking a new prompt
+-- Kept this long at load so a late receipt (Roblox re-sends them) still knows which skin was paid for.
+PlayerData.INTENT_KEEP = 3 * 86400
 PlayerData.REPLICA = "Inventory"
 PlayerData.SKINS = "Skins"
 PlayerData.MODS = "LockerMods"
@@ -371,15 +374,17 @@ function PlayerData.cleanBuys(raw: unknown): Buys
 			local line = if typeof(i.line) == "string" and #i.line <= 32 then i.line else nil
 			local token = if typeof(i.token) == "string" and #i.token <= 64 then i.token else nil
 			if product and at and gun and line and tostring(product) == key then
-				out.intents[key] = {
-					product = product,
-					at = at,
-					gun = gun,
-					line = line,
-					slot = slot,
-					token = token,
-				}
-				n += 1
+				if os.time() - at <= PlayerData.INTENT_KEEP then
+					out.intents[key] = {
+						product = product,
+						at = at,
+						gun = gun,
+						line = line,
+						slot = slot,
+						token = token,
+					}
+					n += 1
+				end
 			end
 		end
 	end

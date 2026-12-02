@@ -8,6 +8,7 @@ local live = not game:GetService("RunService"):IsStudio()
 
 local AdminConfig = require(ReplicatedStorage.Shared.Config.Admin)
 local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
+local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
@@ -198,10 +199,16 @@ local FUNNELS: { [string]: boolean } = table.freeze({
 -- ("ffa" / "tdm" / "duel", nil in the lobby): on every event from the moment they are known, in the first free custom
 -- fields from the back: field 3 the side, field 2 the mode (an event with its own third or second field keeps it).
 local sides: { [Player]: string } = {}
+local sideLabels: { [Player]: string } = {} -- what field 3 reports (Config/Onboarding SIDE_RUN)
 local modes: { [Player]: string } = {}
 
-function Telemetry.setSide(player: Player, side: string?)
-	sides[player] = if player.Parent == Players then side else nil
+-- `sideAt`: when the save was put on its side (os.time); a save from SIDE_RUN.from on reports the run's label.
+function Telemetry.setSide(player: Player, side: string?, sideAt: number?)
+	local here = player.Parent == Players
+	sides[player] = if here then side else nil
+	local run = OnbConfig.SIDE_RUN
+	local inRun = here and side ~= nil and sideAt ~= nil and sideAt >= run.from
+	sideLabels[player] = if inRun then (side :: string) .. run.suffix else nil
 end
 
 function Telemetry.sideOf(player: Player): string?
@@ -220,7 +227,7 @@ local function modeOf(player: Player): string?
 end
 
 local function fields(player: Player, a: string?, b: string?, c: string?): { [string]: string }?
-	local f1, f2, f3 = a, b or modeOf(player), c or sides[player]
+	local f1, f2, f3 = a, b or modeOf(player), c or sideLabels[player] or sides[player]
 	local out: { [string]: string } = {}
 	local any = false
 	if f1 ~= nil and f1 ~= "" then
@@ -899,6 +906,7 @@ Players.PlayerRemoving:Connect(function(player)
 	joinedAt[player] = nil
 	task.delay(5, function() -- (the leaving match's last events still carry them)
 		sides[player] = nil
+		sideLabels[player] = nil
 		modes[player] = nil
 		arenaSent[player] = nil
 		npAt[player] = nil

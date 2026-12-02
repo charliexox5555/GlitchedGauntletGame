@@ -17,8 +17,8 @@ return table.freeze({
 
 	-- Start: seconds the first body may take before another one is made, and before the lesson gives up (the player
 	-- goes to the lobby and can still press PLAY).
-	BODY_RETRY = 8,
-	BODY_GIVE_UP = 40,
+	BODY_RETRY = 5,
+	BODY_GIVE_UP = 15,
 	-- The health a hit can take the rival to before the last step (it is healed straight back).
 	RIVAL_FLOOR = 8,
 	HEAL_AFTER = 0.5, -- seconds after the last hit

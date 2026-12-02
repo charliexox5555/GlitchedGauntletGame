@@ -41,6 +41,7 @@ local Health = require(ReplicatedStorage.Shared.Health)
 local Net = require(Shared.Net)
 local PlayZone = require(Shared.PlayZone)
 local Projectile = require(Shared.Mods.Blocks.Projectile)
+local ServerRole = require(Shared.ServerRole)
 local Tex = require(Shared.Config.VfxTextures)
 local ModSounds = require(Shared.Config.ModSounds)
 
@@ -820,8 +821,28 @@ local function dressDart(part: BasePart)
 	end)
 end
 
+local function sameScopeObject(part: BasePart): boolean
+	if ServerRole.isMatch() then
+		return true
+	end
+	local matchAttr = part:GetAttribute("ReplayMatchId") or part:GetAttribute(PlayZone.MATCH_ID)
+	if typeof(matchAttr) == "string" then
+		return PlayZone.get(player) == "Match" and PlayZone.matchId(player) == matchAttr
+	end
+	local ownerId = StateValues.get(part, "OwnerId")
+	if typeof(ownerId) == "number" and ownerId > 0 then
+		local owner = Players:GetPlayerByUserId(ownerId)
+		return owner ~= nil and PlayZone.inSameScope(player, owner)
+	end
+	if PlayZone.get(player) == "Range" then
+		return false
+	end
+	local cam = Workspace.CurrentCamera
+	return not cam or (cam.CFrame.Position - part.Position).Magnitude <= 800
+end
+
 local function colourObject(part: Instance)
-	if not part:IsA("BasePart") then
+	if not part:IsA("BasePart") or not sameScopeObject(part) then
 		return
 	end
 	if known[part] then

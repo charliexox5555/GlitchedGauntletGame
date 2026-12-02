@@ -289,7 +289,7 @@ HitFx.FLASH = table.freeze({
 	-- some, 8 were enabled on the range). A body costs 6 (the model + 5 limb
 	-- meshes); past the budget a body flashes its model only, then nothing.
 	-- One shooter rarely flashes more than 2-3 bodies inside a kill flash.
-	maxHighlights = 18,
+	maxHighlights = 12,
 	limbs = true, -- also flash the skinned limb meshes
 	-- On a kill, DeathFxController hides the body and shows a falling copy
 	-- named body.Name .. copySuffix with tag copyTag: the flash moves onto it

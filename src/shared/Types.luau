@@ -207,6 +207,7 @@ export type WeaponSlotState = { id: string, ammo: number, reserve: number?, leve
 
 export type WeaponState = {
 	slots: { [Slot]: WeaponSlotState },
+	bodyId: number?, -- identifies the character whose armed state this describes
 	equipped: Slot?,
 	seedBase: number, -- spread seeds come from this + the shot counter
 	shotIndex: number, -- last shot counter the server accepted

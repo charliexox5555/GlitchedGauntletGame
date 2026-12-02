@@ -82,7 +82,7 @@ local powerSlot = 0
 local placed = 0
 local saidReady = false
 local lastSpawn = 0 -- os.clock() of the last body asked for
-local loading = false -- Roblox's own load is making the learner's body (no clone was built)
+local spawning = false
 
 local function finish(outcome: string)
 	if over then
@@ -146,11 +146,7 @@ local function mark(body: Model, at: CFrame)
 end
 
 -- A body on the learner's spot (the same clone a match spawns), its gun in hand.
-local function spawnLearner(player: Player)
-	local spot = spawnPart()
-	if not spot then
-		return
-	end
+local function placeLearner(player: Player, spot: BasePart)
 	local at = spot.CFrame + Vector3.new(0, spot.Size.Y / 2 + 3, 0)
 	task.spawn(function()
 		pcall(player.RequestStreamAroundAsync, player, spot.Position, 6)
@@ -161,19 +157,13 @@ local function spawnLearner(player: Player)
 		MatchConfig.ARENA_SPAWN.ownWait,
 		function(new)
 			mark(new, at)
+		end,
+		function()
+			return not over and Context.alive and Context.has(player)
 		end
 	)
 	if not body then
-		loading = true
-		local ok, err = pcall(CharacterService.loadCharacter, player, false)
-		loading = false
-		body = player.Character
-		if not ok or not body then
-			HealthLog.problem("lesson spawn failed", player, tostring(err))
-			return
-		end
-		body:PivotTo(at)
-		mark(body, at)
+		return -- the retry can use the standard clone once it is ready
 	end
 	local map = MapService.map()
 	if map then
@@ -184,18 +174,34 @@ local function spawnLearner(player: Player)
 		Secondary = LoadoutConfig.STARTER.Secondary,
 		Melee = Weapons.DEFAULT_LOADOUT.Melee,
 	})
-	local humanoid = (body :: Model):FindFirstChildOfClass("Humanoid")
+	local humanoid = body:FindFirstChildOfClass("Humanoid")
 	local by = os.clock() + 2
 	while
 		humanoid
-		and (body :: Model).Parent
+		and not over
+		and body.Parent
 		and not Health.isAlive(humanoid)
 		and os.clock() < by
 	do
 		task.wait()
 	end
-	if player.Parent == PlayersService and (body :: Model).Parent then
+	if not over and Context.has(player) and player.Character == body and body.Parent then
 		WeaponService.giveLoadout(player)
+	end
+end
+
+local function spawnLearner(player: Player)
+	local spot = spawnPart()
+	if not spot or spawning or over then
+		return
+	end
+	spawning = true
+	lastSpawn = os.clock()
+	-- Always clear the flag: an error part-way would otherwise stop every later respawn.
+	local ok, err = pcall(placeLearner, player, spot)
+	spawning = false
+	if not ok then
+		warn(`[Lesson] learner spawn failed: {err}`)
 	end
 end
 
@@ -344,8 +350,12 @@ local function waitUntil(player: Player, done: () -> boolean): boolean
 			return true
 		end
 		local now = os.clock()
-		if not learnerAlive(player) and now - lastSpawn > 4 then
-			lastSpawn = now
+		if
+			step ~= "arrive"
+			and not spawning
+			and not learnerAlive(player)
+			and now - lastSpawn > 4
+		then
 			task.spawn(spawnLearner, player)
 		end
 		local model, humanoid = rival()
@@ -586,19 +596,28 @@ local function run(player: Player)
 	task.spawn(spawnLearner, player)
 	local retried = false
 	local there = waitUntil(player, function()
+		local model = rival()
+		if not spawning and bodyReady and learnerAlive(player) and model and model.Parent then
+			return true
+		end
 		local waited = os.clock() - started
 		if waited >= Config.BODY_GIVE_UP then
 			HealthLog.problem("lesson body never ready", player, Context.id)
 			finish("failed")
 			return true
 		end
-		if not retried and not bodyReady and waited >= Config.BODY_RETRY then
+		if not retried and not spawning and not bodyReady and waited >= Config.BODY_RETRY then
 			retried = true
-			lastSpawn = os.clock()
-			task.spawn(spawnLearner, player)
+			local body = fighter
+			if learnerAlive(player) and body then
+				-- Re-request the floor handshake without replacing a healthy body.
+				placed += 1
+				body:SetAttribute("ArenaTry", placed)
+			else
+				task.spawn(spawnLearner, player)
+			end
 		end
-		local model = rival()
-		return bodyReady and learnerAlive(player) and model ~= nil and model.Parent ~= nil
+		return false
 	end)
 	DraftService.close({ player })
 	if not there or over then
@@ -682,12 +701,11 @@ function LessonService.start()
 		task.defer(function()
 			if
 				not over
-				and not loading
+				and not spawning
 				and character ~= fighter
 				and player.Character == character
 			then
 				HealthLog.problem("lesson body replaced", player, Context.id)
-				lastSpawn = os.clock()
 				spawnLearner(player)
 			end
 		end)

@@ -159,7 +159,7 @@ local function start(player: Player, replay: boolean): boolean
 			Telemetry.firstSession(player, "lobby")
 			task.spawn(save, player, outcome)
 		elseif outcome == "failed" then
-			Telemetry.firstSession(player, "lesson", "failed") -- the save keeps "new": it is offered again next join
+			Telemetry.event(player, "FirstSessionStep", 1, "practice startup failed") -- keep the failure out of the finish step
 		end
 		local data = PlayerDataService.get(player)
 		if
@@ -197,7 +197,7 @@ local function putOnSide(player: Player, data: PlayerData.Data): string?
 		Telemetry.visit(player, nil, nil)
 		return nil
 	end
-	Telemetry.setSide(player, side)
+	Telemetry.setSide(player, side, if fresh then os.time() else onb.sideAt)
 	if fresh then
 		Telemetry.markFirstArenaVisit(player)
 		Telemetry.arena(player, "side", side)

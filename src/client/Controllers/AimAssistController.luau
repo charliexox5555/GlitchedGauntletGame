@@ -196,6 +196,7 @@ end
 local function tune(): {
 	CONE: number,
 	INNER: number,
+	FRICTION: number,
 	PULL_HIP: number,
 	PULL_ADS: number,
 	TRACK: number,
@@ -290,11 +291,11 @@ local function assistStep(cam: Camera, lastLook: Vector3, _dt: number)
 	local moving = turn > Config.MOVING_TURN
 
 	-- Friction: keep only part of this frame's turn near the target.
-	local newLook = rotateToward(lastLook, look, turn * (1 - Config.FRICTION * w))
+	local numbers = tune()
+	local newLook = rotateToward(lastLook, look, turn * (1 - numbers.FRICTION * w))
 	if moving then
 		-- Pull: a share of the turn bends toward the target (more in ADS).
 		local zoom = CameraController.zoomAlpha()
-		local numbers = tune()
 		local pull = numbers.PULL_HIP + (numbers.PULL_ADS - numbers.PULL_HIP) * zoom
 		newLook = rotateToward(newLook, dir, turn * pull * w)
 		-- Tracking: follow part of the target's own motion across the view.

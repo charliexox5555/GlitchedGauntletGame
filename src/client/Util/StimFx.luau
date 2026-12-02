@@ -21,6 +21,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local Status = require(ReplicatedStorage.Shared.Mods.Status)
 local VFX = require(ReplicatedStorage.Shared.Config.VfxTextures)
 
@@ -676,6 +677,9 @@ function StimFx.step()
 		end
 	end
 	for _, other in Players:GetPlayers() do
+		if not PlayZone.inSameScope(player, other) then
+			continue
+		end
 		local character = other.Character
 		if character then
 			check(character)
@@ -684,7 +688,9 @@ function StimFx.step()
 	local dummies = Workspace:FindFirstChild("Dummies")
 	if dummies then
 		for _, d in dummies:GetChildren() do
-			check(d)
+			if PlayZone.inSameScope(player, d) then
+				check(d)
+			end
 		end
 	end
 	for model, body in bodies do

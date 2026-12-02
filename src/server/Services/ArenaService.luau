@@ -1089,6 +1089,14 @@ local function onHit(
 		if a.bot then
 			BotService.addReserve(a.bot, Config.KILL_AMMO_MAGS)
 		elseif a.player then
+			local body = bodyOf(a)
+			local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+			if humanoid and teamOf(a) ~= teamOf(v) then
+				local healed = HealthService.heal(humanoid, Config.KILL_HEAL)
+				if healed > 0 then
+					remote:FireClient(a.player, "KillHeal", healed)
+				end
+			end
 			local own = gun ~= nil and WeaponService.getLoadout(a.player)[gun.slot] == sourceId
 			WeaponService.addReserve(
 				a.player,
@@ -1530,6 +1538,12 @@ local function seatName(userId: number): string
 	return "kept:" .. userId
 end
 
+local function syncBotActivity()
+	local active = live and people() > 0
+	BotService.setPaused(not active)
+	BotService.setFighting(active)
+end
+
 local function onJoin(player: Player)
 	local id = "p" .. player.UserId
 	if fighters[id] or not Context.has(player) or player.Parent ~= PlayersService then
@@ -1581,7 +1595,7 @@ local function onJoin(player: Player)
 		balanceBots()
 		trimOverflowBots()
 	end
-	BotService.setFighting(live)
+	syncBotActivity()
 	enter(f)
 	dirty = true
 	-- ModService takes a moment to know them; the team is ours
@@ -1629,6 +1643,7 @@ local function onLeave(player: Player)
 	if part ~= "results" and part ~= "vote" then -- (between two matches the bots stay as they are)
 		balanceBots()
 	end
+	syncBotActivity()
 	dirty = true
 end
 
@@ -1885,7 +1900,7 @@ local function runMatch()
 	MatchState.set("Round", matchNo)
 	MatchState.set("EndsAt", liveEndsAt)
 	MatchState.set("Phase", "Live")
-	BotService.setFighting(true)
+	syncBotActivity()
 	meet()
 	startStage(1)
 	while Context.alive do
@@ -2050,12 +2065,9 @@ local function showWinners()
 		if not body then
 			continue
 		end
-		if f.bot then
-			body.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
-		else
-			for _, other in Players:GetPlayers() do
-				pcall(body.AddPersistentPlayer, body, other)
-			end
+		body.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer
+		for _, other in Players:GetPlayers() do
+			pcall(body.AddPersistentPlayer, body, other)
 		end
 	end
 end
@@ -2103,6 +2115,7 @@ local function intermission(): boolean
 	live = false
 	local audience = people()
 	if audience == 0 then
+		BotService.setPaused(true)
 		BotService.setFighting(false)
 		return nextRound(map, "ffa", true)
 	end
@@ -2127,6 +2140,7 @@ local function intermission(): boolean
 			publishOwed(f)
 		end
 	end
+	BotService.setPaused(true)
 	BotService.setFighting(false)
 	clearField() -- (nothing burns or pops over the winners)
 	setPhase(Config.PHASE_BREAK :: any, I.results)
@@ -2179,6 +2193,8 @@ local function clearOut()
 			removeBot(f)
 		end
 	end
+	BotService.setPaused(true)
+	BotService.setFighting(false)
 	BotService.clear()
 	table.clear(kept)
 	table.clear(joinsDue)
@@ -2286,7 +2302,7 @@ function ArenaService.start()
 			f.lossOnQuit = false
 			f.streakDone = true
 			f.serial += 1
-			ProgressionService.reportArena(player.UserId, {
+			local ok, err = pcall(ProgressionService.reportArena, player.UserId, {
 				matchKey = paymentKey(f),
 				serial = f.serial,
 				coins = 0,
@@ -2303,6 +2319,9 @@ function ArenaService.start()
 				tasks = nil,
 				guns = nil,
 			})
+			if not ok then
+				warn("[ArenaService] progression quit report failed:", err)
+			end
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player: Player)

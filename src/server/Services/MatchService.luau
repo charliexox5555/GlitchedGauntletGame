@@ -1512,7 +1512,7 @@ local function onLeave(player: Player)
 	end
 	local wasPending = pendingTakeovers[player] ~= nil
 	pendingTakeovers[player] = nil
-	local team = Teams.of(player)
+	local team = Teams.of(player) or leftTeam
 	local plan = MatchPlan.current()
 	local size = if plan then plan.size elseif team then sideCount(team) else 1
 	local kept = standIns[player.UserId]

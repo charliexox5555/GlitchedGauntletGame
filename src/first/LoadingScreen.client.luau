@@ -122,6 +122,31 @@ local stageLabel = need(stageClip, "Stage") :: TextLabel
 local countLabel = need(canvas, "Count") :: TextLabel
 local tipLabel = need(canvas, "Tip") :: TextLabel
 local spinner = need(canvas, "Spinner") :: Frame
+if
+	not (
+		canvas
+		and logo
+		and logoPop
+		and ticket
+		and duels
+		and full
+		and shine
+		and shineBand
+		and slash
+		and slashWipe
+		and pips
+		and stageClip
+		and stageLabel
+		and countLabel
+		and tipLabel
+		and spinner
+	)
+then
+	warn("[Loading] incomplete DuelsLoading UI; falling back")
+	gui:Destroy()
+	player:SetAttribute("LoadingScreen", false)
+	return
+end
 local stripes = gui:FindFirstChild("Stripes")
 local scroll = stripes and stripes:FindFirstChild("Scroll")
 local spinStroke = spinner:FindFirstChildWhichIsA("UIStroke")

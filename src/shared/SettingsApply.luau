@@ -113,6 +113,7 @@ local function anyDown(id: string, pad: boolean?): boolean
 	return false
 end
 
+local movesAreRebound = false
 local MOVE_ROWS = { "kForward", "kBack", "kLeft", "kRight" }
 local function movesRebound(): boolean
 	for _, id in MOVE_ROWS do
@@ -126,7 +127,7 @@ end
 -- Rebound WALK / STRAFE keys (keyboard): the move from the saved keys, after
 -- Roblox's control module (which still reads WASD) each frame.
 local function keyboardMove(humanoid: Humanoid)
-	if InputMode.preferred() ~= Enum.PreferredInput.KeyboardAndMouse or not movesRebound() then
+	if InputMode.preferred() ~= Enum.PreferredInput.KeyboardAndMouse or not movesAreRebound then
 		return
 	end
 	if UserInputService:GetFocusedTextBox() then
@@ -403,9 +404,18 @@ end
 -- LIGHTING -------------------------------------------------------------------------
 
 local lowLight = false
-local lightSaved: { [Instance]: boolean } = {} -- light / effect -> its own Shadows / Enabled
+local lightSaved: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any -- light / effect -> its own Shadows / Enabled
 local shadowsWanted = Lighting.GlobalShadows
 local lightConns: { RBXScriptConnection } = {}
+local KEEP_BLUR: { [string]: boolean } = {
+	DuelsLoadingBlur = true,
+	MapVoteBlur = true,
+	ScopeBlur = true,
+	FirewallHazeBlur = true,
+	LobbyFoundBlur = true,
+	LobbyMenuBlur = true,
+	LockerV3Focus = true,
+}
 
 local function dimOne(inst: Instance)
 	if lightSaved[inst] ~= nil then
@@ -414,7 +424,11 @@ local function dimOne(inst: Instance)
 	if inst:IsA("Light") and Config.LIGHT_CLASSES[inst.ClassName] then
 		lightSaved[inst] = inst.Shadows
 		inst.Shadows = false
-	elseif Config.LOW_LIGHT_FX[inst.ClassName] and inst:IsA("PostEffect") then
+	elseif
+		Config.LOW_LIGHT_FX[inst.ClassName]
+		and inst:IsA("PostEffect")
+		and not KEEP_BLUR[inst.Name]
+	then
 		lightSaved[inst] = inst.Enabled
 		inst.Enabled = false
 	end
@@ -437,12 +451,23 @@ local function setLowLight(want: boolean)
 				end
 			end)
 		)
-		for _, root in { Lighting, Workspace } do
-			for _, d in root:GetDescendants() do
-				dimOne(d)
-			end
-			table.insert(lightConns, root.DescendantAdded:Connect(dimOne))
+		for _, d in Lighting:GetDescendants() do
+			dimOne(d)
 		end
+		table.insert(lightConns, Lighting.DescendantAdded:Connect(dimOne))
+		table.insert(lightConns, Workspace.DescendantAdded:Connect(dimOne))
+		task.spawn(function()
+			local all = Workspace:GetDescendants()
+			for i, d in all do
+				if not lowLight then
+					return
+				end
+				dimOne(d)
+				if i % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
 	else
 		for _, c in lightConns do
 			c:Disconnect()
@@ -613,6 +638,7 @@ end
 -- VALUES ---------------------------------------------------------------------------
 
 local function applyAll()
+	movesAreRebound = movesRebound()
 	setLowLight(autoLevel >= 1 or on("optimizedLighting"))
 	setLowTex(on("optimizedTextures"))
 	applyGuis()

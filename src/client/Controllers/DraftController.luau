@@ -92,6 +92,8 @@ local locked = false
 local shownHint = ""
 -- The round whose pick this client has (shown, hidden or done): a pick phase with another round asks for its cards.
 local offerRound: number? = nil
+local offerSolo = false
+local soloAdvertised = false
 local offerAt = 0 -- os.clock() the cards came
 local pickSince: number? = nil -- os.clock() the running pick phase was first seen without its cards
 local askedAt = -math.huge
@@ -126,10 +128,18 @@ end
 local SOLO_GRACE = 1.5 -- seconds past its clock the server's word may take
 local function soloOpen(): boolean
 	local o = offer
-	return o ~= nil
-		and o.solo == true
-		and workspace:GetServerTimeNow() < o.endsAt + SOLO_GRACE
-		and StateValues.get(player, "DraftLocked") ~= true
+	if not o or not o.solo or workspace:GetServerTimeNow() >= o.endsAt + SOLO_GRACE then
+		return false
+	end
+	local pick = StateValues.get(player, "ArenaPick")
+	if pick == o.round then
+		soloAdvertised = true
+	elseif soloAdvertised or (typeof(pick) == "number" and pick > o.round) then
+		return false
+	end
+	-- DraftLocked can still belong to the previous pick. The solo ID and
+	-- deadline determine when this offer closes.
+	return true
 end
 
 -- Seconds left to pick.
@@ -750,6 +760,8 @@ end
 
 local function show(o: MatchState.DraftOffer)
 	offerRound = o.round
+	offerSolo = o.solo == true
+	soloAdvertised = false
 	offerAt = os.clock()
 	pickSince = nil
 	if o.hidden then
@@ -806,7 +818,7 @@ local function askForCards()
 	if
 		(MatchState.phase() ~= "Draft" and not mine)
 		or typeof(round) ~= "number"
-		or offerRound == round
+		or (offerRound == round and offerSolo == mine)
 	then
 		pickSince = nil
 		return
@@ -840,16 +852,20 @@ function DraftController.start()
 			end
 		end
 	end)
-	-- An offer that landed before the screen bound opens once it does.
-	DraftScreen.start(nil, syncVisibility)
+	-- Listen before mounting the screen. The first offer can arrive while
+	-- PlayerGui is still building the draft controls.
 	Net.event("DraftOffer").OnClientEvent:Connect(function(o: MatchState.DraftOffer)
 		-- Queued while this client was starting up: that draft is already over.
 		local round = MatchState.get("Round")
-		if offerRound == o.round and (offer ~= nil or locked) then
+		if offerRound == o.round and offerSolo == (o.solo == true) then
 			return -- these cards again (asked for while they were on their way): the pick goes on as it is
 		end
 		if o.solo then
-			if o.endsAt > workspace:GetServerTimeNow() then
+			local pick = StateValues.get(player, "ArenaPick")
+			if
+				o.endsAt > workspace:GetServerTimeNow()
+				and (typeof(pick) ~= "number" or pick <= o.round)
+			then
 				show(o)
 			end
 			return
@@ -862,8 +878,10 @@ function DraftController.start()
 			task.delay(EARLY + 0.1, syncVisibility)
 		end
 	end)
+	DraftScreen.start(nil, syncVisibility)
 	MatchState.changed("Phase"):Connect(syncVisibility)
 	StateValues.changed(player, "DraftLocked"):Connect(syncVisibility)
+	StateValues.changed(player, "ArenaPick"):Connect(syncVisibility)
 	UiSound.preload()
 	UserInputService.InputBegan:Connect(onKey)
 	-- The hint counts down your default pick in the last seconds; a pick with no cards asks for them (also when this

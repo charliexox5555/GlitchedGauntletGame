@@ -876,7 +876,7 @@ local function onPick(player: Player, actionArg: unknown, idArg: unknown)
 		return
 	end
 	local endsAt = if s.solo then s.solo.endsAt else dealt.endsAt
-	if action ~= "Sync" and workspace:GetServerTimeNow() > endsAt then
+	if workspace:GetServerTimeNow() > endsAt then
 		return -- past the deadline (the loop closes the draft on its next poll)
 	end
 	if action == "Sync" then

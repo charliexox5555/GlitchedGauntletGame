@@ -23,6 +23,10 @@ return table.freeze({
 	-- then the arena, half go straight into the arena with its cues on the real fight. By UserId, kept in the save
 	-- (Shared/Onboarding.sideFor); only brand-new saves. on = false: everybody gets the practice first.
 	SIDES = table.freeze({ on = true, practice = 0.5 }),
+	-- Analytics only: a save put on its side at or after `from` (os.time) reports Field 3 as the side plus `suffix`
+	-- ("practice2" / "straight2"), so the December 2 release's new players read apart from the Dec 1 cohort.
+	-- Game logic keeps the plain side. 1796192949 = 2026-12-02 06:29 UTC.
+	SIDE_RUN = table.freeze({ from = 1796192949, suffix = "2" }),
 	-- Cues on a first arena fight (client ArenaCueController). Off (owner 2026-11-30: the straight side is plain, nothing
 	-- is instructed).
 	CUES = table.freeze({
@@ -47,13 +51,12 @@ return table.freeze({
 
 	-- HUD unlocks by matches played. Items not listed are always shown (Locker =
 	-- "Weapons", Settings, PLAY). Each unlock gets one NEW pop (bit in `seen`).
-	-- Backpack unlocks right after Match 2 so new players can open their earned SURGE Power Pack;
-	-- Shop, BattlePass, and Party open after Match 3.
+	-- These lobby menus are available immediately. The bits still track their NEW callouts.
 	UNLOCKS = table.freeze({
-		{ id = "BattlePass", at = 3, bit = 16 }, -- the bar's PASS, with the Shop (2026-11-28: was the Range button)
-		{ id = "Backpack", at = 2, bit = 4 },
+		{ id = "BattlePass", at = 0, bit = 16 },
+		{ id = "Backpack", at = 0, bit = 4 },
 		{ id = "Shop", at = 0, bit = 2 }, -- open from the first visit (2026-11-30)
-		{ id = "Party", at = 3, bit = 1 },
+		{ id = "Party", at = 0, bit = 1 },
 	}),
 	SEEN_MAX = 31, -- all bits above and FIRST_UNLOCK's set
 	-- A NEW pop only shows within this many matches of its unlock (players who were
@@ -73,9 +76,8 @@ return table.freeze({
 		keep = "KEEP HAVOC",
 	}),
 
-	-- Free SURGE Power Pack granted after completing Match 2 (owner 2026-11-28: unlocks Backpack at Match 2 so new
-	-- players experience a 3D pack opening and expand beyond the 4 starter powers).
-	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 2, text = "OPEN PACK" }),
+	-- Free SURGE Power Pack granted after completing Match 2.
+	PACK_GIFT = table.freeze({ item = "CasePower", afterMatches = 2 }),
 	DAILY_NOTICE_MATCHES = 2, -- the daily reward reminder starts after the second match
 
 	-- The old free case for finishing Match 1 (the Starter Case, Config/Skins CASES.Starter). No longer granted

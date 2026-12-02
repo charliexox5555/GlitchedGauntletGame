@@ -73,10 +73,11 @@ local function hook(o: TextThing)
 			lastBounds = b
 			return
 		end
-		-- Defer out of the property-changed callback so AutomaticSize re-layout cannot re-enter TextBounds.
+		-- Yield to a frame before changing text so AutomaticSize cannot re-enter TextBounds in this render pass.
 		busy = true
 		lastNudge = now
-		task.defer(function()
+		task.spawn(function()
+			RunService.Heartbeat:Wait()
 			if not o.Parent or o.Text ~= words or o.AutomaticSize == Enum.AutomaticSize.None then
 				busy = false
 				return

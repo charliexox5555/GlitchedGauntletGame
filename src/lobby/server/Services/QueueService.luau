@@ -479,6 +479,8 @@ local function onGlobalMatch(ticket: string, match: GlobalQueue.MatchInfo)
 			and s.mode == match.mode
 		then
 			table.insert(players, p)
+		elseif p.Parent == Players and s and s.status == "searching" and s.mode == match.mode then
+			setState(p, "idle")
 		end
 	end
 	if #players > 0 then

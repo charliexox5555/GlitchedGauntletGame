@@ -32,6 +32,8 @@ local Workspace = game:GetService("Workspace")
 
 local Firewall = require(ReplicatedStorage.Shared.Mods.Firewall)
 local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
+local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local VFX = require(ReplicatedStorage.Shared.Config.VfxTextures)
 
 local FireKit = require(script.Parent.FireKit)
@@ -297,8 +299,24 @@ local function placeMesh(
 	end
 end
 
+local function sameScopeWall(part: BasePart): boolean
+	if ServerRole.isMatch() then
+		return true
+	end
+	local matchAttr = part:GetAttribute("ReplayMatchId") or part:GetAttribute(PlayZone.MATCH_ID)
+	if typeof(matchAttr) == "string" then
+		return PlayZone.get(player) == "Match" and PlayZone.matchId(player) == matchAttr
+	end
+	local ownerId = StateValues.get(part, "OwnerId")
+	if typeof(ownerId) == "number" and ownerId > 0 then
+		local owner = Players:GetPlayerByUserId(ownerId)
+		return owner ~= nil and PlayZone.inSameScope(player, owner)
+	end
+	return PlayZone.get(player) ~= "Range"
+end
+
 local function dress(part: BasePart)
-	if pieces[part] then
+	if pieces[part] or not sameScopeWall(part) then
 		return
 	end
 	local kind = kindOf(part)
@@ -470,7 +488,7 @@ end
 
 local function stepHands()
 	for _, other in Players:GetPlayers() do
-		if other == player then
+		if other == player or not PlayZone.inSameScope(player, other) then
 			continue
 		end
 		local character = other.Character

@@ -25,17 +25,20 @@ local SQRT_HALF = math.sqrt(0.5)
 local rng = Random.new()
 
 local AGENT = BotsConfig.AGENT
-local path = PathfindingService:CreatePath({
-	AgentRadius = AGENT.radius,
-	AgentHeight = AGENT.height,
-	AgentCanJump = AGENT.canJump,
-	WaypointSpacing = AGENT.spacing,
-	Costs = { Water = 20 },
-})
+local function createPath(): Path
+	return PathfindingService:CreatePath({
+		AgentRadius = AGENT.radius,
+		AgentHeight = AGENT.height,
+		AgentCanJump = AGENT.canJump,
+		WaypointSpacing = AGENT.spacing,
+		Costs = { Water = 20 },
+	})
+end
+
+local path = createPath()
 -- One path compute at a time across all bots (ComputeAsync yields): the
 -- shared Path object is reused, and a queue keeps the cost flat.
-local busy: {}? = nil -- the compute holding the Path
-local busyAt = 0
+local busy = false
 -- A compute that never comes back must not hold every bot's routing (2026-11-27 bot fixes).
 local BUSY_TIMEOUT = 5
 local activeMap: Model? = nil
@@ -85,6 +88,7 @@ function Nav.clear(nav: Nav)
 	end
 	nav.goal = nil
 	nav.revision += 1
+	nav.computing = false
 	table.clear(nav.waypoints)
 	nav.index = 1
 	nav.computedFor = nil
@@ -202,12 +206,12 @@ function Nav.zoneAllows(bot: Bot, endPos: Vector3, lead: number?): boolean
 end
 
 -- The shared Path's waypoints for one compute (nil: no route), copied out before the Path is reused.
-local function solve(from: Vector3, destination: Vector3): { PathWaypoint }?
-	path:ComputeAsync(from, destination)
-	if path.Status ~= Enum.PathStatus.Success then
+local function solve(route: Path, from: Vector3, destination: Vector3): { PathWaypoint }?
+	route:ComputeAsync(from, destination)
+	if route.Status ~= Enum.PathStatus.Success then
 		return nil
 	end
-	local waypoints = path:GetWaypoints()
+	local waypoints = route:GetWaypoints()
 	for _, waypoint in waypoints do
 		if not Nav.insideArena(waypoint.Position) then
 			return nil
@@ -217,15 +221,20 @@ local function solve(from: Vector3, destination: Vector3): { PathWaypoint }?
 end
 
 local function compute(bot: Bot, nav: Nav, goal: Vector3, life: number, revision: number)
-	while busy and os.clock() - busyAt < BUSY_TIMEOUT do
+	while busy do
 		task.wait()
 		if bot.life ~= life or nav.revision ~= revision then
-			nav.computing = false
+			if nav.revision == revision then
+				nav.computing = false
+			end
 			return
 		end
 	end
+	if nav.revision ~= revision then
+		return
+	end
 	local root = bot.root
-	if not root or bot.life ~= life or nav.revision ~= revision then
+	if not root or bot.life ~= life then
 		nav.computing = false
 		return
 	end
@@ -233,16 +242,32 @@ local function compute(bot: Bot, nav: Nav, goal: Vector3, life: number, revision
 	local destination = Nav.ground(bot, goal)
 	local waypoints: { PathWaypoint }? = nil
 	if destination then
-		local token = {}
-		busy, busyAt = token, os.clock()
-		local ok, result = pcall(solve, from, destination)
-		if busy == token then
-			busy = nil
-		end
+		busy = true
+		local route = path
+		local request = coroutine.running()
+		local timeout = task.delay(BUSY_TIMEOUT, function()
+			-- ComputeAsync yielded. Retire its Path before any other bot can use it.
+			path = createPath()
+			busy = false
+			if nav.revision == revision then
+				nav.computing = false
+				nav.computedAt = os.clock()
+				nav.computedFor = goal
+				nav.failedFor = goal
+			end
+			task.cancel(request)
+			route:Destroy()
+		end)
+		local ok, result = pcall(solve, route, from, destination)
+		task.cancel(timeout)
+		busy = false
 		waypoints = if ok then result else nil
 	end
+	if nav.revision ~= revision then
+		return
+	end
 	nav.computing = false
-	if bot.life ~= life or nav.revision ~= revision then
+	if bot.life ~= life then
 		return
 	end
 	if

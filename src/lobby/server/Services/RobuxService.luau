@@ -57,7 +57,7 @@ local RobuxService = {}
 
 local limiter = RateLimit.new(Config.RATE)
 -- A shared product owns its saved target until receipt or confirmed cancellation.
-type SkinPrompt = { productId: number, token: string }
+type SkinPrompt = { productId: number, token: string, at: number }
 local skinPromptOpen: { [Player]: SkinPrompt } = {}
 local shopEvent: RemoteEvent
 local rejects: { [string]: number } = {}
@@ -112,7 +112,12 @@ local function casesAllowed(player: Player): (boolean, boolean)
 end
 
 local function prompt(player: Player, product: Products.Product)
-	MarketplaceService:PromptProductPurchase(player, product.id)
+	local ok, err =
+		pcall(MarketplaceService.PromptProductPurchase, MarketplaceService, player, product.id)
+	if not ok then
+		warn(`[Robux] PromptProductPurchase failed for {player.Name} ({product.id}): {err}`)
+		return
+	end
 	-- prompt -> purchase per kind (Roblox logs the purchases themselves); the season pass funnel's step 3
 	Telemetry.event(player, "Robux prompt", product.robux, product.kind)
 	if product.kind == "season" then
@@ -181,7 +186,8 @@ local function promptSkin(
 	line: string,
 	slot: number?
 )
-	if skinPromptOpen[player] then
+	local open = skinPromptOpen[player]
+	if open and os.clock() - open.at <= PlayerData.INTENT_TTL then
 		fail(player, "promptOpen")
 		return
 	end
@@ -190,7 +196,7 @@ local function promptSkin(
 		return
 	end
 	local txId = PlayerDataService.newTxId()
-	local current: SkinPrompt = { productId = product.id, token = txId }
+	local current: SkinPrompt = { productId = product.id, token = txId, at = os.clock() }
 	skinPromptOpen[player] = current
 	local productKey = tostring(product.id)
 	local ok, why = PlayerDataService.transact(player, txId, function(data)
@@ -201,7 +207,8 @@ local function promptSkin(
 		if slot and not DailyRoll.usable({ gun = gun, line = line }, data.guns) then
 			return false, "gunLocked"
 		end
-		if data.buys.intents[productKey] then
+		local existing = data.buys.intents[productKey]
+		if existing and os.time() - (existing.at or 0) <= PlayerData.INTENT_TTL then
 			return false, "busy"
 		end
 		data.buys.intents[productKey] = {
@@ -359,6 +366,9 @@ local function onRequest(player: Player, what: unknown, a: unknown, b: unknown)
 			return
 		end
 		local _, allowed = casesAllowed(player)
+		if player.Parent ~= Players then
+			return
+		end
 		if not allowed then
 			fail(player, "notHere")
 			return

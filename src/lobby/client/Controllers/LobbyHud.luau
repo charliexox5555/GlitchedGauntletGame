@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local LoginRewards = require(ReplicatedStorage.Shared.LoginRewards)
+local OnboardingConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local SeasonPass = require(ReplicatedStorage.Shared.SeasonPass)
@@ -60,6 +61,13 @@ local function passWaiting(): number
 	return n
 end
 local passToastShown = false
+
+local function drawPackBadge()
+	LobbyHudView.setBadge(
+		"Backpack",
+		PlayerData.items(player)[OnboardingConfig.PACK_GIFT.item] or 0
+	)
+end
 
 local function drawDailyDot()
 	local matches = StateValues.get(player, "Matches")
@@ -137,6 +145,13 @@ function LobbyHud.start()
 	end)
 	LobbyHudView.refresh()
 	LobbyHudView.intro()
+	task.spawn(function()
+		local inventory = PlayerData.replica(player)
+		if inventory then
+			inventory.Changed:Connect(drawPackBadge)
+			drawPackBadge()
+		end
+	end)
 	for _, name in { "DataReady", "Matches", "LoginLast", "LoginStep" } do
 		StateValues.changed(player, name):Connect(drawDailyDot)
 	end

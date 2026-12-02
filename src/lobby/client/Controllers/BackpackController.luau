@@ -826,11 +826,19 @@ function BackpackController.init()
 		wash = child(gui, "Wash") :: Frame,
 		close = child(canvas, "Close") :: GuiButton,
 		focus = function()
-			return first or openShop
+			return if itemPanel.Visible then openOne else first or openShop
 		end,
-		onOpen = function()
+		onOpen = function(arg: any?)
 			isOpen = true
 			render()
+			local item = if typeof(arg) == "table" then arg.item else nil
+			if typeof(item) == "string" then
+				local def = Inventory.ITEMS[item]
+				local count = PlayerData.items(player)[item] or 0
+				if def and def.kind == "Case" and count > 0 then
+					showItem(def, count)
+				end
+			end
 		end,
 		onClose = function()
 			isOpen = false

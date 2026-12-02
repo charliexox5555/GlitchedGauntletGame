@@ -20,6 +20,7 @@ local UiWait = require(ReplicatedStorage.Shared.Util.UiWait)
 local need = UiWait.child
 local LobbyKit = require(script.Parent.Parent.Util.LobbyKit)
 local LobbyHud = require(script.Parent.LobbyHud)
+local Router = require(script.Parent.Parent.Util.Router)
 
 local FreeRewardsController = {}
 
@@ -31,10 +32,13 @@ local actionLabel: TextLabel
 local status: TextLabel
 local joinButton: GuiObject
 local sending = false
+local claimAttempt = 0
+local receivedClaim = false
 local joinedNow = false
 
 local function claimed(): boolean
-	return StateValues.get(player, "GroupRewardClaimed") == true
+	return receivedClaim
+		or (PlayerData.ready(player) and StateValues.get(player, "GroupRewardClaimed") == true)
 end
 
 local function itemName(): string
@@ -49,8 +53,8 @@ local function render()
 	local done = claimed()
 	joinButton.Visible = not done
 	if done then
-		actionLabel.Text = "CLAIMED"
-		status.Text = "THANKS FOR JOINING! YOUR GIFT IS IN YOUR BACKPACK"
+		actionLabel.Text = "OPEN BACKPACK"
+		status.Text = "GIFT CLAIMED"
 	elseif sending then
 		actionLabel.Text = "CHECKING..."
 	else
@@ -83,7 +87,11 @@ local function join()
 end
 
 local function claim()
-	if claimed() or sending then
+	if claimed() then
+		Router.open("Backpack", { item = REWARD.item })
+		return
+	end
+	if sending then
 		return
 	end
 	if not PlayerData.ready(player) then
@@ -91,10 +99,12 @@ local function claim()
 		return
 	end
 	sending = true
+	claimAttempt += 1
+	local attempt = claimAttempt
 	render()
 	LobbyNet.event("GroupRewardClaim"):FireServer()
 	task.delay(10, function()
-		if sending then
+		if sending and claimAttempt == attempt then
 			sending = false -- no answer: let them try again
 			render()
 		end
@@ -107,9 +117,11 @@ local function onEvent(payload: any)
 	end
 	sending = false
 	if payload.kind == "claimed" then
+		receivedClaim = true
 		UiSfx.cue("Confirm")
 	elseif payload.kind == "notMember" then
 		UiSfx.cue("PurchaseDenied")
+		render()
 		status.Text = "JOIN THE GROUP FIRST, THEN CLAIM"
 		LobbyHud.toast("Join the group first, then claim", "error")
 		return
@@ -163,7 +175,7 @@ end
 function FreeRewardsController.start()
 	LobbyNet.event("GroupRewardEvent").OnClientEvent:Connect(onEvent)
 	StateValues.anyChanged(player):Connect(function(name: string)
-		if name == "GroupRewardClaimed" then
+		if name == "GroupRewardClaimed" or name == "DataReady" then
 			render()
 		end
 	end)

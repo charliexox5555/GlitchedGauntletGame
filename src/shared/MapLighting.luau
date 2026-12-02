@@ -54,6 +54,11 @@ local OWNED_ELSEWHERE: { [string]: boolean } = {
 	ScopeBlur = true,
 	FirewallHazeBlur = true,
 	LobbyFoundBlur = true,
+	LobbyMenuBlur = true,
+	LobbyMenuGrade = true,
+	LockerV3Focus = true,
+	FirewallHaze = true,
+	SmiteGrade = true,
 }
 
 local function ours(child: Instance): boolean

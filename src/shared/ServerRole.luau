@@ -31,6 +31,7 @@ ServerRole.HOSTED_TEST = "HostedTest"
 ServerRole.PUBLIC_LOBBY_ATTRIBUTE = "PublicLobby"
 
 local cached: Role? = nil
+local ATTR_TIMEOUT = 10
 
 local function decide(): Role
 	if RunService:IsStudio() then
@@ -41,6 +42,31 @@ local function decide(): Role
 	end
 	-- a reserved server (a queued match) is a Lobby server hosting that match (isHosted)
 	return "Lobby"
+end
+
+local function waitAttr(name: string, timeout: number): any
+	local value = ReplicatedStorage:GetAttribute(name)
+	if value ~= nil then
+		return value
+	end
+	local woke = false
+	local conn = ReplicatedStorage:GetAttributeChangedSignal(name):Connect(function()
+		woke = true
+	end)
+	local deadline = os.clock() + timeout
+	value = ReplicatedStorage:GetAttribute(name)
+	while value == nil and os.clock() < deadline do
+		if not woke then
+			task.wait(0.05)
+		end
+		woke = false
+		value = ReplicatedStorage:GetAttribute(name)
+	end
+	conn:Disconnect()
+	if value == nil then
+		warn("[ServerRole] timed out waiting for " .. name)
+	end
+	return value
 end
 
 local hostedCached: boolean? = nil
@@ -58,11 +84,7 @@ function ServerRole.isHosted(): boolean
 		ReplicatedStorage:SetAttribute(ServerRole.HOSTED_ATTRIBUTE, hostedCached)
 		return hostedCached :: boolean
 	end
-	local value = ReplicatedStorage:GetAttribute(ServerRole.HOSTED_ATTRIBUTE)
-	while value == nil do
-		ReplicatedStorage:GetAttributeChangedSignal(ServerRole.HOSTED_ATTRIBUTE):Wait()
-		value = ReplicatedStorage:GetAttribute(ServerRole.HOSTED_ATTRIBUTE)
-	end
+	local value = waitAttr(ServerRole.HOSTED_ATTRIBUTE, ATTR_TIMEOUT)
 	hostedCached = value == true
 	return hostedCached :: boolean
 end
@@ -74,15 +96,11 @@ function ServerRole.get(): Role
 	if RunService:IsServer() then
 		cached = decide()
 		ReplicatedStorage:SetAttribute(ServerRole.ATTRIBUTE, cached)
-		task.defer(ServerRole.isHosted) -- publish the hosted flag too
-		task.defer(ServerRole.isPublicLobby)
+		ServerRole.isHosted() -- publish all role flags synchronously together
+		ServerRole.isPublicLobby()
 		return cached :: Role
 	end
-	local value = ReplicatedStorage:GetAttribute(ServerRole.ATTRIBUTE)
-	while value == nil do
-		ReplicatedStorage:GetAttributeChangedSignal(ServerRole.ATTRIBUTE):Wait()
-		value = ReplicatedStorage:GetAttribute(ServerRole.ATTRIBUTE)
-	end
+	local value = waitAttr(ServerRole.ATTRIBUTE, ATTR_TIMEOUT)
 	cached = if value == "Match" then "Match" else "Lobby"
 	return cached :: Role
 end
@@ -110,11 +128,7 @@ function ServerRole.isPublicLobby(): boolean
 		ReplicatedStorage:SetAttribute(ServerRole.PUBLIC_LOBBY_ATTRIBUTE, public)
 		return public
 	end
-	local value = ReplicatedStorage:GetAttribute(ServerRole.PUBLIC_LOBBY_ATTRIBUTE)
-	while value == nil do
-		ReplicatedStorage:GetAttributeChangedSignal(ServerRole.PUBLIC_LOBBY_ATTRIBUTE):Wait()
-		value = ReplicatedStorage:GetAttribute(ServerRole.PUBLIC_LOBBY_ATTRIBUTE)
-	end
+	local value = waitAttr(ServerRole.PUBLIC_LOBBY_ATTRIBUTE, ATTR_TIMEOUT)
 	publicCached = value == true
 	return publicCached :: boolean
 end

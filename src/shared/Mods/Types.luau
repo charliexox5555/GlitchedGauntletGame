@@ -187,7 +187,7 @@ export type ServerApi = {
 	damage: (attacker: Player, victim: Model, amount: number, at: Vector3, id: string) -> (),
 	status: (model: Model, name: string, duration: number) -> (),
 	-- ModFx to every client (kind, data); data.caster / team / id are filled in.
-	fx: (caster: Player, id: string, kind: string, data: { [string]: any }) -> (),
+	fx: (caster: Player | Model, id: string, kind: string, data: { [string]: any }) -> (),
 	-- Every hit on a combatant passes through each guard first (WeaponService.hurt):
 	-- return the amount to deal (0 blocks it). `attacker` is nil for damage
 	-- with no player behind it (a bot).

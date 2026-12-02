@@ -164,7 +164,7 @@ local chatAlignment: any = nil -- the chat window's alignment before a match cli
 
 -- Where its effects are drawn (each module makes its folder again on demand).
 local FX_FOLDERS = {
-	"ArenaAllyOutlines",
+	"ArenaTeamOutlines",
 	"Effects",
 	"ModFx",
 	"ModPreview",
@@ -188,6 +188,8 @@ local FX_FOLDERS = {
 	"ShockStrikeFx",
 	"SmokeFx",
 	"StimFx",
+	"ReplayActors",
+	"OvertimeZoneVfx",
 }
 
 -- What the match client may leave behind: its screens, the camera setup, the
@@ -254,12 +256,14 @@ local function cleanUp()
 	-- Camera mode and zoom limits come back from the server (PlayZone), but the
 	-- camera keeps its first-person distance: push it back out to a normal
 	-- third-person view for a moment, then free the zoom again.
-	player.CameraMinZoomDistance = LOBBY_ZOOM
-	task.delay(0.2, function()
-		if PlayZone.get(player) == "Lobby" then
-			player.CameraMinZoomDistance = 0.5
-		end
-	end)
+	if PlayZone.get(player) == "Lobby" then
+		player.CameraMinZoomDistance = LOBBY_ZOOM
+		task.delay(0.2, function()
+			if PlayZone.get(player) == "Lobby" then
+				player.CameraMinZoomDistance = 0.5
+			end
+		end)
+	end
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	UserInputService.MouseIconEnabled = true
 	-- Reset the native touch controls before the lobby controller takes over.
@@ -281,9 +285,11 @@ local function cleanUp()
 			(window :: any).VerticalAlignment = chatAlignment
 		end)
 	end
-	local haze = Lighting:FindFirstChild("FirewallHazeBlur")
-	if haze then
-		haze:Destroy()
+	for _, lightingName in { "FirewallHazeBlur", "FirewallHaze", "SmiteGrade" } do
+		local fx = Lighting:FindFirstChild(lightingName)
+		if fx then
+			fx:Destroy()
+		end
 	end
 	for _, name in FX_FOLDERS do
 		local f = workspace:FindFirstChild(name)
@@ -315,23 +321,31 @@ local function stop()
 			-- Clear focus while the old result buttons still exist.
 			GuiService.SelectedObject = nil
 		end
-		if old:GetAttribute(READY) then
-			local controllers = old:FindFirstChild("Controllers")
-			if controllers then
-				if wasArmed then
-					require(controllers.MatchEndController).stop()
-					-- (its own zone-change clear never runs: this copy goes first)
-					pcall(function()
-						require(controllers.ModFxController).clearMatch()
-					end)
-					local util = old:FindFirstChild("Util")
-					if util then
-						require(util.ArenaFinale).stop() -- left from the arena's results
-					end
+		local controllers = old:FindFirstChild("Controllers")
+		if controllers then
+			if old:GetAttribute(READY) and wasArmed then
+				require(controllers.MatchEndController).stop()
+				-- (its own zone-change clear never runs: this copy goes first)
+				pcall(function()
+					require(controllers.ModFxController).clearMatch()
+				end)
+				pcall(function()
+					require(controllers.GripController).stop()
+				end)
+				pcall(function()
+					require(controllers.TeammateBillboardController).stop()
+				end)
+				local util = old:FindFirstChild("Util")
+				if util then
+					require(util.ArenaFinale).stop() -- left from the arena's results
 				end
-				require(controllers.TouchController).stop()
-				require(controllers.AudioController).stop()
 			end
+			pcall(function()
+				require(controllers.TouchController).stop()
+			end)
+			pcall(function()
+				require(controllers.AudioController).stop()
+			end)
 		end
 		old:Destroy()
 		-- These named bindings belong to RunService/ContextActionService.

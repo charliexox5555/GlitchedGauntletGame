@@ -23,6 +23,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
 local Release = require(ReplicatedStorage.Shared.Config.Release)
+local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
 local RangeBots = require(script.Parent.Parent.Range.RangeBots)
 local RangeTargets = require(script.Parent.Parent.Range.RangeTargets)
@@ -148,8 +149,13 @@ local function respawn(player: Player, tag: string)
 	end)
 end
 
+local function queueBusy(player: Player): boolean
+	local status = StateValues.get(player, "QueueStatus")
+	return status == "found" or status == "teleporting"
+end
+
 local function join(player: Player, character: Model)
-	if PlayZone.get(player) ~= "Lobby" then
+	if PlayZone.get(player) ~= "Lobby" or queueBusy(player) then
 		return
 	end
 	if not match then
@@ -228,7 +234,10 @@ end
 
 -- The lobby bar's RANGE button (LobbyNet RangeTravel). Takes no arguments, so there is nothing to validate but the
 -- player's state: alive, in the lobby or the range, and not inside the trip cooldown.
-local function onTravel(player: Player)
+local function onTravel(player: Player, ...: unknown)
+	if select("#", ...) ~= 0 then
+		return
+	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not humanoid or humanoid.Health <= 0 then
@@ -240,6 +249,9 @@ local function onTravel(player: Player)
 	end
 	local zone = PlayZone.get(player)
 	if zone == "Lobby" then
+		if queueBusy(player) then
+			return
+		end
 		lastTrip[player] = now
 		join(player, character)
 	elseif zone == "Range" then

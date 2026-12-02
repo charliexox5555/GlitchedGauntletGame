@@ -357,6 +357,7 @@ function DuelLoadingController.start()
 				showDuel(id)
 			end
 		elseif PlayZone.get(player) ~= "Match" then
+			player:SetAttribute("MatchScreensReady", nil)
 			if shownFor ~= nil and PlayZone.get(player) == "Lobby" then
 				showHome(shownFor == ArenaConfig.ID)
 			end

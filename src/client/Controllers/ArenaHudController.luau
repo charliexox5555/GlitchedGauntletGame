@@ -873,6 +873,8 @@ local function startRespawn()
 			local lost = (data :: any).lost
 			lostNow = if typeof(lost) == "number" then lost else 0
 			pickNext = (data :: any).pick == true
+		elseif kind == "KillHeal" and typeof(data) == "number" and data > 0 then
+			ArenaKillFx.healed(data)
 		elseif kind == "Moved" then
 			ArenaKillFx.moved()
 		end

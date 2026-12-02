@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 
 local Tex = require(ReplicatedStorage.Shared.Config.VfxTextures)
 local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
+local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 local FxOwner = require(script.Parent.FxOwner)
 local ModAudio = require(script.Parent.ModAudio)
 local ModProps = require(script.Parent.ModProps)
@@ -43,6 +44,11 @@ local FLASH_RANGE = 60 -- studs: closer than this your screen flashes white
 local S: any = ModSounds.ElectricShock
 
 local rng = Random.new()
+
+local function farFromCam(pos: Vector3, maxDist: number): boolean
+	local cam = Workspace.CurrentCamera
+	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude > maxDist
+end
 
 local folder: Folder? = nil
 local function fxFolder(): Folder
@@ -106,17 +112,44 @@ end
 -- CLEAR_FADE, and delayed parts of older effects skip (clearGen changed).
 local CLEAR_FADE = 0.25
 local clearGen = 0
-type Run = { t0: number, life: number, cutK: number?, cutAt: number, owner: string? }
+type Run = {
+	t0: number,
+	life: number,
+	cutK: number?,
+	cutAt: number,
+	owner: string?,
+	stop: (() -> ())?,
+}
 local runs: { [Run]: true } = {}
 
 -- Runs `fn(k, fade)` every frame for `life` s (k 0..1), then `done`. `fade`
 -- stays 0 unless clearAll cut it short (then 0..1 as k races to 1).
-local function animate(life: number, fn: (k: number, fade: number) -> (), done: (() -> ())?)
+local function animate(
+	life: number,
+	fn: (k: number, fade: number) -> (),
+	done: (() -> ())?
+): () -> ()
 	local run: Run =
 		{ t0 = os.clock(), life = life, cutK = nil, cutAt = 0, owner = FxOwner.current }
 	runs[run] = true
+	local cancelled = false
 	local conn: RBXScriptConnection
+	local function stop()
+		if cancelled then
+			return
+		end
+		cancelled = true
+		conn:Disconnect()
+		runs[run] = nil
+		if done then
+			done()
+		end
+	end
+	run.stop = stop
 	conn = RunService.RenderStepped:Connect(function()
+		if cancelled then
+			return
+		end
 		local now = os.clock()
 		local k = (now - run.t0) / life
 		local fade = 0
@@ -126,15 +159,12 @@ local function animate(life: number, fn: (k: number, fade: number) -> (), done: 
 			k = cutK + (1 - cutK) * fade
 		end
 		if k >= 1 then
-			conn:Disconnect()
-			runs[run] = nil
-			if done then
-				done()
-			end
+			stop()
 			return
 		end
 		fn(k, fade)
 	end)
+	return stop
 end
 
 -- Lightning -----------------------------------------------------------------------------------------------
@@ -225,18 +255,22 @@ local function lightning(
 	forks: number,
 	life: number
 )
-	local depth = 5
+	local low = SettingsApply.lowVfx()
+	local depth = if low then 3 else 5
+	local actualForks = if low then math.min(forks, 2) else forks
 	local main = newBolt(2 ^ depth, color, core, glow)
 	local branches: { Bolt } = {}
-	for _ = 1, forks do
+	for _ = 1, actualForks do
 		table.insert(branches, newBolt(8, color, core * 0.45, glow * 0.5))
 	end
 	local function reshape()
 		local pts = jag(top, floor, depth, 0.16)
 		shape(main, pts, 1)
+		local minIdx = math.min(4, #pts)
+		local maxIdx = math.max(minIdx, math.floor(#pts * 0.66))
 		for _, br in branches do
 			-- a branch leaves the main path in its upper two thirds and reaches down and out
-			local from = pts[rng:NextInteger(4, math.floor(#pts * 0.66))]
+			local from = pts[rng:NextInteger(minIdx, maxIdx)]
 			local drop = (floor - top).Magnitude * rng:NextNumber(0.15, 0.32)
 			local out = across(Vector3.yAxis) * drop * rng:NextNumber(0.5, 1)
 			shape(br, jag(from, from + out - Vector3.new(0, drop, 0), 3, 0.25), 1)
@@ -288,6 +322,9 @@ local function zap(from: Vector3, to: Vector3, color: Color3, width: number, lif
 end
 
 local function burst(at: Vector3, color: Color3, count: number, dust: boolean)
+	local scaledCount = if SettingsApply.lowVfx()
+		then math.max(4, SettingsApply.vfxCount(count))
+		else count
 	local p = point(at, 2)
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = Tex.SPARK
@@ -304,7 +341,7 @@ local function burst(at: Vector3, color: Color3, count: number, dust: boolean)
 	e.Orientation = Enum.ParticleOrientation.VelocityParallel
 	e.Rate = 0
 	e.Parent = p
-	e:Emit(count)
+	e:Emit(scaledCount)
 	local crackle = Instance.new("ParticleEmitter")
 	crackle.Texture = Tex.STIM_ARC_2x2
 	crackle.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
@@ -318,7 +355,7 @@ local function burst(at: Vector3, color: Color3, count: number, dust: boolean)
 	crackle.Speed = NumberRange.new(0)
 	crackle.Rate = 0
 	crackle.Parent = p
-	crackle:Emit(math.max(4, count // 6))
+	crackle:Emit(math.max(4, scaledCount // 6))
 	if dust then
 		local d = Instance.new("ParticleEmitter")
 		d.Texture = Tex.DUST_2x2
@@ -341,7 +378,10 @@ local function burst(at: Vector3, color: Color3, count: number, dust: boolean)
 		d.Drag = 3
 		d.Rate = 0
 		d.Parent = p
-		d:Emit(20)
+		local dustCount = if SettingsApply.lowVfx()
+			then math.max(4, SettingsApply.vfxCount(20))
+			else 20
+		d:Emit(dustCount)
 	end
 end
 
@@ -487,7 +527,9 @@ local function gather(target: Model, floor: Vector3, life: number, color: Color3
 	local storm: Storm =
 		{ puffs = {}, light = light, anchor = anchor, alive = true, owner = FxOwner.current }
 	local homes: { { a: number, r: number, y: number, s: number, base: Vector3 } } = {}
-	for i = 1, 12 do
+	local low = SettingsApply.lowVfx()
+	local puffCount = if low then 5 else 12
+	for i = 1, puffCount do
 		local template = kit("SmokeVFX", "Puff" .. tostring((i - 1) % 3 + 1))
 		if not template then
 			break
@@ -496,10 +538,10 @@ local function gather(target: Model, floor: Vector3, life: number, color: Color3
 		p.Transparency = 1
 		table.insert(storm.puffs, p)
 		table.insert(homes, {
-			a = (i / 12) * math.pi * 2 + rng:NextNumber(-0.2, 0.2),
+			a = (i / puffCount) * math.pi * 2 + rng:NextNumber(-0.2, 0.2),
 			r = rng:NextNumber(3, 9),
 			y = rng:NextNumber(-1.5, 1.5),
-			s = rng:NextNumber(6, 10),
+			s = rng:NextNumber(6, 10) * (if low then 1.25 else 1),
 			base = template.Size,
 		})
 	end
@@ -521,7 +563,13 @@ local function gather(target: Model, floor: Vector3, life: number, color: Color3
 		-- lightning flickering inside the cloud, more often as it builds
 		local flicker = rng:NextNumber() < 0.08 + 0.3 * build
 		light.Brightness = if storm.alive and flicker then 6 + 8 * build else light.Brightness * 0.8
-		if storm.alive and flicker and #storm.puffs > 1 and rng:NextNumber() < 0.35 then
+		if
+			storm.alive
+			and flicker
+			and #storm.puffs > 1
+			and not farFromCam(centre, 160)
+			and rng:NextNumber() < (if low then 0.2 else 0.35)
+		then
 			local a = storm.puffs[rng:NextInteger(1, #storm.puffs)].Position
 			local b = storm.puffs[rng:NextInteger(1, #storm.puffs)].Position
 			zap(a, b, color, 0.6, 0.08)
@@ -593,6 +641,13 @@ local function electrocute(target: Model, color: Color3, life: number)
 			veil = f
 		end
 	end
+	local low = SettingsApply.lowVfx()
+	local rootPos = if root and root:IsA("BasePart") then root.Position else nil
+	local arcGap = if low or (rootPos ~= nil and farFromCam(rootPos, 160)) then 0.12 else 0.05
+	local arcCount = if arcGap > 0.05 then 1 else 2
+	if spark then
+		spark.Rate = if low then 24 else 60
+	end
 	local nextArc = 0
 	local t0 = os.clock()
 	animate(life, function(k, fade)
@@ -605,8 +660,8 @@ local function electrocute(target: Model, color: Color3, life: number)
 		highlight.FillTransparency = 0.15 + 0.7 * k + (if on then 0 else 0.15)
 		highlight.OutlineTransparency = k
 		if t >= nextArc and #limbs > 1 and fade == 0 then
-			nextArc = t + 0.05
-			for _ = 1, 2 do
+			nextArc = t + arcGap
+			for _ = 1, arcCount do
 				local a = limbs[rng:NextInteger(1, #limbs)].Position
 				local b = limbs[rng:NextInteger(1, #limbs)].Position
 				if (a - b).Magnitude > 0.5 then
@@ -727,14 +782,18 @@ function ShockStrikeFx.strike(
 	if storm then
 		storm.alive = false -- it breaks up after the strike
 	end
+	local low = SettingsApply.lowVfx()
+	local far = farFromCam(floor, 180)
 	local top = floor + Vector3.new(rng:NextNumber(-3, 3), CLOUD_UP, rng:NextNumber(-3, 3))
 	lightning(top, floor, tint, 0.9, 2.8, 4, 0.6)
-	task.delay(0.07, function()
-		if gen ~= clearGen then
-			return
-		end
-		lightning(top + Vector3.new(2, 0, -2), floor, tint, 0.45, 1.6, 2, 0.35)
-	end)
+	if not low then
+		task.delay(0.07, function()
+			if gen ~= clearGen then
+				return
+			end
+			lightning(top + Vector3.new(2, 0, -2), floor, tint, 0.45, 1.6, 2, 0.35)
+		end)
+	end
 	-- the light pillar
 	local pillar = block(tint:Lerp(WHITE, 0.5))
 	animate(0.5, function(k)
@@ -752,7 +811,7 @@ function ShockStrikeFx.strike(
 	light.Color = WHITE_BLUE
 	light.Range = 55
 	light.Brightness = 18
-	light.Shadows = true
+	light.Shadows = false
 	light.Parent = glow
 	animate(0.7, function(k)
 		light.Brightness = 18 * (1 - k) ^ 2
@@ -768,42 +827,49 @@ function ShockStrikeFx.strike(
 		shockwave(floor, WHITE_BLUE, 1, 9, 0.4, 0.4)
 	end)
 	burst(floor + Vector3.new(0, 0.5, 0), tint, 80, true)
-	for i = 1, 8 do
-		local a = (i / 8) * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
-		local len = rng:NextNumber(4, 9)
-		local crack = block(tint)
-		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-		crack.Size = Vector3.new(0.25, 0.06, len)
-		crack.CFrame = CFrame.lookAt(
-			floor + dir * len / 2 + Vector3.new(0, 0.05, 0),
-			floor + dir * len + Vector3.new(0, 0.05, 0)
-		)
-		animate(1.6, function(k)
-			crack.Transparency = k ^ 0.7
-		end, function()
-			crack:Destroy()
-		end)
-	end
-	for _ = 1, 10 do
-		local chunk = block(ground:Lerp(SCORCH, 0.35), Enum.Material.SmoothPlastic)
-		chunk.Size = Vector3.new(
-			rng:NextNumber(0.3, 0.8),
-			rng:NextNumber(0.25, 0.6),
-			rng:NextNumber(0.3, 0.8)
-		)
-		local v = across(Vector3.yAxis) * rng:NextNumber(10, 22)
-			+ Vector3.new(0, rng:NextNumber(14, 26), 0)
-		local spin =
-			Vector3.new(rng:NextNumber(-12, 12), rng:NextNumber(-12, 12), rng:NextNumber(-12, 12))
-		local start = floor + Vector3.new(0, 0.4, 0)
-		animate(0.9, function(k)
-			local t = k * 0.9
-			local p = start + v * t + Vector3.new(0, -45 * t * t, 0)
-			chunk.CFrame = CFrame.new(p) * CFrame.Angles(spin.X * t, spin.Y * t, spin.Z * t)
-			chunk.Transparency = math.clamp((k - 0.6) / 0.4, 0, 1)
-		end, function()
-			chunk:Destroy()
-		end)
+	if not far then
+		local cracks = if low then 4 else 8
+		for i = 1, cracks do
+			local a = (i / cracks) * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+			local len = rng:NextNumber(4, 9)
+			local crack = block(tint)
+			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+			crack.Size = Vector3.new(0.25, 0.06, len)
+			crack.CFrame = CFrame.lookAt(
+				floor + dir * len / 2 + Vector3.new(0, 0.05, 0),
+				floor + dir * len + Vector3.new(0, 0.05, 0)
+			)
+			animate(1.6, function(k)
+				crack.Transparency = k ^ 0.7
+			end, function()
+				crack:Destroy()
+			end)
+		end
+		local chunks = if low then 4 else 10
+		for _ = 1, chunks do
+			local chunk = block(ground:Lerp(SCORCH, 0.35), Enum.Material.SmoothPlastic)
+			chunk.Size = Vector3.new(
+				rng:NextNumber(0.3, 0.8),
+				rng:NextNumber(0.25, 0.6),
+				rng:NextNumber(0.3, 0.8)
+			)
+			local v = across(Vector3.yAxis) * rng:NextNumber(10, 22)
+				+ Vector3.new(0, rng:NextNumber(14, 26), 0)
+			local spin = Vector3.new(
+				rng:NextNumber(-12, 12),
+				rng:NextNumber(-12, 12),
+				rng:NextNumber(-12, 12)
+			)
+			local start = floor + Vector3.new(0, 0.4, 0)
+			animate(0.9, function(k)
+				local t = k * 0.9
+				local p = start + v * t + Vector3.new(0, -45 * t * t, 0)
+				chunk.CFrame = CFrame.new(p) * CFrame.Angles(spin.X * t, spin.Y * t, spin.Z * t)
+				chunk.Transparency = math.clamp((k - 0.6) / 0.4, 0, 1)
+			end, function()
+				chunk:Destroy()
+			end)
+		end
 	end
 	local scorchTemplate = kit("ShockVFX", "Ring")
 	if scorchTemplate then
@@ -822,8 +888,10 @@ function ShockStrikeFx.strike(
 	end
 	ModAudio.play(S.strike, floor) -- one designed file: crack, sub boom, sizzle, rolling thunder
 	-- Chain Lightning: arcs hopping target to target
+	local maxChain = if low then math.min(#chain, 3) else #chain
 	local from = at
-	for i, p in chain do
+	for i = 1, maxChain do
+		local p = chain[i]
 		task.delay(0.12 * i, function()
 			if gen ~= clearGen then
 				return
@@ -835,7 +903,9 @@ function ShockStrikeFx.strike(
 		end)
 	end
 	-- the splash: arcs out to each one caught
-	for _, p in splash do
+	local maxSplash = if low then math.min(#splash, 3) else #splash
+	for i = 1, maxSplash do
+		local p = splash[i]
 		lightning(at, p, tint, 0.25, 0.8, 0, 0.25)
 		burst(p, tint, 14, false)
 	end
@@ -857,7 +927,8 @@ function ShockStrikeFx.stormBolt(floor: Vector3, radius: number)
 	ModAudio.play(S.stormBolt, floor)
 end
 
-local beacons: { [number]: Model } = {}
+type Beacon = { orb: Model, stop: () -> () }
+local beacons: { [number]: Beacon } = {}
 
 -- The landed orb, charged, for `life` s (it latches anyone who comes within `radius`).
 function ShockStrikeFx.beacon(
@@ -873,7 +944,6 @@ function ShockStrikeFx.beacon(
 	end
 	local orb = template:Clone()
 	orb.Parent = fxFolder()
-	beacons[start] = orb
 	local zone = kit("ShockVFX", "Ring")
 	local ring = if zone then bare(zone:Clone(), color) else nil
 	local base = if zone then zone.Size else Vector3.one
@@ -881,7 +951,7 @@ function ShockStrikeFx.beacon(
 		ModAudio.hum(S.beacon, orb.PrimaryPart or orb:FindFirstChildWhichIsA("BasePart", true))
 	local t0 = os.clock()
 	local faded: { { part: BasePart, alpha: number } }? = nil
-	animate(life + 0.2, function(_k, fade)
+	local stop = animate(life + 0.2, function(_k, fade)
 		if not orb.Parent then
 			return
 		end
@@ -922,11 +992,13 @@ function ShockStrikeFx.beacon(
 		if ring then
 			ring:Destroy()
 		end
-		if beacons[start] == orb then
+		local current = beacons[start]
+		if current and current.orb == orb then
 			beacons[start] = nil
 		end
 		orb:Destroy()
 	end)
+	beacons[start] = { orb = orb, stop = stop }
 end
 
 -- The throw that started at `start` is done (it latched or fizzled): its landed orb goes.
@@ -934,10 +1006,10 @@ function ShockStrikeFx.endBeacon(start: unknown)
 	if typeof(start) ~= "number" then
 		return
 	end
-	local orb = beacons[start]
-	if orb then
+	local beacon = beacons[start]
+	if beacon then
 		beacons[start] = nil
-		orb:Destroy()
+		beacon.stop()
 	end
 end
 

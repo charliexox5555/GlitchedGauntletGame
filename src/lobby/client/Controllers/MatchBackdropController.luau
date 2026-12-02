@@ -12,21 +12,25 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local HealthLog = require(ReplicatedStorage.Shared.HealthLog)
 local LoadingConfig = require(ReplicatedStorage.Shared.Config.Loading)
-local MatchConfig = require(ReplicatedStorage.Shared.Config.Match)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+local StateValues = require(ReplicatedStorage.Shared.StateValues)
 
 local MatchBackdropController = {}
 
 local player = Players.LocalPlayer
 local CONF = LoadingConfig.backdrop
 local KEEP: { [string]: boolean } = { Backdrop = true, Stripes = true, Shade = true }
+local MAX_HOLD = 10 -- failsafe seconds so high-RTT / moved spawns never trap behind the cover
 
 local gui: ScreenGui? = nil
 local shownAt = 0
+local playableSince: number? = nil
 local matchId: string? = nil
+local lastPhase: string? = nil
 local waitingFor = false -- the fighter of this match's next round 1 hasn't stood in the arena yet
 local oldBody: Model? = nil -- a rematch: the last match's body, still there when the wait began
 
@@ -91,7 +95,6 @@ local function standing(): boolean
 	local spot = body:GetAttribute("ArenaSpawn")
 	return body:GetAttribute("MatchId") == matchId
 		and typeof(spot) == "Vector3"
-		and (root.Position - spot).Magnitude <= MatchConfig.FLOOR_HOLD.drift
 		and root:GetAttribute("FloorHeld") ~= true
 		and body:GetAttribute("BodySeen") == true
 end
@@ -101,6 +104,7 @@ end
 -- new players sat behind this cover for good in the practice lane, 195 of 618).
 local function wait_(rematch: boolean)
 	waitingFor = true
+	playableSince = nil
 	oldBody = if rematch then player.Character else nil
 end
 
@@ -108,6 +112,7 @@ local function step()
 	local id = if PlayZone.get(player) == "Match" then PlayZone.matchId(player) else nil
 	if id ~= matchId then
 		matchId = id
+		lastPhase = nil
 		waitingFor = false
 		if id then
 			wait_(false)
@@ -119,9 +124,10 @@ local function step()
 		return
 	end
 	local phase = MatchState.phase()
-	if phase == "Vote" and not waitingFor then
+	if phase == "Vote" and lastPhase ~= "Vote" and not waitingFor then
 		wait_(true) -- a rematch: the map is about to change under the last body
 	end
+	lastPhase = phase
 	if not waitingFor then
 		hide(true)
 		return
@@ -142,7 +148,21 @@ local function step()
 		and CONF.watching[phase] == true
 		and camera ~= nil
 		and camera.CameraType == Enum.CameraType.Scriptable
+	if watching and MatchState.get("Mode") == ArenaConfig.MODE then
+		waitingFor = false
+	end
+	local pick = StateValues.get(player, "ArenaPick")
+	local picking = typeof(pick) == "number" and pick > 0
+	local playable = (phase == "Countdown" or phase == "Live" or phase == "SuddenDeath")
+		and not picking
+		and player:GetAttribute("LoadingScreen") ~= true
+		and player:GetAttribute("DuelLoading") ~= true
+	playableSince = if playable then playableSince or os.clock() else nil
 	if watching or phase == "MatchEnd" or phase == "Replay" or phase == "Cancelled" then
+		hide(true)
+	elseif playableSince and os.clock() - playableSince >= MAX_HOLD then
+		waitingFor = false
+		HealthLog.problem("backdrop timeout", player, tostring(phase))
 		hide(true)
 	elseif
 		(phase ~= nil and phase ~= "Waiting")

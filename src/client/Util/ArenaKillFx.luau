@@ -275,6 +275,11 @@ local function showLead(text: string, color: Color3)
 	end)
 end
 
+function ArenaKillFx.healed(amount: number)
+	UiSound.play("ToggleOn")
+	showLead(`+{math.ceil(amount)} HP`, Color3.fromRGB(92, 255, 200))
+end
+
 local function idOf(victim: Model): string?
 	local owner = Players:GetPlayerFromCharacter(victim)
 	if owner then

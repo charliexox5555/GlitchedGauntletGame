@@ -179,6 +179,46 @@ local FOUNDRY: MapEntry = {
 	view = { from = Vector3.new(0, 48, 108), to = Vector3.zero },
 }
 
+local OLD_TOWN: MapEntry = {
+	id = "OldTown4",
+	name = "Old Town",
+	-- Matched floor positions around the lower streets, raised piazza, and loggia terraces.
+	-- The map's tagged end spawns still anchor TDM's two sides.
+	spawns = {
+		Vector3.new(-86, 0, 12),
+		Vector3.new(86, 0, -12),
+		Vector3.new(62, 0, 24),
+		Vector3.new(-62, 0, -24),
+		Vector3.new(-48, 0, 24),
+		Vector3.new(48, 0, -24),
+		Vector3.new(24, 7, 12),
+		Vector3.new(-24, 7, -12),
+		Vector3.new(-62, 12, 48),
+		Vector3.new(62, 12, -48),
+		Vector3.new(12, 0, 60),
+		Vector3.new(-12, 0, -60),
+		Vector3.new(-36, 0, 84),
+		Vector3.new(36, 0, -84),
+		Vector3.new(48, 0, 84),
+		Vector3.new(-48, 0, -84),
+	},
+	patrol = {
+		Vector3.new(-48, 0, 24),
+		Vector3.new(48, 0, -24),
+		Vector3.new(62, 0, 24),
+		Vector3.new(-62, 0, -24),
+		Vector3.new(24, 7, 12),
+		Vector3.new(-24, 7, -12),
+		Vector3.new(-62, 12, 48),
+		Vector3.new(62, 12, -48),
+		Vector3.new(12, 0, 60),
+		Vector3.new(-12, 0, -60),
+		Vector3.new(-86, 0, 12),
+		Vector3.new(86, 0, -12),
+	},
+	view = { from = Vector3.new(109, 69, 137), to = Vector3.new(0, 8, 0) },
+}
+
 return table.freeze({
 	NO_IDLE_ATTRIBUTE = "ArenaNoIdle", -- Workspace, Studio only: nobody is sent home for standing still
 	FIGHTERS_ATTRIBUTE = "ArenaFighters", -- Workspace, Studio only: fill to this many instead (load tests)
@@ -196,8 +236,13 @@ return table.freeze({
 		tdm = table.freeze({ id = "tdm", name = "TEAM DEATHMATCH", goal = "MOST TEAM KILLS WINS" }),
 	}) :: { [string]: { id: string, name: string, goal: string } },
 	TEAM = table.freeze({
-		outlineColor = Color3.fromHex("79B9FF"),
-		outlineTransparency = 0.32,
+		allyColor = Color3.fromHex("55BFFF"),
+		allyOutlineTransparency = 0,
+		allyFillTransparency = 0.68,
+		allyMarkerDistance = 120,
+		enemyColor = Color3.fromHex("FF5A51"),
+		enemyOutlineTransparency = 0.24,
+		enemyFillTransparency = 0.94,
 		ids = table.freeze({ 91, 92 }), -- the two sides' TeamIds (1 and 2 are a duel's, TEAM_FIRST and up a fighter's own)
 		size = 5, -- a side, filled with bots
 		voteOdds = 0.5, -- a vote after one without the team mode has it at this chance, so about one vote in three does
@@ -245,6 +290,7 @@ return table.freeze({
 	-- Magazines a kill puts into the reserve of the gun that made it (a knife or a power: the primary), never past a full
 	-- reserve. The magazine in the gun is left as it is (owner 2026-11-30).
 	KILL_AMMO_MAGS = 1,
+	KILL_HEAL = 15, -- up to this much HP on a credited elimination by a living player
 
 	-- Kills in a row on this client's own screen (ArenaKillFx): the window, the words, the streak of one life.
 	MULTI = table.freeze({
@@ -311,5 +357,5 @@ return table.freeze({
 		ArenaVote = { 1.5, 4 },
 	}) :: { [string]: { number } },
 
-	MAPS = table.freeze({ BIG_ARENA, DOCKYARD, CANYON, FOUNDRY }) :: { MapEntry },
+	MAPS = table.freeze({ BIG_ARENA, DOCKYARD, CANYON, FOUNDRY, OLD_TOWN }) :: { MapEntry },
 })

@@ -26,6 +26,15 @@ type Watch = { emitter: ParticleEmitter, sliding: boolean }
 local watched: { [Model]: Watch } = setmetatable({}, { __mode = "k" }) :: any
 
 local function dustFor(character: Model, root: BasePart, humanoid: Humanoid): ParticleEmitter
+	local existing = root:FindFirstChild("SlideDust")
+	local existingEmitter = existing and existing:FindFirstChildOfClass("ParticleEmitter")
+	if existingEmitter then
+		existingEmitter.Enabled = false
+		character.Destroying:Once(function()
+			watched[character] = nil
+		end)
+		return existingEmitter
+	end
 	local feet = Instance.new("Attachment")
 	feet.Name = "SlideDust"
 	feet.Position = Vector3.new(0, -(humanoid.HipHeight + root.Size.Y / 2) + 0.2, 0)

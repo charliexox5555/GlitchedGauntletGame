@@ -7,6 +7,7 @@ return table.freeze({
 	-- gun or the weapon phase (Config/Match), lasts the round and never comes back.
 	MAX_SHIELD = 50,
 	SHIELD_ATTRIBUTE = "Shield", -- on the Humanoid; the server writes it
+	WEAPON_BODY_ATTRIBUTE = "WeaponBodyId",
 	AMMO = table.freeze({
 		reserveMags = 4,
 		machineGunReserveMags = 3,

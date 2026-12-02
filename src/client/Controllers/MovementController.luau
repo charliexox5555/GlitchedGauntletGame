@@ -197,7 +197,10 @@ function MovementController.start()
 			-- Supply the input every frame, including neutral. The glide writes its
 			-- own direction back to the Humanoid while it slows down.
 			MovementSim.setLobbyPush(touch.Magnitude)
-			player:Move(Vector3.new(touch.X, 0, touch.Y), true)
+			local body = player.Character
+			if body and body.Parent and body:FindFirstChildOfClass("Humanoid") then
+				player:Move(Vector3.new(touch.X, 0, touch.Y), true)
+			end
 		else
 			MovementSim.setLobbyPush(lobbyPush())
 		end

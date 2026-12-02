@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Tex = require(ReplicatedStorage.Shared.Config.VfxTextures)
 local ModSounds = require(ReplicatedStorage.Shared.Config.ModSounds)
+local SettingsApply = require(ReplicatedStorage.Shared.SettingsApply)
 local FxOwner = require(script.Parent.FxOwner)
 local ModAudio = require(script.Parent.ModAudio)
 
@@ -45,6 +46,7 @@ type Puff = {
 	spin: Vector3,
 	bob: number,
 	delay: number, -- s after the pop this puff bursts out of the canister (the opening rolls out, not all at once)
+	settled: boolean?,
 }
 type Cloud = {
 	at: Vector3,
@@ -279,7 +281,9 @@ function SmokeFx.pop(
 	gush.EmissionDirection = Enum.NormalId.Top
 	gush.Drag = 4
 	gush.Parent = shell
-	gush:Emit(40)
+	local vfxScale = if SettingsApply.lowVfx() then true else false
+	local gushCount = if vfxScale then math.max(6, SettingsApply.vfxCount(40)) else 40
+	gush:Emit(gushCount)
 
 	-- the opening jet: a column of smoke shooting straight up out of the canister before it spreads
 	local jet = smokeEmitter(wispColor)
@@ -298,7 +302,8 @@ function SmokeFx.pop(
 	jet.EmissionDirection = Enum.NormalId.Top
 	jet.Drag = 3
 	jet.Parent = shell
-	jet:Emit(16)
+	local jetCount = if vfxScale then math.max(6, SettingsApply.vfxCount(16)) else 16
+	jet:Emit(jetCount)
 
 	-- wisps rolling off the dome's surface for its whole life
 	local wisps = smokeEmitter(wispColor)
@@ -319,7 +324,7 @@ function SmokeFx.pop(
 	wisps.Drag = 0.6
 	wisps.RotSpeed = NumberRange.new(-12, 12)
 	wisps.Rotation = NumberRange.new(0, 360)
-	wisps.Rate = radius * 4
+	wisps.Rate = if vfxScale then math.max(10, math.floor(radius * 1.8)) else radius * 4
 	wisps.Parent = shell
 
 	local static: ParticleEmitter? = nil
@@ -338,7 +343,7 @@ function SmokeFx.pop(
 		e.Lifetime = NumberRange.new(0.05, 0.12)
 		e.Rotation = NumberRange.new(0, 360)
 		e.Speed = NumberRange.new(0)
-		e.Rate = 18
+		e.Rate = if vfxScale then 8 else 18
 		e.Parent = shell
 		static = e
 	end
@@ -369,7 +374,10 @@ function SmokeFx.pop(
 		cloud.domeBase = dome.Size
 	end
 	local rng = Random.new(math.floor(at.X * 13 + at.Z * 7))
-	local count = math.floor(radius * PUFFS_PER_STUD)
+	local count = if vfxScale
+		then math.max(8, math.floor(radius * 1.5))
+		else math.floor(radius * PUFFS_PER_STUD)
+	local sizeBoost = if vfxScale then 1.25 else 1
 	for i = 1, count do
 		local template = kit("Puff" .. tostring((i - 1) % 3 + 1))
 		if not template then
@@ -386,7 +394,7 @@ function SmokeFx.pop(
 			part = p,
 			base = template.Size,
 			home = dir * radius * (if low then 0.95 else 0.8),
-			size = radius * rng:NextNumber(0.45, 0.7),
+			size = radius * rng:NextNumber(0.45, 0.7) * sizeBoost,
 			spin = Vector3.new(
 				rng:NextNumber(-0.12, 0.12),
 				rng:NextNumber(-0.2, 0.2),
@@ -500,8 +508,15 @@ function SmokeFx.step()
 			local pk = math.clamp((age - puff.delay) / 0.55, 0, 1)
 			local out = backOut(pk)
 			local drift = Vector3.new(0, math.sin(age * 0.5 + puff.bob) * 0.35, 0)
-			local s = math.max(puff.size * out * (1 + 0.04 * math.sin(age * 0.8 + puff.bob)), 0.02)
-			puff.part.Size = puff.base * s
+			if pk < 1 then
+				local s =
+					math.max(puff.size * out * (1 + 0.04 * math.sin(age * 0.8 + puff.bob)), 0.02)
+				puff.part.Size = puff.base * s
+				puff.settled = false
+			elseif not puff.settled then
+				puff.part.Size = puff.base * puff.size
+				puff.settled = true
+			end
 			local from = c.at + Vector3.new(0, 0.6, 0)
 			local home = c.at + puff.home * Vector3.new(1, TALL, 1) * math.min(out, 1.05) + drift
 			puff.part.CFrame = CFrame.new(from:Lerp(home, math.clamp(out, 0, 1.05)))
@@ -510,10 +525,14 @@ function SmokeFx.step()
 			puff.part.Transparency = thin + (1 - thin) * insideT
 		end
 		c.shell.Size = Vector3.one * math.max(r * 2, 0.1)
-		c.wisps.Rate = if thin > 0 then 0 else c.radius * 4
+		local lowVfx = SettingsApply.lowVfx()
+		c.wisps.Rate = if thin > 0
+			then 0
+			elseif lowVfx then math.max(10, math.floor(c.radius * 1.8))
+			else c.radius * 4
 		local static = c.static
 		if static then
-			static.Rate = if thin > 0 then 0 else 18
+			static.Rate = if thin > 0 then 0 elseif lowVfx then 8 else 18
 		end
 
 		if c.dome then
@@ -534,17 +553,19 @@ function SmokeFx.step()
 			end
 		end
 	end
-	if fog > 0 or edgeFog > 0 or veil then
+	if fog > 0 or edgeFog > 0 or (veil and veil.gui.Enabled) then
 		local v = veilFrame()
 		if v then
 			local visible = fog > 0 or edgeFog > 0
 			v.gui.Enabled = visible
-			v.fog.BackgroundTransparency = 1 - fog
-			v.fog.BackgroundColor3 = if toxicFog then TOXIC_VEIL else VEIL
-			local edgeColor = if toxicFog then TOXIC_INNER_SHELL else INNER_SHELL
-			for _, edge in v.edges do
-				edge.BackgroundTransparency = 1 - edgeFog
-				edge.BackgroundColor3 = edgeColor
+			if visible then
+				v.fog.BackgroundTransparency = 1 - fog
+				v.fog.BackgroundColor3 = if toxicFog then TOXIC_VEIL else VEIL
+				local edgeColor = if toxicFog then TOXIC_INNER_SHELL else INNER_SHELL
+				for _, edge in v.edges do
+					edge.BackgroundTransparency = 1 - edgeFog
+					edge.BackgroundColor3 = edgeColor
+				end
 			end
 		end
 	end

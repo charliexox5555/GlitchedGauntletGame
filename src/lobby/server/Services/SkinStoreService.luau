@@ -13,6 +13,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
 local Locker = require(ReplicatedStorage.Shared.Locker)
 local RateLimit = require(ReplicatedStorage.Shared.Util.RateLimit)
@@ -136,7 +137,7 @@ local function matchMates(player: Player): { Player }
 		return Players:GetPlayers()
 	end
 	local id = PlayZone.matchId(player)
-	if PlayZone.get(player) ~= "Match" or not id then
+	if PlayZone.get(player) ~= "Match" or not id or id == ArenaConfig.ID then
 		return { player }
 	end
 	local list: { Player } = {}

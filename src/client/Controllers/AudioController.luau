@@ -233,6 +233,7 @@ local function acquire(
 	local sameCount, sameOldest = 0, nil :: Voice?
 	local activeCount = 0
 	local matchingFree: Voice? = nil
+	local anyFree: Voice? = nil
 	local oldest: Voice? = nil
 	for _, v in pool do
 		local busy = v.endsAt > now or (v.protected and v.sound.IsPlaying)
@@ -250,8 +251,11 @@ local function acquire(
 			if not oldest or v.startedAt < oldest.startedAt then
 				oldest = v
 			end
-		elseif v.asset == asset then
-			if not matchingFree or v.sound.IsLoaded then
+		else
+			if not anyFree or v.startedAt < anyFree.startedAt then
+				anyFree = v
+			end
+			if v.asset == asset and (not matchingFree or v.sound.IsLoaded) then
 				matchingFree = v
 			end
 		end
@@ -259,9 +263,15 @@ local function acquire(
 	if not protect and sameOldest and sameCount >= Audio.VOICES_PER_SOUND then
 		return sameOldest
 	end
+	local hardCap = math.max(size * 2, 24)
 	if protect or activeCount < size then
 		if matchingFree then
 			return matchingFree
+		end
+		if #pool >= hardCap and anyFree then
+			anyFree.asset = asset
+			anyFree.sound.SoundId = asset
+			return anyFree
 		end
 		local v = newVoice(is3d, asset)
 		table.insert(pool, v)
@@ -469,13 +479,21 @@ function AudioController.play(id: string?, options: PlayOptions?): Handle?
 		return nil
 	end
 	local o: PlayOptions = options or {}
+	local at = o.at
+	if at then
+		local cam = Workspace.CurrentCamera
+		local maxDist = math.max(o.range or Audio.ROLLOFF_MAX, 120) * 1.15
+		if cam and (at - cam.CFrame.Position).Magnitude > maxDist then
+			return nil
+		end
+	end
 	local group: Group = o.group or "Foley"
 	local volume = o.volume or 0.6
 	local jitter = if o.jitter == false then 0 else Audio.PITCH_JITTER[group] or 0
 	local pitch = math.max(0.05, (o.pitch or 1) * (1 + (math.random() * 2 - 1) * jitter))
 	local bank, key, take = resolve(id, o.far)
 	if not bank then
-		playLoose(id, group, volume, pitch, o.at, o.range, o.cut, o.start)
+		playLoose(id, group, volume, pitch, at, o.range, o.cut, o.start)
 		return nil
 	end
 	if not take then
@@ -483,7 +501,6 @@ function AudioController.play(id: string?, options: PlayOptions?): Handle?
 	end
 
 	local now = os.clock()
-	local at = o.at
 	local protect = (
 		bank == BANKS.gun
 		or bank == BANKS.shadow
@@ -615,7 +632,11 @@ function AudioController.stop()
 				voice.holder:Destroy()
 			end
 		end
+		table.clear(bank.voices2d)
+		table.clear(bank.voices3d)
 	end
+	table.clear(loosePools)
+	table.clear(groups)
 	if voiceFolder then
 		voiceFolder:Destroy()
 		voiceFolder = nil

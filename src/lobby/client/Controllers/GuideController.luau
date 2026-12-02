@@ -1,9 +1,7 @@
 --!strict
--- A new player's two guided moments in the lobby (owner 2026-11-29: "make it more clear what to do"), drawn by
--- Util/Spotlight on the real buttons:
+-- A new player's first gun guide, drawn by Util/Spotlight on the real buttons:
 --   the first gun   Locker button → the unlock card (UNLOCK or KEEP) → the gun in the loadout → the X → PLAY
---   the free pack   Backpack button → the pack → OPEN
--- It only watches the same server-published state as OnboardingController (the first gun offer, the held pack) and the
+-- It only watches the same server-published first gun offer as OnboardingController and the
 -- screens themselves; it never presses, buys or saves anything. Tapping the dark part ends that step for the session.
 
 local Players = game:GetService("Players")
@@ -11,7 +9,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Loadout = require(ReplicatedStorage.Shared.Config.Loadout)
 local LobbyNet = require(ReplicatedStorage.Lobby.LobbyNet)
-local OnbConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Onboarding = require(ReplicatedStorage.Shared.Onboarding)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
@@ -28,7 +25,6 @@ local player = Players.LocalPlayer
 local POLL = 0.1
 local MENU_SETTLE = 0.9 -- a menu's own entrance plays first
 local EQUIPPED_TIME = 2.6 -- how long "in your loadout" shows
-local PACK_UNTIL = 5 -- matches played: the pack guide is for a player's first pack only
 
 local shownSent = false
 local dismissed: { [string]: boolean } = {}
@@ -68,6 +64,7 @@ local function calm(): boolean
 		and player:GetAttribute("CaseOpeningActive") ~= true
 		and player:GetAttribute("CaseRevealOpen") ~= true
 		and PlayZone.get(player) == "Lobby"
+		and LobbyNet.folder:GetAttribute("ArenaVote") == nil
 		and status ~= "found"
 		and status ~= "teleporting"
 end
@@ -79,15 +76,6 @@ local function offer(): string?
 		PlayerData.guns(player).owned,
 		PlayerData.coins(player)
 	)
-end
-
-local function packs(): number
-	return PlayerData.items(player)[OnbConfig.PACK_GIFT.item] or 0
-end
-
-local function guidePack(): boolean
-	local matches = num("Matches", 0)
-	return matches >= OnbConfig.PACK_GIFT.afterMatches and matches < PACK_UNTIL
 end
 
 local function visible(o: GuiObject?): boolean
@@ -138,10 +126,6 @@ local function pick(): Spotlight.Spec?
 			return spec("play", function()
 				return path("LobbyBar", "Bottom", "Play")
 			end, `{string.upper(gunName(won))} EQUIPPED`, "Take it into your next match")
-		elseif packs() > 0 and guidePack() then
-			return spec("backpack", function()
-				return path("LobbyBar", "Bottom", "Backpack")
-			end, "FREE POWER PACK", "Open your Backpack")
 		end
 	elseif menu == "Locker" and settled then
 		if visible(path("LockerV3", "Confirm")) then
@@ -168,22 +152,6 @@ local function pick(): Spotlight.Spec?
 			return spec("close", function()
 				return path("LockerV3", "TopRight", "Close")
 			end, "ALL SET", "Close the Locker and play")
-		end
-	elseif menu == "Backpack" and settled then
-		if visible(path("Backpack", "Canvas", "Reveal")) then
-			return nil -- the new power's own panel says it all
-		elseif packs() > 0 and guidePack() then
-			local panel = path("Backpack", "Canvas", "ItemPanel")
-			if visible(panel) then
-				return spec("open", function()
-					return path("Backpack", "Canvas", "ItemPanel", "Open")
-				end, "OPEN IT", "You get a new power")
-			end
-			return spec("pack", function()
-				local grid = path("Backpack", "Canvas", "Grid")
-				local cell = grid and grid:FindFirstChild("Item_" .. OnbConfig.PACK_GIFT.item, true)
-				return if cell and cell:IsA("GuiObject") then cell else nil
-			end, "YOUR POWER PACK", "Pick it")
 		end
 	end
 	return nil
@@ -231,7 +199,7 @@ function GuideController.start()
 			bubbleHidden = onPlay
 			-- the spotlight's words stand in for the bar's own tag while it is on that button
 			local tag = path("LobbyBar", "Bottom", "Callout")
-			local cover = now ~= nil and (now.key == "locker" or now.key == "backpack")
+			local cover = now ~= nil and now.key == "locker"
 			if tag and cover ~= tagCovered then
 				tagCovered = cover
 				tag:SetAttribute("Covered", cover or nil)

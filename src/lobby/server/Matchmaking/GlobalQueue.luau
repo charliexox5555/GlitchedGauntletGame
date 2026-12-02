@@ -64,7 +64,7 @@ local LEASE_RENEW = 1.5
 local CYCLE = 1 -- s between matchmaker passes
 local FOLLOW_CYCLE = 5 -- ...by a server with nobody searching; one with its own tickets asks for the lease every CYCLE
 local COUNTS_EVERY = 4 -- s between the leader's writes of the counts
-local POLL = 0.6 -- s between checks of our own tickets (at once when our own pass matched one)
+local POLL = 1.0 -- s between checks of our own tickets (at once when our own pass matched one)
 local COUNTS_TTL = 10
 local MAX_READ = 200
 local REPROBE_EVERY = 60 -- seconds between MemoryStore probes while it's off
@@ -279,8 +279,21 @@ local function matchPass()
 	end)
 end
 
-local function holdLease(): boolean
+local function holdLease(wasLeading: boolean): boolean
 	local map = lease :: MemoryStoreSortedMap
+	if not wasLeading then
+		local okRead, current = tryCall("check lease", function()
+			-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
+			return map:GetAsync("leader")
+		end)
+		if
+			okRead
+			and current ~= nil
+			and (typeof(current) ~= "table" or current.server ~= serverId)
+		then
+			return false
+		end
+	end
 	local ok, result = tryCall("lease", function()
 		-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
 		return map:UpdateAsync("leader", function(old: any)
@@ -302,8 +315,8 @@ local function leaderLoop()
 		local now = os.clock()
 		local searching = next(mine) ~= nil
 		if now >= renewAt and (leading or searching) then
-			leading = holdLease()
-			renewAt = now + (if leading then LEASE_RENEW else 0)
+			leading = holdLease(leading)
+			renewAt = now + (if leading then LEASE_RENEW else 3 + math.random() * 2)
 		end
 		if leading then
 			matchPass()
@@ -446,7 +459,11 @@ function GlobalQueue.releaseAll()
 		task.spawn(function()
 			tryCall("release lease", function()
 				-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
-				leaseMap:RemoveAsync("leader")
+				local cur = leaseMap:GetAsync("leader")
+				if typeof(cur) == "table" and cur.server == serverId then
+					-- lihfolk-ignore: datastore-no-pcall (MemoryStore, inside tryCall, which pcalls)
+					leaseMap:RemoveAsync("leader")
+				end
 			end)
 			leaseHeld = false
 		end)

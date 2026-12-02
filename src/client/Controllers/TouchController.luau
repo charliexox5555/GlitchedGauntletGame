@@ -343,7 +343,13 @@ local function step(dt: number)
 		MovementController.setLobbyTouchMove(moveVector)
 	else
 		local moving = moveVector.Magnitude > 0
-		if moving or wasMoving then
+		local body = player.Character
+		if
+			(moving or wasMoving)
+			and body
+			and body.Parent
+			and body:FindFirstChildOfClass("Humanoid")
+		then
 			-- Camera-relative, like Roblox's own stick (screen y down = backwards).
 			player:Move(Vector3.new(moveVector.X, 0, moveVector.Y), true)
 		end
@@ -695,7 +701,8 @@ local function releaseMovement()
 	else
 		MovementSim.setOwnPush(1)
 	end
-	if player.Character then
+	local body = player.Character
+	if body and body.Parent and body:FindFirstChildOfClass("Humanoid") then
 		player:Move(Vector3.zero, true)
 	end
 end

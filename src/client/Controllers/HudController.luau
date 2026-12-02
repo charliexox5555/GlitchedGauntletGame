@@ -74,6 +74,7 @@ local function build(): Refs
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		GroupTransparency = 1,
+		Visible = false,
 	}, gui)
 	for _, edge in
 		{
@@ -295,7 +296,14 @@ local function update(dt: number)
 			then math.clamp((fl.lowFrom - frac) / (fl.lowFrom - fl.lowFull), 0, 1)
 			else 0
 		hitPulse = math.max(hitPulse - dt / Juice.FLINCH.pulseTime, 0)
-		r.vignette.GroupTransparency = 1 - math.max(hurt, hitPulse)
+		local alpha = math.max(hurt, hitPulse)
+		local show = alpha > 0.005
+		if r.vignette.Visible ~= show then
+			r.vignette.Visible = show
+		end
+		if show then
+			r.vignette.GroupTransparency = 1 - alpha
+		end
 	end
 end
 

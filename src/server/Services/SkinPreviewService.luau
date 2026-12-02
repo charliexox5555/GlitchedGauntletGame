@@ -12,6 +12,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StateValues = require(ReplicatedStorage.Shared.StateValues)
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config.SkinPreview)
@@ -49,6 +50,9 @@ end
 
 -- The equipped skins, filtered to the ones the player owns, then published.
 local function loadLocker(player: Player)
+	if ServerScriptService:FindFirstChild("LobbyServer") ~= nil then
+		return
+	end
 	if RunService:IsStudio() and workspace:GetAttribute("FreshOnboarding") == true then
 		return
 	end

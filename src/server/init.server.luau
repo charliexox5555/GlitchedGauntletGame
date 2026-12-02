@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 
 local SHARED_SERVICES: { [string]: boolean } = {
+	ArenaStats = true,
 	CharacterService = true,
 	DeviceService = true,
 	HealthService = true,

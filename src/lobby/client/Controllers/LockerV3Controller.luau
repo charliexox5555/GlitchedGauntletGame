@@ -1996,17 +1996,22 @@ local function reveal(arg: any?)
 	hideOthers()
 	table.insert(openConnections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 	local stackLayout = find(right, "Stack"):FindFirstChildOfClass("UIListLayout")
+	local fitPending = false
 	if stackLayout then
 		table.insert(
 			openConnections,
 			stackLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-				task.defer(Ui.fitRight) -- an Overview opened or closed
+				fitPending = true -- coalesce layout events to one pass per frame
 			end)
 		)
 	end
 	table.insert(
 		openConnections,
 		RunService.Heartbeat:Connect(function()
+			if fitPending then
+				fitPending = false
+				Ui.fitRight()
+			end
 			hideOthers() -- screens that come back on while the Locker is open (HUD refreshes)
 		end)
 	)

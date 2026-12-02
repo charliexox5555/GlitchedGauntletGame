@@ -1182,10 +1182,6 @@ function ModService.init()
 end
 
 function ModService.start()
-	Players.PlayerAdded:Connect(onPlayer)
-	for _, player in Players:GetPlayers() do
-		onPlayer(player)
-	end
 	Players.PlayerRemoving:Connect(ModService.removePlayer)
 	RunService.Heartbeat:Connect(stepHeals)
 	-- Mods' own server hooks (passives, damage rules, simulation landings).
@@ -1198,13 +1194,21 @@ function ModService.start()
 		status = function(model: Model, name: string, duration: number)
 			StatusService.apply(model, name, duration)
 		end,
-		fx = function(caster: Player, id: string, kind: string, data: { [string]: any })
-			local _, level = ModService.slotOf(caster, id)
+		fx = function(caster: Player | Model, id: string, kind: string, data: { [string]: any })
+			if caster:IsA("Player") then
+				local _, level = ModService.slotOf(caster, id)
+				data.level = level
+				data.owner = "p" .. caster.UserId
+			else
+				local botId = StateValues.get(caster, "BotId")
+				if typeof(botId) ~= "number" then
+					return
+				end
+				data.owner = "b" .. tostring(botId)
+			end
 			data.caster = caster
-			data.owner = "p" .. caster.UserId
 			data.team = Teams.of(caster)
 			data.id = id
-			data.level = level
 			Net.event("ModFx"):FireAllClients(kind, data)
 		end,
 		-- Shared damage hooks hear every fight in the server: only this match's (MatchKit/Context).
@@ -1230,6 +1234,10 @@ function ModService.start()
 	end
 	-- Server Authority off: the predicted Mods' reports from their owners.
 	ModSim.bind(api, limiter, notifyUsed)
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayer, player)
+	end
 end
 
 return ModService
