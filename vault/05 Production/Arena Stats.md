@@ -3,7 +3,7 @@
 What the arena sends to Roblox Analytics, what each number means, and which view answers which question. Code: `LobbyServer/Telemetry` (funnels, events), `Server/Services/ArenaStats` (what the arena tells it). Server only, live only (Studio prints them with the Workspace attribute `TelemetryLog` = true). Brief: [Arena Release Build](../01%20Design/Arena%20Release%20Build.md) §6.
 
 ## Two fields on every event
-- **Field 3: the side** (`practice` / `straight`), for a save put on one, for good. Empty: a save from before the test, or the test is off.
+- **Field 3: the side** (`practice` / `straight`), for a save put on one, for good. Empty: a save from before the test, or the test is off. **From the December 2 release** (`Config/Onboarding` `SIDE_RUN`, saves put on a side from 2026-12-02 06:29 UTC) it reads `practice2` / `straight2`, so the Dec 1 launch cohort and the release cohort are read apart: filter Field 3 = `practice` vs `straight` for the first, `practice2` vs `straight2` for the second. Game logic still uses the plain side.
 - **Field 2: what they are playing** (`ffa <map>`, `tdm <map>`; `duel` in a duel; empty in the lobby).
 
 Field 1 is the event detail. Older map and match events use their existing fields. `FirstSessionStep` uses fields 1–3 for the step and detail, device, and place version. Owner activity stays out of the game's live custom events and funnels. The admin replay can print its telemetry in Studio with `TelemetryLog` enabled.
@@ -18,7 +18,7 @@ Field 1 is the event detail. Older map and match events use their existing field
 | `Onboarding_v4` | a new save | existing first-session path (a first arena match saved uses label `arena`) |
 | `Matchmaking`, `Match`, `MapFlow` | a search or duel | existing duel search, rounds and map steps |
 
-The per-match minute steps use the player's accumulated live time. Time outside the arena pauses the count, and rejoining the same match resumes it.
+The per-match minute steps use time seated while the match clock is live. A mid-match entry starts the clock on seat assignment, before the entry draft and body spawn. Draft and respawn time count while the seat is active. Time outside the arena pauses the count, and rejoining the same match resumes it.
 
 Roblox fills skipped funnel steps automatically. Use the separate `AR <step>` events for actual first-visit milestones, especially kills, deaths and voting. `AR end` requires a qualifying finish. `AR second` and `AR third` fire when the player spawns into the later match. The value is seconds since the player joined.
 

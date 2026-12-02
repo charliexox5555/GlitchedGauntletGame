@@ -52,3 +52,58 @@ For whoever continues. Brief: [Arena Release Build](../01%20Design/Arena%20Relea
 - **Half done:** live runtime verification. All simulated scenarios ran against Luau source with mocked engine services.
 - **Next:** repeat the prior owner playtest checks in a fresh synced run and confirm live event delivery in Creator Hub before interpreting the A/B data.
 - **Untested:** live teleports and DataStore writes, the full Studio arena-to-Shop interaction, GPU/audio behavior, and dashboard ingestion. The existing Studio output also retained two asset-loading warnings whose IDs were absent from the checked source and current asset properties.
+
+## Mobile lobby controls (2026-12-01)
+
+- **Done:** `9eeacfd0` gives the lobby the match's floating stick, Jump and Slide. The stick uses the player's saved layout and feeds analog movement to the lobby glide. Full-screen menus and loading covers clear held inputs, and the transition to an armed zone clears the lobby copy.
+- **Done:** StyLua, Selene, compilation of all 590 source files and the Rojo build passed. Luau simulations covered analog movement, Jump and Slide input, sprint lock, menu and loading handoffs, preferred input changes, and cleanup. Draft Duels Edit inspection confirmed the existing Touch template contains the required controls.
+- **Half done:** the local patch is ready for a synced phone playtest. It uses the existing template.
+- **Next:** test a run into Slide, Jump while moving, camera swipe, Shop open and close, and a trip into and back out of an arena match on a phone.
+- **Untested:** real touch gestures, in-game slide feel, and display fit on mobile hardware.
+
+## Free-for-all payout and streak (2026-12-01)
+
+- **Done:** `ead69fa7` ends the active streak on a completed free-for-all loss after half the match, including a solo lobby. Arena installments settle against a saved per-match receipt for coins and XP. Results show the full payout and indicate when the shared daily coin limit applies. The 20-elimination, one-coin final installment was reproduced with 63 coins credited on leaving and 64 for the whole match.
+- **Half done:** runtime signoff is pending. The private and bot follow-ups are below.
+- **Next:** verify the roster and private hub, then play a fresh free-for-all and leave and rejoin the same server before results.
+- **Untested:** live DataStore round trip and the save-streak offer in the published client.
+
+## Private lobby gate and PLAY (2026-12-01)
+
+- **Done:** `0d33524c` restores the saved duel pad cage and disables the pads in both types of private lobby. The arena portal stays sealed. PLAY shows the FREE FOR ALL card with PUBLIC HUB and uses the existing public-only return.
+- **Done:** Studio Edit inspection confirmed the cage contains all six current pads. Luau simulations covered public, reserved and owner-run private roles, the cage, request validation and teleport routing. StyLua, Selene, Luau compilation and the Rojo build passed.
+- **Half done:** runtime signoff for the private hub is pending.
+- **Next:** once published, finish a duel in its reserved server, inspect the cage and use PLAY → PUBLIC HUB.
+- **Untested:** the actual teleport, private lobby card fit on a phone and the approach to the cage in a running client.
+
+## Arena bot roster (2026-12-01)
+
+- **Done:** `cb261a98` snapshots bot difficulty once per match from players across the public lobby. Active bots keep their seats and prepared avatar templates. The bounded cache mixes friends from multiple players and can swap an unused slot to admit a new contributor. The arena enforces the 16-fighter cap during rapid joins.
+- **Done:** Luau simulations covered overall skill, the 16-seat limit, and reusing looks from three player friend lists without extra avatar calls at the next match boundary. Arena rules, reward settlement, StyLua, Selene, full Luau compilation and the Rojo build passed.
+- **Half done:** no code changes from this follow-up are pending. The owner is updating the 16-player limit in Roblox place settings.
+- **Next:** use three accounts to check difficulty across two matches, then fill all 16 seats and watch the transition as humans take bot seats.
+- **Untested:** a live 16-player server, actual avatar availability under Roblox API throttling, a live rejoin payout and the private-to-public teleport.
+
+## Public duel pads (2026-12-01)
+
+- **Done:** `5ac0bada` keeps public duel pads out of the fast matchmaking queue. They count down only when both sides have real players. The Studio solo test and the PLAY menu queue retain their existing behavior.
+- **Done:** StyLua, Selene, Luau compilation, the Rojo build and simulations for a lone player, stepping off, full teams and the Studio override passed.
+- **Half done:** live transfer from a full pad is pending.
+- **Next:** stand alone on a public pad and then fill both halves.
+- **Untested:** the live reserved-server transfer from a full pad.
+
+## Public arena startup (2026-12-01)
+
+- **Done:** `5f89dc62` starts a free-for-all on public server boot after the opening drafts. Empty rounds roll over on the same map with existing bot seats. Player matches still run the usual results and ballot, and sitting out leaves the next match available.
+- **Done:** StyLua, Selene, compilation of 590 Luau files, Rojo build and simulations of startup, bot drafts, empty rollovers, map reuse and a voted match passed.
+- **Half done:** no implementation changes are pending. The changes are local on main.
+- **Next:** in a fresh public server, wait in the hub and verify the arena clock runs before choosing JOIN. Check that a lone duel pad waits and that full sides launch.
+- **Untested:** the live cold-start timing and transfer from a full pad.
+
+## Mobile lobby stick release (2026-12-01)
+
+- **Done:** `6d466ac9` clears the lobby stick's direction on release or cancellation. A neutral stick continues to supply zero input while the glide brakes.
+- **Done:** The old drift reproduced in a Luau simulation with native touch controls suppressed. The fix stopped reliably and preserved steering, jump, slide, menu handoff and native input fallback. Clean commit StyLua and Selene, full Luau compilation and Rojo build passed.
+- **Half done:** phone playtest remains. The working tree also contains separate formatting and lint findings in pre-existing edits.
+- **Next:** in the lobby on a phone, drag in one direction, lift the thumb, then drag again in another direction.
+- **Untested:** real phone movement and OS touch cancellation.

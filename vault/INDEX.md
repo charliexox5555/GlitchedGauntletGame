@@ -36,8 +36,15 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `01 Design/Arena Mode Plan.md` (16): drop-in free-for-all plan (powers on death, most kills wins, portal, duels on private servers), build steps, stop line, step 1 as built (§18)
 - `01 Design/Arena Release Build.md` (21): the build brief for releasing the arena: clean start, way in, team deathmatch, rewards, tasks, stats, both onboarding paths, portal, maps; as built with income and prices (2026-12-01)
 - `05 Production/Arena Stats.md` (7): every arena funnel and Explore event, what it means, which view answers which question, when the A/B is read
+- [Arena launch readout, Dec 1](05%20Production/Arena-Launch-Readout-2026-12-01.md) (34.690 KB): launch cohorts, FFA and TDM funnels, V1642 errors and performance, acquisition, monetization and priorities
+- [Second analyst review, Dec 2](05%20Production/Second%20Analyst%20Review%202026-12-02.md) (19.180 KB): refreshed A/B with playtime and per-device splits, practice loss by step, Arena rollover, V1642 errors, Robux offer reach, three ranked tests, map protocol, ship/test/wait
+- [Release, Dec 2](05%20Production/Release%202026-12-02.md) (5.152 KB): what ships, checks, code review fixes, owner publish steps and what not to change
+- [Claude map briefs](05%20Production/Claude%20Handoff%20-%20Arena%20Maps%202026-12-01.md) (8.264 KB): Old Town follow-up plus full After Hours and Breakwater Blender and Studio briefs
+- [Claude analytics review prompt](05%20Production/Claude%20Handoff%20-%20Draft%20Duels%20Analytics%202026-12-01.md) (8.931 KB): December 1 baseline, local fixes and independent follow-up checks
+- [First-visit reliability, Dec 1](05%20Production/Playtests/2026-12-01%20First-Visit%20Reliability.md) (3.863 KB): first-visit menus, group gift, touch aim, Arena kill heal and loading checks
+- [Dec 1 afternoon Arena playtest](05%20Production/Playtests/2026-12-01-Arena-Afternoon.md) (3.040 KB): lobby menu gates, late entry, early exit, power pack and automatic next match
 - `05 Production/Playtests/2026-12-01 Arena Release Build.md` (5): what of §1 to §7 was tested, what not, what was found
-- `02 Art/Handoff - Arena Icons.md` (7): ChatGPT brief for the crown, leave, skull, kill medals, place badges and winner picture; file names, sizes, style
+- `02 Art/Handoff - Arena Icons.md` (8): Arena icon brief, source art, Roblox image wiring and desktop and touch playtest evidence
 - `01 Design/First Ten Minutes.md` (11): new-player plan, minute by minute: fight first, one new thing per round, hints without words, what unlocks when, build order, targets, owner decisions
 - `01 Design/Loadout and Power Deck.md` (17): direction 2026-11-26 (**step 1 power deck built**: starter deck, deck of 10, draft from the deck, keys in draft order, powers from cases; **Locker v3 mockup**: RIVALS-style 3D stage, draggable power card): coins unlock guns, gun loadout before the match, round 1 secondary, powers drafted from your own deck, keys in draft order, fewer guns, economy rules, build order
 - `01 Design/Gunplay.md` (55): movement, slide, spread, recoil, aim assist, feedback, health/downed (§3), viewmodel (§6), feel roadmap (§5)
@@ -270,6 +277,10 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `05 Production/Playtests/2026-11-30 Arena First Playable.md` (5): the arena's step 1: how to play it, what was tested, server numbers, what is not
 - `05 Production/Deep Dive 2026-11-30.md` (4): benchmark numbers, Home signals, v4 worse than v3, quits by moment, verdict and stop line
 - `05 Production/Playtests/2026-11-29 Mobile and Loading Pass.md` (6): no hands / no gun after a death: cause, repro, fix and runs; draft on phones, task panel, touch movement and Deadeye numbers
+- [Claude Handoff — First Session and Beginner Duels](05%20Production/Claude%20Handoff%20-%20First%20Session%20and%20Beginner%20Duels%202026-11-29.md) (13.611 KB) — approved implementation brief, playtest criteria and opening prompt for Claude
+- [First Session and Beginner Matchmaking Proposal 2026-11-29](05%20Production/First%20Session%20and%20Beginner%20Matchmaking%20Proposal%202026-11-29.md) (6.878 KB) — earlier proposal with a link to the owner's final weapon and tutorial decisions
+- [Draft Duels Growth Review 2026-11-29](05%20Production/Draft%20Duels%20Growth%20Review%202026-11-29.md) (26.472 KB) — verified ad artwork, Home conversion, ranked first-session losses and three experiments
+- [Roblox Analytics Handoff 2026-11-29](05%20Production/Roblox%20Analytics%20Handoff%202026-11-29.md) (20.087 KB): Creator Dashboard and Ads Manager evidence, Onboarding_v3 with 2,408 entrants, source attribution, retention, telemetry, and the brief for analysis
 - `05 Production/Funnel Readout 2026-11-29.md` (9): Onboarding_v3 with 1,678 players: QPTR is lost on the page (16+ only, untrue description), players leave when the fight stops, the thumbnail's sniper isn't in the first session; ranked plan, page copy, targets
 - `05 Production/Fantasy and Retention Plan 2026-11-25.md` (12): live funnel break points (R1 fight, match 1 end, match 2, ad click→play), why the fantasy doesn't land, name options, ranked fixes and targets, sources
 - `01 Design/Abilities/Smoke.md` (2): battle pass power (free tier 10): smoke dome that blocks sight; numbers, paths, look and sound

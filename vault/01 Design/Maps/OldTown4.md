@@ -266,3 +266,7 @@ The owner asked for RIVALS' textures on the built maps (they are in `MaterialSer
 **Checks** (run once after the pass): z-fight / floating / slopes **0 / 0 / 0**.
 
 **Grade: 8.5 / 10.** Reads like a RIVALS town now: soft clean render, crisp setts and pavers, a crisp brick tower. Held back by the roofs (Roblox clay tiles are a touch busier than the walls) and the pot bushes' leaf texture.
+
+## Arena rotation · December 1
+
+The existing Collina template, tagged TDM starts and map vote art are reused in public Arena. The runtime config adds 16 mirrored FFA spawn points, with candidates on the lower streets, +7 piazza and +12 loggia terraces. TDM still anchors its spawn selection with the five tagged starts per side. Arena has 12 patrol points and a clock-tower overview. Studio collision probes checked the chosen spawn floors, headroom and surrounding clearance. A Studio pathfinding probe found 16 of 16 paths from those spawns to a nearby distinct patrol point. Forced single-client FFA and TDM both reached Live with bots. TDM showed live instances of four blue ally outlines, five red enemy outlines and four ally chevrons, and cleared those markers after return to the lobby. FFA had zero team markers. The Studio window was minimized when the world capture returned white, so player-view contrast and low-end phone performance are still open. See [Claude map briefs](../../05%20Production/Claude%20Handoff%20-%20Arena%20Maps%202026-12-01.md).

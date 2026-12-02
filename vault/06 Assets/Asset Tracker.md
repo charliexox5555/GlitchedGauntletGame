@@ -5,8 +5,18 @@ Status of every asset from model to in-game. Update it whenever something moves 
 **Legend:** ✅ done · 🟡 in progress · ⬜ not started · ❌ needs rework
 
 Pipeline: [Art Direction](../02%20Art/Art%20Direction.md) → *Import pipeline*.
+
+**Cobalt King experience icon (2026-12-01).** The preferred close-up is exported as a 500 × 500 PNG and checked at 48 and 96 pixels with rounded corners. [Export and checks](../02%20Art/Draft%20Duels%20Launch%20Art.md#cobalt-king-experience-icon-2026-12-01)
+
+**Draft Duels Arena icons (2026-11-30).** All 22 PNGs and the three-background contact sheet are in `art-source/ui/arena-icons`. Uploaded under group `11116787`, recorded in `art-source/uploads.json`, and wired through `Config/ArenaIcons`. Checked in desktop and iPhone 13 Studio Play Solo. [Integration and checks](../02%20Art/Handoff%20-%20Arena%20Icons.md#roblox-integration-2026-11-30)
+
+**Draft Duels badges (2026-11-29).** Five 512 × 512 PNGs checked in a circular crop at 64 px. Awaiting artwork approval before Creator Hub creation. [Badge handoff and preview](../05%20Production/ChatGPT%20Handoff%20-%20Badges%202026-11-29.md#artwork-review-2026-11-29)
+
 **Practice lane (2026-11-29).** `ServerStorage.Maps.PracticeLane`, 16 plain parts cloned from the Arena (5-stud module, two greys, grid tile), 0 overlaps; `UI.Match.Lesson`; the Range's PRACTICE console (`LobbyV5.Range.LessonConsole`, a Loadout terminal clone). Built by `tools/studio/BuildPracticeLane.luau` / `BuildLessonUi.luau`; **the place must be saved**. [First Session](../01%20Design/First%20Session.md)
 
+**Draft Duels Roblox Firewall thumbnail (2026-11-29).** Text-free 1920 × 1080 PNG of the gold rival peeking over cover, with a red scope flare and laser and the first-person Riftforge rifle. Checked at 160 × 90 with the bottom 15% masked. [Export and prompt](../02%20Art/Draft%20Duels%20Launch%20Art.md#v17-roblox-firewall-thumbnail)
+
+**Draft Duels YouTube thumbnail (2026-11-29).** One text-free 1920 × 1080 PNG featuring the gold rival, Firewall, and first-person Riftforge sniper. Checked at 160 × 90 and reviewed for crop margins and logo space. [Export and generation prompts](../02%20Art/Draft%20Duels%20Launch%20Art.md#youtube-thumbnail)
 
 **Power Duels v14 Gold Flash thumbnail (2026-11-28).** The text-free 1920 × 1080 PNG passed full-size and 256 × 144 review. A single cyan loop and four-point flare frame the faceted Flash canister, with the pistol visible at the gold avatar’s torso. [Export and prompts](../02%20Art/Draft%20Duels%20Launch%20Art.md#v14-gold-flash-canister-export)
 

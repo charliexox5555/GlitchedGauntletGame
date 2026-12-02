@@ -89,7 +89,7 @@ The owner picks which fit: they are built for two sides, and here there are none
 | CanyonOutpost | 234 x 286 (play area about 142 x 195) | **in** (third pass; the tightest with Foundry) |
 | Foundry4 | 191 x 260 (play area about 152 x 194) | **in** (third pass) |
 | Wharf, Rooftops4 | 306 x 320, 306 x 352 | look at sightlines |
-| OldTown4 | 451 x 387 | 12+ players |
+| OldTown4 | about 200 x 220 playable; larger backdrop | **in** (Dec 1, 16 Arena spawns across streets, piazza and loggias) |
 | Metro4, Greenhouse4, Snowpeak4 | long and thin | doubtful |
 | Arena, Pier | about 100 x 150 | too small |
 

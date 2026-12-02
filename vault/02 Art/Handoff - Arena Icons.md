@@ -59,3 +59,11 @@ Make `Crown.png` first, show it at 1024 px and at 28 px on charcoal, and get the
 - Skull and Headshot: `Theme.ICON.Skull` (top bar, leaderboard `Row.Body.NameLine.Dead`) and `UI.Templates.KillFeed.Row.Strip.Head`. They change duels too: ask the owner first.
 - KillEmblem: `UI.Match.KillFeed.Canvas.KillPop.Group.Disc` Emblem / SplitA / SplitB (duels too).
 - Settings, Scoreboard, Health, Shield, Stopwatch: `MatchSettingsTopbar`, `Touch.Root.TopLeft`, `BottomHud`, `TopBar` / `ArenaTopBar` (duels too).
+
+## Roblox integration (2026-11-30)
+
+All 22 approved PNGs are uploaded under the Draft Duels group `11116787`. The [upload ledger](../../art-source/uploads.json) records each Decal and its image ID. [ArenaIcons](../../src/shared/Config/ArenaIcons.luau) uses the image IDs, and `ArenaArt` preloads the set when the client joins Arena. The [contact sheet](../../art-source/ui/arena-icons/Preview.png) shows the full set at 128, 48 and 28 px.
+
+The Arena client binds the art at runtime. The crown scales to fill its existing holders. The scoreboard and top-bar player cards display the skull when someone is down. Shared kill feed, combat HUD, touch scoreboard and toolbar art are selected for Arena by match ID. The Arena Leave and Settings buttons and the touch scoreboard use the shared click and shake feedback alongside their existing press scale.
+
+Verified in local Studio Play Solo in place `71551303511506`. All 22 images reported a successful preload. Desktop checks covered the HUD, a headshot feed row, the kill pop and its split images, and a complete match through the winner crown, rays and three badges. Controlled kill-feed events exercised Double, Triple, Rampage and Leader Down. The iPhone 13 landscape simulator showed the touch scoreboard and its downed rows, opened the board on hold and closed it on release. Settings opened and closed, and Leave returned to the lobby. Studio returned to Edit mode and the default viewport. The published experience remains on its previous version.
