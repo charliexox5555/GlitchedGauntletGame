@@ -341,6 +341,7 @@ local function newBot(team: number, options: BotOptions?): Bot
 		crouchUntil = 0,
 		moveDir = Vector3.zero,
 		steerInput = Vector3.zero,
+		crowd = Vector3.zero,
 		wantSprint = false,
 		wantCrouch = false,
 		lookAt = nil,
@@ -570,7 +571,7 @@ local function spawnBot(bot: Bot, at: CFrame)
 	bot.lastHealth = Health.get(humanoid)
 	bot.aimError, bot.recoil = Vector2.zero, Vector2.zero
 	bot.goal, bot.goalSince = "Roam", 0
-	bot.sightCursor, bot.steerInput = 0, Vector3.zero
+	bot.sightCursor, bot.steerInput, bot.crowd = 0, Vector3.zero, Vector3.zero
 	bot.moveDir = Vector3.zero
 	bot.lookAt = nil
 	bot.wantSprint, bot.wantCrouch = false, false

@@ -100,6 +100,7 @@ export type Bot = {
 	crouchUntil: number,
 	moveDir: Vector3, -- world, flat (what act steers)
 	steerInput: Vector3, -- smoothed intent, checked against the world before applying
+	crowd: Vector3, -- away from enemies closer than BotsConfig.ENEMY_GAP (Brain.think), applied over any route
 	wantSprint: boolean,
 	wantCrouch: boolean,
 	lookAt: Vector3?, -- where to face when not aiming at a target

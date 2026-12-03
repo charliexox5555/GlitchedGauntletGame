@@ -354,6 +354,28 @@ local function spacing(bot: Bot, allies: { Model }): Vector3
 	return push
 end
 
+-- Away from enemies inside ENEMY_GAP (stronger the closer), zero with a knife out.
+local function crowding(bot: Bot, enemies: { Model }, weapon: Types.WeaponConfig?): Vector3
+	local root = bot.root
+	if not root or (weapon and weapon.class == "Melee") then
+		return Vector3.zero
+	end
+	local gap = BotsConfig.ENEMY_GAP
+	local push = Vector3.zero
+	for _, enemy in enemies do
+		local other = enemy:FindFirstChild("HumanoidRootPart")
+		if other and other:IsA("BasePart") then
+			local away = (root.Position - other.Position) * Vector3.new(1, 0, 1)
+			local d = away.Magnitude
+			if d < gap then
+				local dir = if d > 0.1 then away.Unit else -root.CFrame.LookVector
+				push += dir * (1 - d / gap)
+			end
+		end
+	end
+	return if push.Magnitude > 1 then push.Unit else push
+end
+
 local function newStrafe(bot: Bot, now: number)
 	local pause = rng:NextNumber() < bot.profile.movement.strafePause
 	bot.strafeDir = if pause
@@ -614,6 +636,7 @@ function Brain.think(bot: Bot, world: World, now: number)
 	if best ~= "Rotate" and best ~= "Cover" and best ~= "Peek" then
 		bot.moveDir += spacing(bot, world.allies)
 	end
+	bot.crowd = crowding(bot, world.enemies, weapon)
 
 	manageGun(
 		bot,
@@ -769,6 +792,10 @@ function Brain.act(bot: Bot, dt: number, align: AlignOrientation?): boolean
 		elseif bot.goal == "Roam" or bot.goal == "Hunt" then
 			requested += bot.moveDir * (if followingPath then 0.1 else 0.22)
 		end
+	end
+	-- Personal space wins over any route (BotsConfig.ENEMY_GAP): no walking into the target.
+	if bot.crowd.Magnitude > 0 then
+		requested += bot.crowd * BotsConfig.ENEMY_GAP_PUSH
 	end
 	-- A scoped gun stands still for its shot (a moving sniper's cone is wide).
 	if bot.scopedSince and not bot.nav.goal then

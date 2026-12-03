@@ -487,6 +487,11 @@ return table.freeze({
 	CROUCH_CHANCE = 0.35,
 	SLIDE_RANGE = { 10, 26 }, -- studs to the target: slide in when sprinting into this
 	TEAM_SPACING = 8, -- studs between teammates (soft push apart)
+	-- Personal space from enemies (2026-12-03 playtest: bots walked chest-to-chest with their target, a bot tell): inside
+	-- `ENEMY_GAP` studs a bot steps back, at up to `ENEMY_GAP_PUSH` times its move over any route it follows. Not for a
+	-- bot with a knife out, and a shotgun's band (Shorty 3) still sits outside it.
+	ENEMY_GAP = 4.5,
+	ENEMY_GAP_PUSH = 1.4,
 
 	-- Navigation (PathfindingService).
 	OPENING_JITTER = 4, -- studs of offset sampled once for the whole opening

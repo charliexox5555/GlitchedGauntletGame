@@ -44,9 +44,16 @@ Bugs found and fixed: the first version never queued (the save had no side yet, 
 
 **The fantasy:** the strongest thing the game has is the *draft between rounds*: you get stronger every round in your own way. Right now a new player meets it as a reading screen before any fun. The fix is order: **fight first, then draft**, so the first card pick is a reward ("you lost the round, here's a comeback power") instead of homework.
 
+## First-match fixes (Dec 3, built after the owner's go)
+
+- **No pick screen in round 1 of someone's very first match, Frost already on.** `Config/Onboarding SCRIPT[1] = { roundsToWin = 4, rounds = { [1] = { select = "none", kit = { "Frost" } } } }` (the machinery from Nov 29: DraftService deals the kit, MatchService skips the screen with 1.5 s + the 2 s countdown). The first card pick now comes after round 1, as a win or comeback card. With the script on, ModHudController's unused-power pulse is on for that match too.
+- **"USE YOUR POWER · Press Q for Frost"** on the match band in a duel-side player's first duel only (`CUES.duel`, ArenaCueController's POWER cue; goes once Frost is used, or after 14 s on screen). The band stays under the duel's score bar: MatchHudController now lifts it to the top only in the practice lane.
+- **Bots keep personal space:** inside `BotsConfig.ENEMY_GAP` (4.5 studs) a bot steps back, at up to `ENEMY_GAP_PUSH` (1.4) times its move, over any route it follows (routes used to win: Hunt and long Engage paths ran them into their target). Not with a knife out.
+
+Studio, fresh save, duel side: **round 1 live at 10.5 s** (was 19.8 s), GET READY with Frost in the HUD, the cue under the score bar, the first pick after round 1 (ACE → Molly / Roller). Enemy pairs over 45 s of live play (this match plus the Studio arena's 10 bots): 3 of 38,804 samples under 3 studs, closest 2.0 studs. No before-measure was taken, so this shows the gap holds, not how much it changed.
+
 ## Next (ranked)
 
 1. Publish this, read `FirstDuel_v1` and D1 for 3–4 days against the Dec 1–2 arena cohorts.
-2. First match, round 1: no pick screen, Frost already on (scripted), so the player shoots within ~10 s of arriving.
-3. Bots: minimum engage distance, strafe and cover, so they stop hugging.
-4. After the first match: Play Again as the big button (one press to match 2).
+2. After the first match: Play Again as the big button (one press to match 2).
+3. Real-phone check of the duel-first path (touch: the cue says "Tap Frost").

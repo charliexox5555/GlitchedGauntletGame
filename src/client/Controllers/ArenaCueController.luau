@@ -1,6 +1,7 @@
 --!strict
 -- Somebody's first arena match (vault/01 Design/Arena Release Build.md §7): the practice's cues on the real fight, one at
--- a time in the match's own band: move, shoot, use your power, a power when you respawn. Each goes once it is done, or
+-- a time in the match's own band: move, shoot, use your power, a power when you respawn. In a duel-side player's first
+-- duel (2026-12-03) only "use your power". Each goes once it is done, or
 -- after a while, so none of them ever keeps anyone. Who went through the practice only gets the last one. Asks the
 -- server nothing and changes nothing but the band.
 
@@ -141,13 +142,18 @@ local RESPAWN: Cue = {
 	end,
 }
 
-local function due(): { Cue }
+local function due(arena: boolean): { Cue }
 	if number("Matches") > 0 then
 		return {}
 	end
-	return if StateValues.get(player, "OnbSide") == "straight"
-		then { MOVE, SHOOT, POWER, RESPAWN }
-		else { RESPAWN }
+	local side = StateValues.get(player, "OnbSide")
+	if not arena then
+		-- a duel-side player's first duel: Frost came already on, so only its key (Config/Onboarding CUES.duel)
+		return if side == "duel" and MatchState.get("Mode") == OnbConfig.BEGINNER_MODE
+			then { POWER }
+			else {}
+	end
+	return if side == "straight" then { MOVE, SHOOT, POWER, RESPAWN } else { RESPAWN }
 end
 
 -- In the fight, nothing over it.
@@ -160,7 +166,8 @@ local function clear(): boolean
 end
 
 function ArenaCueController.start()
-	if not CUES.on or not ArenaState.on() then
+	local arena = ArenaState.on()
+	if not (if arena then CUES.on else CUES.duel) then
 		return
 	end
 	while StateValues.get(player, "DataReady") ~= true do
@@ -169,7 +176,7 @@ function ArenaCueController.start()
 	while not clear() do
 		task.wait(0.2) -- (their side is in the save by then)
 	end
-	local list = due()
+	local list = due(arena)
 	for _, cue in list do
 		while not clear() or (cue.ready ~= nil and not cue.ready()) do
 			task.wait(0.2)

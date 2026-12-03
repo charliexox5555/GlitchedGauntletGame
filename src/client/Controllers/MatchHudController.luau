@@ -19,6 +19,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
 local MatchState = require(ReplicatedStorage.Shared.MatchState)
+local LessonConfig = require(ReplicatedStorage.Shared.Config.Lesson)
 local Teams = require(ReplicatedStorage.Shared.Mods.Teams)
 local TestMode = require(ReplicatedStorage.Shared.TestMode)
 local UiStyle = require(ReplicatedStorage.Shared.Config.UiStyle) -- FLAGS only (Roblox UI placement)
@@ -216,7 +217,8 @@ end
 
 local function refresh(ui: Ui)
 	local cue = lessonTitle
-	place(ui, cue ~= nil and not ArenaState.on()) -- (the arena's bar is up there)
+	-- only the practice lane has no score bar up there (a duel's and the arena's bar are)
+	place(ui, cue ~= nil and not ArenaState.on() and MatchState.get("Mode") == LessonConfig.MODE)
 	if cue then
 		show(ui, "", cue, lessonSub, lessonTone)
 		return

@@ -34,6 +34,9 @@ return table.freeze({
 	-- is instructed).
 	CUES = table.freeze({
 		on = false,
+		-- A duel-side player's first duel (2026-12-03): only USE YOUR POWER, because Frost comes already on in round 1
+		-- (SCRIPT below) and nothing else has shown them the key.
+		duel = true,
 		moveStuds = 8,
 		longest = 14, -- seconds one stays up, whatever happens
 		beat = 0.8, -- between two
@@ -127,9 +130,18 @@ return table.freeze({
 	--   select = "none": no pick screen; the round starts with `kit` already on (just the 3-2-1).
 	--   offer = { ids }: only these new powers; "glitch": only the Glitched card (on the first level-1 power).
 	--   Rounds not listed deal the normal power cards (still focused: no empty columns).
-	-- Empty since 2026-11-29 (owner: "Beginner 2v2 is just like a regular game"): the practice lane teaches the
-	-- powers now, and every match deals the normal cards. The practice lane has its own script (LessonService).
-	SCRIPT = table.freeze({}) :: { Script },
+	-- Empty from 2026-11-29 (owner: "Beginner 2v2 is just like a regular game") while the practice lane taught the
+	-- powers. Since 2026-12-03 (duels first, no lane): someone's very first match starts fighting at once, Frost
+	-- already on and no pick screen in round 1, so the first card pick comes after a fight (as a reward, not homework).
+	-- Every later round deals the normal cards. The practice lane has its own script (LessonService).
+	SCRIPT = table.freeze({
+		table.freeze({
+			roundsToWin = 4,
+			rounds = table.freeze({
+				[1] = table.freeze({ select = "none", kit = { "Frost" } }),
+			}),
+		}),
+	}) :: { Script },
 	-- A `select = "none"` round: seconds before its 3-2-1 (time for everyone to spawn behind the barrier).
 	HIDDEN_SELECT_TIME = 1.5,
 
