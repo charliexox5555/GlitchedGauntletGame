@@ -38,6 +38,7 @@ One line per project note: path (relative to `vault/`) and what it answers. Sear
 - `05 Production/Arena Stats.md` (7): every arena funnel and Explore event, what it means, which view answers which question, when the A/B is read
 - [Arena launch readout, Dec 1](05%20Production/Arena-Launch-Readout-2026-12-01.md) (34.690 KB): launch cohorts, FFA and TDM funnels, V1642 errors and performance, acquisition, monetization and priorities
 - [Second analyst review, Dec 2](05%20Production/Second%20Analyst%20Review%202026-12-02.md) (19.180 KB): refreshed A/B with playtime and per-device splits, practice loss by step, Arena rollover, V1642 errors, Robux offer reach, three ranked tests, map protocol, ship/test/wait
+- [Analytics review, Dec 3](05%20Production/Analytics%20Review%202026-12-03.md) (7 KB): Home Recs vs ads, D1 benchmarks, A/B by cohort (practice2/straight2), Onboarding_v4 measuring error and retirement, real loss points, errors, keep-or-move verdict with a kill line
 - [Release, Dec 2](05%20Production/Release%202026-12-02.md) (5.152 KB): what ships, checks, code review fixes, owner publish steps and what not to change
 - [Claude map briefs](05%20Production/Claude%20Handoff%20-%20Arena%20Maps%202026-12-01.md) (8.264 KB): Old Town follow-up plus full After Hours and Breakwater Blender and Studio briefs
 - [Claude analytics review prompt](05%20Production/Claude%20Handoff%20-%20Draft%20Duels%20Analytics%202026-12-01.md) (8.931 KB): December 1 baseline, local fixes and independent follow-up checks

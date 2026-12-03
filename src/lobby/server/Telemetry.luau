@@ -182,6 +182,9 @@ local function emit(player: Player, fn: () -> ())
 end
 
 -- Creator Hub accepts ten named funnels. Keep the arena launch and active duel paths in those slots.
+-- Onboarding_v4 is retired (2026-12-03): it describes the Nov 29 duel-first session, so since the arena-first
+-- session its "Ready to fire" step counts every straight-in player as lost and "First move in lobby" every
+-- practice player walked into the arena. Its steps still go out as `FirstSessionStep` events.
 local FUNNELS: { [string]: boolean } = table.freeze({
 	Arena_v1 = true,
 	FirstArena_v2 = true,
@@ -189,7 +192,6 @@ local FUNNELS: { [string]: boolean } = table.freeze({
 	OnboardingStraight_v1 = true,
 	ArenaMatch_v1 = true,
 	TeamMatch_v1 = true,
-	Onboarding_v4 = true,
 	Matchmaking = true,
 	Match = true,
 	MapFlow = true,

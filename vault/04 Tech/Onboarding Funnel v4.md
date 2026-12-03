@@ -1,5 +1,7 @@
 # Onboarding Funnel v4
 
+> **Retired 2026-12-03.** It describes the Nov 29 duel-first session. Since the arena-first session, "Ready to fire" counts straight-in players as lost and "First move in lobby" counts practice players walked into the Arena. Use `FirstArena_v2`, `OnboardingPractice_v1` and `OnboardingStraight_v1`. The steps still log as `FirstSessionStep` events. [Why](../05%20Production/Analytics%20Review%202026-12-03.md#onboarding_v4-is-measuring-a-flow-that-no-longer-exists)
+
 The [First Session](../01%20Design/First%20Session.md) flow as a funnel (2026-11-29, **not live**). [v3](Onboarding%20Funnel%20v3.md) keeps sending beside it so the two can be compared; v3's round steps no longer have a hidden round 1.
 
 - **Code:** `LobbyServer/Telemetry` `firstSession(player, id, label?, matches?)`. Funnel name `Onboarding_v4`, one session per player (UserId). Cohort: a brand-new save (`onb.analytics`) with fewer than 3 matches at load, as v3.
