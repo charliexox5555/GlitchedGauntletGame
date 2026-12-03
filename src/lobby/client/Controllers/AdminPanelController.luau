@@ -1802,10 +1802,22 @@ function AdminPanelController.start()
 	onbLayout.Parent = onbRow
 	button({
 		parent = onbRow,
+		text = "DUEL FIRST",
+		bg = C.mint,
+		fg = C.darkText,
+		size = UDim2.new(0.24, -6, 1, 0),
+		textSize = 11,
+		font = FONT_HEAVY,
+		onClick = function()
+			adminRequest:FireServer("startOnboarding", localPlayer.UserId, { side = "duel" })
+		end,
+	})
+	button({
+		parent = onbRow,
 		text = "ONBOARDING 1",
 		bg = C.mint,
 		fg = C.darkText,
-		size = UDim2.new(0.34, -6, 1, 0),
+		size = UDim2.new(0.24, -6, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
@@ -1817,7 +1829,7 @@ function AdminPanelController.start()
 		text = "ONBOARDING 2",
 		bg = C.mint,
 		fg = C.darkText,
-		size = UDim2.new(0.36, -6, 1, 0),
+		size = UDim2.new(0.24, -6, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()
@@ -1830,7 +1842,7 @@ function AdminPanelController.start()
 		bg = C.surface,
 		fg = C.mint,
 		border = C.mint,
-		size = UDim2.new(0.3, -4, 1, 0),
+		size = UDim2.new(0.28, -4, 1, 0),
 		textSize = 11,
 		font = FONT_HEAVY,
 		onClick = function()

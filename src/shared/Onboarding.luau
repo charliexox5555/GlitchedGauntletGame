@@ -24,7 +24,8 @@ export type Onb = {
 	-- the first-join practice lane (Config/Lesson): "new" = a brand-new save that hasn't been through it, "done",
 	-- "skip"; nil = a save from before it existed (never sent there on its own)
 	lesson: string?,
-	-- which way a new player went first (Config SIDES): "practice" or "straight"; nil = a save from before 2026-11-30, or
+	-- which way a new player went first (Config SIDES): "duel" (since 2026-12-03), "practice" or "straight"; nil = a save
+	-- from before 2026-11-30, or
 	-- the test off. `sideAt` is when (os.time), `visits` how many times they have come in the first week.
 	bonus: boolean?, -- the welcome bonus was decided (paid, or not due)
 	side: string?,
@@ -32,7 +33,7 @@ export type Onb = {
 	visits: number?,
 }
 
-local SIDES: { [string]: boolean } = { practice = true, straight = true }
+local SIDES: { [string]: boolean } = { duel = true, practice = true, straight = true }
 local LESSONS: { [string]: boolean } = { new = true, done = true, skip = true }
 
 local Onboarding = {}
@@ -104,7 +105,11 @@ function Onboarding.sideFor(userId: number): string?
 		return nil
 	end
 	local roll = ((userId % 9973) * 7919 + 4253) % 10007 / 10007
-	return if roll < S.practice then "practice" else "straight"
+	local duel = S.duel or 0
+	if roll < duel then
+		return "duel"
+	end
+	return if roll < duel + S.practice then "practice" else "straight"
 end
 
 -- Whether this player is guided in the lobby (callouts, spotlights, the goal). The straight side never is.
@@ -153,7 +158,10 @@ end
 
 -- A new player with no match yet whose next step is the arena: straight in, or the practice behind them.
 function Onboarding.firstArenaDue(o: Onb, matches: number): boolean
-	return matches == 0 and o.side ~= nil and (o.side == "straight" or o.lesson ~= "new")
+	return matches == 0
+		and o.side ~= nil
+		and o.side ~= "duel"
+		and (o.side == "straight" or o.lesson ~= "new")
 end
 
 -- PLAY skips the menu and queues Beginner 2v2.

@@ -192,6 +192,7 @@ local FUNNELS: { [string]: boolean } = table.freeze({
 	OnboardingStraight_v1 = true,
 	ArenaMatch_v1 = true,
 	TeamMatch_v1 = true,
+	FirstDuel_v1 = true,
 	Matchmaking = true,
 	Match = true,
 	MapFlow = true,
@@ -337,7 +338,7 @@ end
 -- A step or branch of a new player's first session. `id` is a funnel step (above), or a branch that is only an event
 -- ("cancelled", "failed", "keep", "skip"). `matches`: a fresher saved-match count than the published one.
 function Telemetry.firstSession(player: Player, id: string, label: string?, matches: number?)
-	Telemetry.practice(player, id)
+	Telemetry.practice(player, id, matches)
 	local state = cohortV4[player]
 	if not state then
 		if not decidedV3[player] and player.Parent == Players then
@@ -561,7 +562,7 @@ addFunnel(
 )
 -- The shared A/B funnel contains the match milestones in order. Combat and optional votes
 -- still have their own events so Roblox's skipped-step handling cannot inflate those counts.
-addFunnel("FirstArena_v2", "any", {
+addFunnel("FirstArena_v2", "arena", {
 	{ "side", "Put on a side" },
 	{ "in", "In the arena" },
 	{ "pick", "First pick" },
@@ -591,6 +592,22 @@ addFunnel(
 		{ "offered", "Sent to the arena" },
 	}, FIGHT)
 )
+-- The duel side (since 2026-12-03): queued for Beginner 2v2 on arrival. The match steps come from the reserved server
+-- that hosts it (FirstSessionService labels the side there). Fed from Telemetry.firstSession (DUEL below).
+addFunnel("FirstDuel_v1", "duel", {
+	{ "side", "Put on a side" },
+	{ "d_play", "Search started" },
+	{ "d_found", "Match found" },
+	{ "d_arrived", "Match server reached" },
+	{ "d_live", "R1 live" },
+	{ "d_r1", "R1 done" },
+	{ "d_r2", "R2 done" },
+	{ "d_r3", "R3 done" },
+	{ "d_saved", "First match saved" },
+	{ "d_live2", "Second match live" },
+	{ "d_saved2", "Second match saved" },
+	{ "d_live3", "Third match live" },
+})
 local arenaSent: { [Player]: { [string]: number } } = {} -- funnel -> the furthest step sent
 local firstArenaVisit: { [Player]: boolean } = {}
 
@@ -624,7 +641,11 @@ function Telemetry.arena(player: Player, id: string, label: string?)
 		if
 			step
 			and step > (sent[f.name] or 0)
-			and (f.side == nil or (f.side == "any" and side ~= nil) or f.side == side)
+			and (
+				f.side == nil
+				or (f.side == "arena" and (side == "practice" or side == "straight"))
+				or f.side == side
+			)
 		then
 			sent[f.name] = step
 			local title = f.steps[step].title
@@ -645,10 +666,35 @@ local PRACTICE: { [string]: string } = {
 	power = "power",
 	lesson = "lesson",
 }
-function Telemetry.practice(player: Player, id: string)
+-- The first session's steps (Telemetry.firstSession) under FirstDuel_v1's names, for the duel side.
+local DUEL: { [string]: string } = {
+	play = "d_play",
+	found = "d_found",
+	arrived = "d_arrived",
+	live = "d_live",
+	r1done = "d_r1",
+	r2done = "d_r2",
+	r3done = "d_r3",
+	saved = "d_saved",
+	live2 = "d_live2",
+	saved2 = "d_saved2",
+	live3 = "d_live3",
+}
+
+function Telemetry.practice(player: Player, id: string, matches: number?)
 	local step = PRACTICE[id]
 	if step then
 		Telemetry.arena(player, step)
+	end
+	local duel = DUEL[id]
+	if duel and sides[player] == "duel" then
+		-- the same saved-match window as Onboarding_v4's step (MatchService sends live, live2 and live3 together)
+		local def = stepsV4[indexV4[id]]
+		local published = StateValues.get(player, "Matches")
+		local m = math.max(if typeof(published) == "number" then published else 0, matches or 0)
+		if def and m >= def.min and m <= def.max then
+			Telemetry.arena(player, duel)
+		end
 	end
 end
 

@@ -697,7 +697,7 @@ local function replayOnboarding(
 	local side = payload.side
 	if restarting then
 		if not Onboarding.isSide(side) then
-			return false, "Choose onboarding 1 or 2"
+			return false, "Choose duel first, onboarding 1 or 2"
 		end
 		if not Release.ARENA_OPEN or not ServerRole.isPublicLobby() then
 			return false, "Start onboarding from the public lobby"
@@ -743,8 +743,9 @@ local function replayOnboarding(
 		Telemetry.resetArenaPreview(player, side :: string)
 		FirstSessionService.reset(player)
 		return true,
-			if side == "practice"
-				then "Onboarding 1 · Practice → Arena"
+			if side == "duel"
+				then "Duel first · Beginner 2v2 search"
+				elseif side == "practice" then "Onboarding 1 · Practice → Arena"
 				else "Onboarding 2 · Straight into Arena"
 	end
 	OnboardingBackup.clear(player.UserId)

@@ -831,6 +831,25 @@ local function onPlayerAdded(player: Player)
 	task.defer(requeueFromMatch, player)
 end
 
+-- The server's own search for a player (FirstSessionService: a new save on the duel side is queued for Beginner 2v2
+-- on arrival). The same checks as the PLAY button; false when the mode is off or they can't search now.
+function QueueService.joinFor(player: Player, mode: string): boolean
+	local info = Config.MODE_BY_ID[mode]
+	local state = states[player]
+	if
+		not info
+		or not info.enabled
+		or not state
+		or state.status ~= "idle"
+		or not canPlay(player)
+	then
+		return false
+	end
+	join(player, info)
+	local now = states[player]
+	return now ~= nil and now.status ~= "idle"
+end
+
 function QueueService.resetOnboarding(player: Player)
 	player:SetAttribute("OnbNextMatch", nil)
 	local state = states[player]

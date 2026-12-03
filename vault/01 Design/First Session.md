@@ -1,5 +1,7 @@
 # First Session
 
+> **2026-12-03 (owner): duels first again.** A new save goes straight into the Beginner 2v2 search on arrival: no practice lane, no arena first, no PLAY press needed (PLAY still queues Beginner with one press if the search was cancelled). [Duel First](../05%20Production/Playtests/2026-12-03%20Duel%20First.md)
+
 What a brand-new player meets, in order (owner's approved direction 2026-11-29: [Claude Handoff](../05%20Production/Claude%20Handoff%20-%20First%20Session%20and%20Beginner%20Duels%202026-11-29.md)). Replaces the auto-queue, the bot-only first match, the hidden round 1 and NEXT MATCH of [First Ten Minutes](First%20Ten%20Minutes.md) §13. Built 2026-11-29, published 2026-11-30. Tests: [First Session playtest](../05%20Production/Playtests/2026-11-29%20First%20Session.md).
 
 Join → practice lane → lobby, PLAY → Beginner 2v2 (real people first) → results, CONTINUE → lobby, first gun → full mode menu.

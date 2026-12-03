@@ -12,7 +12,8 @@ Field 1 is the event detail. Older map and match events use their existing field
 | Funnel | One session is | Steps |
 |---|---|---|
 | `Arena_v1` | a player, their first time | joined the server, put on a side, arena offered, in the arena, first pick, first fight, first kill, first death, respawned, first match end, voted, second match, third match |
-| `FirstArena_v2` | a new save on either side | assigned, entered, picked, fought, finished a qualifying match, started a second match, started a third match. **Compare the sides here** with Custom Field 3. |
+| `FirstArena_v2` | a new save on the practice or straight side (not duel, since 2026-12-03) | assigned, entered, picked, fought, finished a qualifying match, started a second match, started a third match. **Compare the sides here** with Custom Field 3. |
+| `FirstDuel_v1` | a new save on the duel side (2026-12-03) | put on a side, search started, match found, match server reached, R1 live, R1/R2/R3 done, first match saved, second match live and saved, third match live. Steps on the reserved server carry Field 3 since FirstSessionService labels the side there. |
 | `OnboardingPractice_v1`, `OnboardingStraight_v1` | a new save of that side | that path's own steps, then the same |
 | `ArenaMatch_v1`, `TeamMatch_v1` | one match of one player | in, 1 minute of live play, 3 minutes of live play, end, voted, next match |
 | `Onboarding_v4` | a new save | existing first-session path (a first arena match saved uses label `arena`) |

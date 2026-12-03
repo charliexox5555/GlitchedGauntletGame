@@ -25,6 +25,7 @@ local ArenaDoorService = require(script.Parent.ArenaDoorService)
 local ArenaVoteService = require(script.Parent.ArenaVoteService)
 local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local QueueService = require(script.Parent.QueueService)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 
 local FirstSessionService = {}
@@ -235,21 +236,61 @@ local function putOnSide(player: Player, data: PlayerData.Data): string?
 	return side
 end
 
--- The save is here: a brand-new player goes into the lane, or straight into the arena.
+-- A new save on the duel side goes straight into the Beginner 2v2 search (owner 2026-12-03: duels are the main mode;
+-- bots fill after Lobby Config's `fillAfter`). If the search can't start (a party, a mode switched off), PLAY in the
+-- lobby does the same with one press (Config/Onboarding PLAY_SHORTCUT_BELOW).
+-- The save can load before the body stands in the lobby, so this waits for the lobby (up to `FIRST_DUEL_WAIT` s).
+local FIRST_DUEL_WAIT = 20
+local function toFirstDuel(player: Player)
+	local startedWith = generation[player]
+	task.spawn(function()
+		local last = os.clock() + FIRST_DUEL_WAIT
+		while PlayZone.get(player) ~= "Lobby" and os.clock() < last and player.Parent == Players do
+			task.wait(0.25)
+		end
+		if
+			player.Parent ~= Players
+			or generation[player] ~= startedWith
+			or PlayZone.get(player) ~= "Lobby"
+		then
+			return
+		end
+		local status = StateValues.get(player, "QueueStatus")
+		if status ~= nil and status ~= "idle" then
+			return -- already searching or on the way (Play Again)
+		end
+		if not QueueService.joinFor(player, OnbConfig.BEGINNER_MODE) then
+			warn(`[FirstSession] first duel search for {player.UserId} didn't start; PLAY is there`)
+		end
+	end)
+end
+
+-- The save is here: a brand-new player goes into their first duel's search, the lane, or straight into the arena.
 local function consider(player: Player)
 	local data = PlayerDataService.get(player)
 	if not data or tried[player] then
 		return
 	end
 	tried[player] = true -- decided once, when the save first loads
-	if not ServerRole.isLobby() or ServerRole.isHosted() then
+	if not ServerRole.isLobby() then
+		return
+	end
+	if ServerRole.isHosted() then
+		-- a reserved server hosting a queued match: label the side for the match's own steps, nothing else
+		Telemetry.setSide(player, data.onb.side, data.onb.sideAt)
 		return
 	end
 	local side = putOnSide(player, data)
+	if side == "duel" and data.prog.matches == 0 then -- (the save gets its side in the background: use `side`)
+		toFirstDuel(player)
+		return
+	end
 	if PlayZone.get(player) ~= "Lobby" then
 		return
 	end
-	local lane = side ~= "straight" and Onboarding.lessonDue(data.onb, data.prog.matches)
+	local lane = side ~= "straight"
+		and side ~= "duel"
+		and Onboarding.lessonDue(data.onb, data.prog.matches)
 	local arenaOpen = Release.ARENA_OPEN and ServerRole.isPublicLobby()
 	local arena = arenaOpen
 		and not lane
@@ -305,7 +346,7 @@ function FirstSessionService.reset(player: Player)
 end
 
 function FirstSessionService.start()
-	if not ServerRole.isLobby() or ServerRole.isHosted() then
+	if not ServerRole.isLobby() then
 		return
 	end
 	PlayerDataService.changed:Connect(consider)
@@ -317,6 +358,9 @@ function FirstSessionService.start()
 		generation[player] = nil
 		lastReplay[player] = nil
 	end)
+	if ServerRole.isHosted() then
+		return -- (only the side's label above; no lane or entries here)
+	end
 	CollectionService:GetInstanceAddedSignal(ENTRY_TAG):Connect(hookEntry)
 	CollectionService:GetInstanceRemovedSignal(ENTRY_TAG):Connect(function(part)
 		local c = entries[part]

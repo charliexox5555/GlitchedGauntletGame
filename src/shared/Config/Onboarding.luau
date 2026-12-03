@@ -22,7 +22,10 @@ return table.freeze({
 	-- New players, two ways (owner 2026-11-30, vault/01 Design/Arena Release Build.md §7): half get the practice lane and
 	-- then the arena, half go straight into the arena with its cues on the real fight. By UserId, kept in the save
 	-- (Shared/Onboarding.sideFor); only brand-new saves. on = false: everybody gets the practice first.
-	SIDES = table.freeze({ on = true, practice = 0.5 }),
+	-- Since 2026-12-03 (owner: duels are the main mode, vault/05 Production/Analytics Review 2026-12-03.md) a brand-new
+	-- save goes on the "duel" side: straight into the Beginner 2v2 queue as soon as its save loads, no lane, no arena
+	-- first. The shares are of all new saves, in this order: duel, then practice, the rest straight.
+	SIDES = table.freeze({ on = true, duel = 1, practice = 0 }),
 	-- Analytics only: a save put on its side at or after `from` (os.time) reports Field 3 as the side plus `suffix`
 	-- ("practice2" / "straight2"), so the December 2 release's new players read apart from the Dec 1 cohort.
 	-- Game logic keeps the plain side. 1796192949 = 2026-12-02 06:29 UTC.
@@ -46,8 +49,9 @@ return table.freeze({
 	-- PLAY goes straight into the Beginner queue (no menu) while matches played is below this: the first match only.
 	-- The player presses it themselves (owner 2026-11-29: no auto-queue on arrival, so they learn where PLAY is);
 	-- from the second match on it opens the full mode menu. Was 2 (2026-11-28).
-	-- 0 since 2026-11-30: the arena is first; Beginner 2v2 left the first session and is in the menu.
-	PLAY_SHORTCUT_BELOW = 0,
+	-- 0 from 2026-11-30 to 2026-12-03 (the arena was first). 1 again since 2026-12-03: duels first, and a new player who
+	-- cancelled their first search gets it back with one press.
+	PLAY_SHORTCUT_BELOW = 1,
 
 	-- HUD unlocks by matches played. Items not listed are always shown (Locker =
 	-- "Weapons", Settings, PLAY). Each unlock gets one NEW pop (bit in `seen`).
@@ -88,8 +92,8 @@ return table.freeze({
 	-- The bouncing "Join the queue to start playing!" bubble over PLAY: shown while
 	-- idle in the lobby with fewer matches played than this (RIVALS: ≤ 3 duels).
 	BUBBLE_BELOW = 4,
-	BUBBLE_TEXT = "Join the arena!",
-	BUBBLE_TEXT_FIRST = "Join the arena!", -- before the first match: the one thing to do
+	BUBBLE_TEXT = "Play a duel!",
+	BUBBLE_TEXT_FIRST = "Play your first duel!", -- before the first match: the one thing to do
 	PLAY_SUB_NEW = "BEGINNER 2V2", -- PLAY's sub-line while it goes straight to Beginner
 
 	-- Favorite prompts (AvatarEditorService:PromptSetFavorite): at most this many asks
