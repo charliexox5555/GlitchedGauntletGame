@@ -209,7 +209,8 @@ end
 
 -- VFX ------------------------------------------------------------------------------
 
--- Automatic quality (below): 0 as set, 1 + OPTIMIZED LIGHTING, 2 + OPTIMIZED VFX, on this device until it leaves.
+-- Automatic quality (below): 0 as set, 1 + OPTIMIZED LIGHTING, 2 + OPTIMIZED VFX, 3 + OPTIMIZED TEXTURES and near
+-- signs only (Config LOW_GUI_DISTANCE), on this device until it leaves.
 local autoLevel = 0
 
 function SettingsApply.lowVfx(): boolean
@@ -526,6 +527,52 @@ local function setLowTex(want: boolean)
 	end
 end
 
+-- WORLD SIGNS (automatic quality's third step) -------------------------------------------
+
+local guiCapped = false
+local guiSaved: { [SurfaceGui]: number } = setmetatable({}, { __mode = "k" }) :: any
+local guiConn: RBXScriptConnection? = nil
+
+local function capGui(d: Instance)
+	if d:IsA("SurfaceGui") and guiSaved[d] == nil then
+		local cap = Config.LOW_GUI_DISTANCE
+		if d.MaxDistance <= 0 or d.MaxDistance > cap then
+			guiSaved[d] = d.MaxDistance
+			d.MaxDistance = cap
+		end
+	end
+end
+
+local function setGuiCap(want: boolean)
+	if want == guiCapped then
+		return
+	end
+	guiCapped = want
+	if want then
+		guiConn = Workspace.DescendantAdded:Connect(capGui)
+		task.spawn(function()
+			for i, d in Workspace:GetDescendants() do
+				if not guiCapped then
+					return
+				end
+				capGui(d)
+				if i % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+	else
+		if guiConn then
+			guiConn:Disconnect()
+			guiConn = nil
+		end
+		for gui, was in guiSaved do
+			gui.MaxDistance = was
+		end
+		table.clear(guiSaved)
+	end
+end
+
 -- HUD ------------------------------------------------------------------------------
 
 type HiddenGui = { wanted: boolean, conn: RBXScriptConnection }
@@ -640,7 +687,8 @@ end
 local function applyAll()
 	movesAreRebound = movesRebound()
 	setLowLight(autoLevel >= 1 or on("optimizedLighting"))
-	setLowTex(on("optimizedTextures"))
+	setLowTex(autoLevel >= 3 or on("optimizedTextures"))
+	setGuiCap(autoLevel >= 3)
 	applyGuis()
 	applyAudio()
 	InputMode.setForced(SettingsApply.get("forceControls"))
@@ -695,8 +743,10 @@ local function governor()
 		strikes = 0
 		autoLevel += 1
 		HealthLog.stage("auto quality", player, string.format("%d (%.0f fps)", autoLevel, fps))
+		-- one fixed line per step: the Error Report groups by text, so it counts the devices that reach each
+		warn(`[Perf] C auto quality {autoLevel}`)
 		applyAll()
-		if autoLevel >= 2 and connection then
+		if autoLevel >= A.levels and connection then
 			connection:Disconnect()
 		end
 	end)

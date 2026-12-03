@@ -52,6 +52,20 @@ Bugs found and fixed: the first version never queued (the save had no side yet, 
 
 Studio, fresh save, duel side: **round 1 live at 10.5 s** (was 19.8 s), GET READY with Frost in the HUD, the cue under the score bar, the first pick after round 1 (ACE → Molly / Roller). Enemy pairs over 45 s of live play (this match plus the Studio arena's 10 bots): 3 of 38,804 samples under 3 studs, closest 2.0 studs. No before-measure was taken, so this shows the gap holds, not how much it changed.
 
+## Phone frame rate and the page (Dec 3, evening)
+
+**Live:** phones (~55% of players) run at a median 25–35 fps (P50 by day: Nov 29 30, Dec 1 25, Dec 2 35); PC 63, console 45–52. Phone CPU per frame (dashboard): scripts 1.2–6.6 ms, networking 3–6.7 ms, physics 1.5–4.2 ms, animation 0.8–3.7 ms. That is 10–18 ms of a 28–40 ms frame, so rendering is the rest.
+
+**Studio scene counts:** lobby workspace 17,906 instances: 8,196 parts, 284 lights (42 with shadows: Duels 26, Hub 13), 1,481 Textures (1,368 in the Range yard, 4,160 studs from the hub, so streamed out there), 195 SurfaceGuis (178 with no MaxDistance), 46 humanoids. Streaming: target 512, `StreamOutBehavior = Opportunistic`, match slots 1,773+ studs from the hub, so the lobby isn't drawn in a match. Heaviest map: OldTown4 (6,714 parts, 2,451 meshes). Studio can't measure a phone's GPU or the network (client and server share a process), so no device capture was possible.
+
+**Shipped:** the automatic quality governor (`Shared/SettingsApply`) gets a third step: under 40 fps after OPTIMIZED LIGHTING and OPTIMIZED VFX, it also turns on OPTIMIZED TEXTURES (custom materials off) and draws no world SurfaceGui past `LOW_GUI_DISTANCE` (80 studs). Each step logs one fixed warning, `[Perf] C auto quality 1/2/3`, so the Error Report counts how many devices reach each step.
+
+**Next for frame rate (needs the owner's phone):** in a live Arena match on the phone, type `/console` in chat, open **ScriptProfiler** (Client) and record 10 s, then **MicroProfiler** if available; screenshot the top entries. That tells scripts vs rendering vs network apart, which Studio can't.
+
+**Thumbnails (live, Dec 3):** four images: blue vs yellow with an updraft swirl, a grinning avatar with a purple-glow sniper, a snowy sniper behind cover, a yellow figure with a big sniper. Three of four are snipers. The first item on the page is a gameplay video whose first frame is a "GET READY 1" countdown at a container wall. The v20 set (firewall, updraft tornado, shock dart) shows powers, which is the right direction.
+
+**Owner's questions:** see the chat answer of Dec 3 (name: keep for now; thumbnails: show the power a new player gets first, with the gun they hold).
+
 ## Next (ranked)
 
 1. Publish this, read `FirstDuel_v1` and D1 for 3–4 days against the Dec 1–2 arena cohorts.

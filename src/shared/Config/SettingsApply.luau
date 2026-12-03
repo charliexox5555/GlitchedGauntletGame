@@ -64,7 +64,12 @@ SettingsApply.COMBAT_GROUP = "Combat"
 SettingsApply.VFX_EMIT_SCALE = 0.4
 -- Automatic quality: `strikes` windows of `window` s in a row under `low` fps take one step; the first `grace` s after
 -- a join, a zone change or a return to the window don't count.
-SettingsApply.AUTO = { window = 3, low = 40, strikes = 2, grace = 6 }
+-- `levels`: how many steps there are (2026-12-03: a third, live phones sat at a median 25-35 fps after the first two).
+-- Each step reached logs one fixed warning ("[Perf] C auto quality N"), so the Error Report counts the devices.
+SettingsApply.AUTO = { window = 3, low = 40, strikes = 2, grace = 6, levels = 3 }
+-- The third step: OPTIMIZED TEXTURES (custom materials off) and no SurfaceGui in the world drawn past this many studs
+-- (signs, screens, lockers: 178 of the lobby's 195 had no limit).
+SettingsApply.LOW_GUI_DISTANCE = 80
 -- Optimized lighting: post effects switched off on this client (Bloom and
 -- ColorCorrection stay: they set the look and cost little).
 SettingsApply.LOW_LIGHT_FX = {
