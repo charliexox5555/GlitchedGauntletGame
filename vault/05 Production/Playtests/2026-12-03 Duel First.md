@@ -66,6 +66,14 @@ Studio, fresh save, duel side: **round 1 live at 10.5 s** (was 19.8 s), GET READ
 
 **Owner's questions:** see the chat answer of Dec 3 (name: keep for now; thumbnails: show the power a new player gets first, with the gun they hold).
 
+## Live check after the publish (Dec 3, 3:41 PM publish, read ~5 PM)
+
+`FirstDuel_v1`, 174 new players: search 100% → round 1 live 96% → first match saved **67%** → second match **44%** → third **26%** (Arena-first was ~16% / 8–12% / 2–4%). Duel `Match` funnel: 240 matches, R1 live 99%, saved 72.5%. Matchmaking: 266 searches, 97% found.
+
+**Problem found:** 20 players were spread over 23 servers. Every queued match, even one human with bots, reserved its own server, and players stay in that server's lobby after the match: alone, no Arena portal. **Fix (code):** a match whose real players are all on this public lobby server is now played on this server (`QueueService` → `MatchHost.hostHere`, Lobby Config `localMatchMax = 4` per server); matches with players from other servers still reserve a server. Studio switch `HostHereTest` forces the live path. Tested in Studio: matched → "here: plays here" → round 1 at 10.8 s → match end → back in the public lobby.
+
+**Auto quality counter:** `[Perf] C auto quality 1/2/3` = 284 / 261 / 249 since the publish, so most devices step all the way down. Likely 30-fps-capped phones always under the 40 fps line; tune the threshold after reading by device.
+
 ## Next (ranked)
 
 1. Publish this, read `FirstDuel_v1` and D1 for 3–4 days against the Dec 1–2 arena cohorts.

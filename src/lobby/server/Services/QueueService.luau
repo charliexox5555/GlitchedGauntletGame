@@ -35,6 +35,7 @@ local ArenaConfig = require(ReplicatedStorage.Shared.Config.Arena)
 local OnboardingConfig = require(ReplicatedStorage.Shared.Config.Onboarding)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local PlayZone = require(ReplicatedStorage.Shared.PlayZone)
+local ServerRole = require(ReplicatedStorage.Shared.ServerRole)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 
 type Status = "idle" | "searching" | "found" | "teleporting"
@@ -199,6 +200,8 @@ end
 
 -- Studio has no teleports: a matched group plays in this Studio server, as a stand-in for its reserved server (the
 -- same plan, seats and bots). Players of another Studio server can't join it.
+-- The match is played on this server (Studio always; live when every real player in it is here: Config
+-- localMatchMax). `live`: MatchHost.hostHere, else Studio's studioArrive.
 local function studioMatch(
 	host: any,
 	info: Config.ModeInfo,
@@ -206,7 +209,8 @@ local function studioMatch(
 	teams: { { number } },
 	matchId: string,
 	startsAt: number,
-	noRematch: boolean?
+	noRematch: boolean?,
+	live: boolean?
 )
 	task.wait(math.max(startsAt - os.clock(), 0))
 	local here: { Player } = {}
@@ -223,7 +227,7 @@ local function studioMatch(
 	end
 	task.wait(0.8) -- the MATCH FOUND overlay closes first: the lobby screens it is hidden with come back as they were
 	print(
-		`[Queue] STUDIO: {info.id} {matchId} plays here, {#here} of its {#teams[1]} v {#teams[2]} real players arriving`
+		`[Queue] {if live then "here" else "STUDIO"}: {info.id} {matchId} plays here, {#here} of its {#teams[1]} v {#teams[2]} real players arriving`
 	)
 	local plan = {
 		matchId = matchId,
@@ -233,7 +237,31 @@ local function studioMatch(
 		bots = true,
 		noRematch = noRematch,
 	}
-	host.studioArrive(plan, here)
+	if live then
+		for _, p in here do
+			Telemetry.queueStep(p, 3, "Teleport requested") -- (the funnel's last step: the match is starting)
+			Telemetry.event(p, "MatchHere", 1, info.id)
+		end
+		host.hostHere(plan, here)
+	else
+		host.studioArrive(plan, here)
+	end
+end
+
+-- Every real player in the match (`teams` lists only real players) is among this server's `players`.
+local function allHere(teams: { { number } }, players: { Player }): boolean
+	local ids: { [number]: boolean } = {}
+	for _, p in players do
+		ids[p.UserId] = true
+	end
+	for _, team in teams do
+		for _, id in team do
+			if not ids[id] then
+				return false
+			end
+		end
+	end
+	return true
 end
 
 -- Starts the match-found beat and the teleport for this server's `players`.
@@ -347,9 +375,21 @@ local function startLaunch(
 			end
 		end
 	end)
-	local host = if IS_STUDIO then getMatchHost() else nil
+	-- Studio test switch: Workspace attribute HostHereTest = true takes the live "played here" path below.
+	local liveTest = IS_STUDIO and workspace:GetAttribute("HostHereTest") == true
+	local host = if IS_STUDIO and not liveTest then getMatchHost() else nil
 	if host then
 		task.spawn(studioMatch, host, info, players, teams, matchId, startsAt, noRematch)
+		return
+	end
+	-- Live: a match of this server's own players with bots is played here (Config localMatchMax).
+	local here = if not fixedTeams
+			and ServerRole.isPublicLobby()
+			and allHere(teams, players)
+		then getMatchHost()
+		else nil
+	if here and here.activeDuels() < Config.localMatchMax then
+		task.spawn(studioMatch, here, info, players, teams, matchId, startsAt, noRematch, true)
 		return
 	end
 	local ok, err = pcall(function()

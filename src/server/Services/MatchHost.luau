@@ -625,6 +625,16 @@ function MatchHost.studioArrive(plan: Plan, players: { Player })
 	studioHosted[plan.matchId] = launchInstance(plan, players, true, plan.noRematch)
 end
 
+-- A queued match whose real players are all on this public lobby server (QueueService, Lobby Config
+-- localMatchMax), played here in a slot like a reserved server plays its own: after it they stay in this lobby.
+function MatchHost.hostHere(plan: Plan, players: { Player })
+	for _, p in players do
+		Telemetry.onboardingV3(p, Telemetry.V3.M1_ARRIVED, "here")
+		Telemetry.firstSession(p, "arrived")
+	end
+	launchInstance(plan, players, true, plan.noRematch)
+end
+
 local function startPractice()
 	local id = MatchHost.PRACTICE_ID
 	local stateFolder = MatchState.createFolder(folder(ReplicatedStorage, MatchState.MATCHES), id)

@@ -100,6 +100,12 @@ return table.freeze({
 	teleportTimeout = 25,
 	-- Studio: how long the "would teleport" card stays before resetting.
 	studioHold = 6,
+	-- A queued match whose real players are all on this public lobby server (one player or a party, with bots) is
+	-- played HERE, in a match slot of this server, instead of on a reserved server (owner 2026-12-03: with 20
+	-- players live, 23 servers ran, almost everyone alone in a reserved server after their duel). At most this
+	-- many such matches at once per server; above it the match goes to a reserved server as before. A match with
+	-- real players from other servers always goes to a reserved server.
+	localMatchMax = 4,
 
 	-- The Play menu's "N SEARCHING" line and dot on each mode tile (Controllers/PlayMenuController). Off (owner
 	-- 2026-11-26: "I don't want people thinking that there's 0 people queuing"); back on once there are more players.
