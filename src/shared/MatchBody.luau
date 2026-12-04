@@ -127,12 +127,8 @@ function MatchBody.description(own: HumanoidDescription?): HumanoidDescription
 		if Avatar.KEEP_FACE and own.Face ~= 0 then
 			d.Face = own.Face
 		end
-		if MatchBody.usesSkinnedBody() then
-			-- Their own head's look: a dynamic head's face and animation come with it.
-			pcall(function()
-				d.MoodAnimation = own.MoodAnimation
-			end)
-		end
+		-- (A dynamic head's mood animation isn't copied since 2026-12-03: the server can't load most of them, "Failed
+		-- to load animation with sanitized ID", and the body build waited on them live. The face itself stays.)
 		-- What comes through is checked again once it has spawned
 		-- (`filterAccessory`: size caps, effects stripped).
 		-- Accessories come from the description's accessory list, rigid AND

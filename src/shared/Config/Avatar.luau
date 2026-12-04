@@ -386,4 +386,9 @@ return table.freeze({
 	-- new spawn may take over (2026-11-26: a pad duel's arena spawn failed twice on "LoadCharacter already in
 	-- progress", leaving the player on the lobby body over the pad).
 	LOAD_STALE = 15,
+	-- A first spawn waits at most this long (seconds) for the player's own body, then takes what is built: the plain
+	-- body, else the stand-in rig shipped in the place (Server/Bots/FallbackRig: no downloads at all). Live
+	-- 2026-12-03: Roblox's own load built an avatar with layered clothing in 59 s, behind "GETTING YOUR FIGHTER
+	-- READY" and then the void. Their own body replaces a lobby stand-in as soon as it is built.
+	FIRST_BODY_WAIT = 3,
 })

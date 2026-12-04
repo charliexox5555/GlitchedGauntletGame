@@ -74,6 +74,12 @@ Studio, fresh save, duel side: **round 1 live at 10.5 s** (was 19.8 s), GET READ
 
 **Auto quality counter:** `[Perf] C auto quality 1/2/3` = 284 / 261 / 249 since the publish, so most devices step all the way down. Likely 30-fps-capped phones always under the 40 fps line; tune the threshold after reading by device.
 
+## Stuck on "GETTING YOUR FIGHTER READY" (Dec 3, ~6:41 PM, owner's own join)
+
+Owner's client log + server console: a join from Home to a public server sat on GETTING YOUR FIGHTER READY until the 30 s watchdog, then the void; the server logged `own body built charliexox555 +59.0s try 1`, with `Failed to load animation with sanitized ID` (the avatar's dynamic-head mood animation) and a failed mesh fetch. Another player on the same server: 0.3 s. A first spawn used Roblox's own `LoadCharacterWithHumanoidDescription` with no time limit. Live v1663 also logged `new body for a stuck screen` 4 times (52–140 s).
+
+**Fix:** a first spawn waits at most `Avatar.FIRST_BODY_WAIT` (3 s) for the player's own body, then takes the plain body, else the shipped stand-in rig (`Server/Bots/FallbackRig`, no downloads); matches get the same fallback through `spawnBody`. When their own body is built, a lobby stand-in is swapped for it where they stand. `MatchBody.description` no longer copies `MoodAnimation`. Studio (`LoadTest = "none:20"`): body at 5.6 s, loading done 8.7 s, own body swapped in at 20.3 s; the rig itself spawned, moved and stayed alive. The owner's PC was also under memory pressure (4 Studio windows; Roblox unloaded its app UI).
+
 ## Next (ranked)
 
 1. Publish this, read `FirstDuel_v1` and D1 for 3–4 days against the Dec 1–2 arena cohorts.

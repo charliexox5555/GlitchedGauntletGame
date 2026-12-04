@@ -96,6 +96,16 @@ end
 local ownBodies: { [Player]: Model } = {}
 local plainBody: Model? = nil
 
+-- The stand-in rig shipped in the place (Server/Bots/FallbackRig, plain blocks, no assets to download): a body for a
+-- first spawn when neither the player's own nor the plain one is built yet (Avatar.FIRST_BODY_WAIT).
+local STAND_IN = "StandInBody"
+local function standInRig(): Model?
+	local server = script.Parent.Parent
+	local bots = server:FindFirstChild("Bots")
+	local rig = bots and bots:FindFirstChild("FallbackRig")
+	return if rig and rig:IsA("Model") then rig else nil
+end
+
 -- A whole body (every skinned part really loaded), or nil after Avatar.BUILD_TRIES tries. A broken one is never
 -- kept: each spawn's clone of it would be re-dressed for seconds (verifyBody).
 local function buildBody(desc: HumanoidDescription): Model?
@@ -189,6 +199,23 @@ local function keepOwnBody(player: Player)
 			if old then
 				old:Destroy()
 			end
+			-- Standing in the lobby on a stand-in (plain or the shipped rig): their own body now, where they stand.
+			local current = player.Character
+			local root = current and current:FindFirstChild("HumanoidRootPart")
+			local humanoid = current and current:FindFirstChildOfClass("Humanoid")
+			local queue = StateValues.get(player, "QueueStatus")
+			if
+				current
+				and current:GetAttribute(STAND_IN) == true
+				and root
+				and root:IsA("BasePart")
+				and humanoid
+				and humanoid.Health > 0
+				and PlayZone.get(player) == "Lobby"
+				and (queue == nil or queue == "idle" or queue == "searching")
+			then
+				CharacterService.spawnBody(player, root.CFrame, 0)
+			end
 			HealthLog.stage(
 				"own body built",
 				player,
@@ -236,11 +263,12 @@ function CharacterService.spawnBody(
 	if still and not still() then
 		return nil
 	end
-	local source = ownBodies[player] or plainBody
+	local source = ownBodies[player] or plainBody or standInRig()
 	if not source or player.Parent ~= Players then
 		return nil
 	end
 	local body = source:Clone()
+	body:SetAttribute(STAND_IN, if ownBodies[player] then nil else true)
 	local humanoid = body:FindFirstChildOfClass("Humanoid")
 	local root = body:FindFirstChild("HumanoidRootPart")
 	if not (humanoid and root and root:IsA("BasePart")) then
@@ -683,13 +711,15 @@ function CharacterService.spawn(player: Player)
 	-- loads one). Roblox's own load took 2-20 s here live, behind the going-home cover.
 	local lobby = workspace:FindFirstChild("LobbyV5")
 	local pad = lobby and lobby:FindFirstChild("LobbyV5Spawn")
-	if
-		ServerRole.isLobby()
-		and (ownBodies[player] or player.Character)
-		and pad
-		and pad:IsA("BasePart")
-		and not abortedLobbySpawn(player)
-	then
+	if ServerRole.isLobby() and pad and pad:IsA("BasePart") and not ownBodies[player] then
+		-- A first join: a moment for their own body, then whatever is built (never Roblox's own load, which took up
+		-- to 59 s live with a heavy avatar).
+		local waitUntil = os.clock() + Avatar.FIRST_BODY_WAIT
+		while not ownBodies[player] and os.clock() < waitUntil and not abortedLobbySpawn(player) do
+			task.wait(0.1)
+		end
+	end
+	if ServerRole.isLobby() and pad and pad:IsA("BasePart") and not abortedLobbySpawn(player) then
 		local spread = Avatar.LOBBY_SPREAD
 		local offset = Vector3.new(
 			(math.random() * 2 - 1) * pad.Size.X * spread,
